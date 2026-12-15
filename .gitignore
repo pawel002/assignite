@@ -229,3 +229,9 @@ build-install/
 # Editor tooling
 .clangd
 .vscode/
+
+# asv benchmarks
+benchmarks/env/
+benchmarks/results/
+benchmarks/html/
+.asv/

@@ -46,6 +46,10 @@ dev = [
     "pytest>=8",
     "scipy",
 ]
+bench = [
+    "asv>=0.6",
+    "virtualenv",
+]
 
 [tool.uv]
 no-build-isolation-package = ["assignite"]

@@ -10,18 +10,23 @@ Built with [Meson](https://mesonbuild.com) via
 .
 ├── pyproject.toml
 ├── meson.build
-└── assignite/
-    ├── meson.build
-    ├── __init__.py               # public API
-    ├── _assignment.py            # Python interface: validation, docstrings
-    ├── _assignment_cpp.cpp       # pybind11 bindings
-    ├── _assignment_core/         # C++ solvers (no Python dependency)
-    │   ├── assignment.h
-    │   └── assignment.cpp
-    └── tests/
-        ├── meson.build
-        ├── __init__.py
-        └── test_assignment.py
+├── assignite/
+│   ├── meson.build
+│   ├── __init__.py               # public API
+│   ├── _assignment.py            # Python interface: validation, docstrings
+│   ├── _assignment_cpp.cpp       # pybind11 bindings
+│   ├── _assignment_core/         # C++ solvers (no Python dependency)
+│   │   ├── rectangular_lsap.h
+│   │   └── rectangular_lsap.cpp
+│   └── tests/
+│       ├── meson.build
+│       ├── __init__.py
+│       └── test_assignment.py
+└── benchmarks/                   # asv benchmarks
+    ├── asv.conf.json
+    └── benchmarks/
+        ├── common.py
+        └── optimize_assignment.py
 ```
 
 ## Development
@@ -40,3 +45,25 @@ The editable install rebuilds the C++ extension automatically on
 `import assignite` whenever sources change.
 
 To build a wheel: `uv build --wheel`.
+
+## Benchmarks
+
+Benchmarks use [asv](https://asv.readthedocs.io) and time assignite side by
+side with `scipy.optimize.linear_sum_assignment` as a baseline.
+
+```bash
+uv sync --group bench
+cd benchmarks
+uv run asv machine --yes                     # once per machine
+
+# Quick run against the current dev environment (no rebuild)
+uv run asv run --python=same --quick
+
+# Compare two commits (each is built in a clean virtualenv)
+uv run asv continuous main HEAD
+
+# Only a subset of benchmarks (regex on the name)
+uv run asv run --python=same -b "LinearAssignment.time_evaluation"
+```
+
+Set `ASSIGNITE_XSLOW=1` to add 1000 and 2000 sizes.
