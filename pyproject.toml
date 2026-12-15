@@ -7,15 +7,33 @@ requires = [
 
 [project]
 name = "assignite"
-version = "0.1.0"  # meson-python takes the version from here
+version = "0.0.1"  # keep in sync with meson.build
 description = "Assignment problem solvers implemented in C++"
 readme = "README.md"
 requires-python = ">=3.13"
 license = "MIT"
 license-files = ["LICENSE"]
-dependencies = [
-    "numpy>=2.5.5",
+authors = [{ name = "Paweł Jarosz" }]
+keywords = ["assignment problem", "linear assignment", "hungarian algorithm", "optimization"]
+classifiers = [
+    "Development Status :: 1 - Planning",
+    "Intended Audience :: Science/Research",
+    "Intended Audience :: Developers",
+    "Programming Language :: C++",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Topic :: Scientific/Engineering :: Mathematics",
 ]
+dependencies = [
+    "numpy>=2.0",
+]
+
+[project.urls]
+Homepage = "https://github.com/pawel002/assignite"
+Source = "https://github.com/pawel002/assignite"
+Issues = "https://github.com/pawel002/assignite/issues"
 
 [dependency-groups]
 # Build tools are listed here as well so the editable install can rebuild
@@ -30,6 +48,10 @@ dev = [
 
 [tool.uv]
 no-build-isolation-package = ["assignite"]
+
+[tool.cibuildwheel]
+build-frontend = "build[uv]"
+skip = ["*-win32", "*_i686"]
 
 [tool.pytest.ini_options]
 testpaths = ["assignite/tests"]
