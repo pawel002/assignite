@@ -56,13 +56,22 @@ def linear_sum_assignment(cost_matrix, maximize=False):
     columns, then not every row needs to be assigned to a column, and vice
     versa.
 
-    This implementation is a modified Jonker-Volgenant algorithm with no
-    initialization, described in ref. [2]_.
+    The solver follows the Jonker-Volgenant algorithm [2]_: column reduction
+    (square matrices only) and augmenting row reduction assign most rows
+    cheaply, and the remaining rows are assigned along shortest augmenting
+    paths, as in [3]_. The shortest path search is vectorized with SIMD.
+
+    ``float32`` input is solved in single precision, which is faster; the
+    result is then optimal up to ``float32`` rounding. Other inputs are
+    converted to ``float64``.
 
     References
     ----------
     .. [1] https://en.wikipedia.org/wiki/Assignment_problem
-    .. [2] DF Crouse. On implementing 2D rectangular assignment algorithms.
+    .. [2] R Jonker and A Volgenant. A shortest augmenting path algorithm for
+           dense and sparse linear assignment problems. *Computing*,
+           38(4):325-340, 1987, :doi:`10.1007/BF02278710`
+    .. [3] DF Crouse. On implementing 2D rectangular assignment algorithms.
            *IEEE Transactions on Aerospace and Electronic Systems*,
            52(4):1679-1696, August 2016, :doi:`10.1109/TAES.2016.140952`
 
@@ -82,7 +91,8 @@ def linear_sum_assignment(cost_matrix, maximize=False):
         raise ValueError(
             f"expected a matrix (2-D array), got a {cost_matrix.ndim} array"
         )
+    dtype = np.float32 if cost_matrix.dtype == np.float32 else np.float64
     cost_matrix = np.ascontiguousarray(
-        cost_matrix.astype(np.float64, casting="safe", copy=False)
+        cost_matrix.astype(dtype, casting="safe", copy=False)
     )
     return _assignment_cpp.linear_sum_assignment(cost_matrix, bool(maximize))

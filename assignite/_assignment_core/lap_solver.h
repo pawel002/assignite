@@ -1,0 +1,493 @@
+// Linear sum assignment solver.
+//
+// The algorithm follows Jonker and Volgenant (1987): a cheap initialization assigns most rows,
+// then each remaining row is assigned along a shortest augmenting path (Dijkstra on reduced
+// costs). Compared with the textbook version:
+//
+//  - Rectangular problems (rows < columns) are supported. Column reduction is only valid for
+//    square matrices, so it is skipped otherwise; augmenting row reduction only ever lowers the
+//    price of a column it assigns, which keeps the prices of unassigned columns at zero as the
+//    rectangular optimality conditions require.
+//  - Augmenting row reduction gets a work budget. On smooth costs it can otherwise keep lowering
+//    prices by tiny amounts for a very long time.
+//  - The shortest path search is branch-free and vectorized: every step relaxes all columns at
+//    once. Visited columns drop out by giving them a price of -inf, which makes their reduced cost
+//    +inf. Predecessors are not stored; they are recovered for the few columns on the final path.
+#pragma once
+
+#include <algorithm>
+#include <cstdint>
+#include <initializer_list>
+#include <limits>
+#include <memory>
+#include <utility>
+#include <vector>
+
+#include "simd.h"
+
+namespace assignite {
+
+enum class LapStatus { ok, infeasible, invalid };
+
+// Solves a row-major problem with num_rows <= num_cols, assigning every row.
+//
+// Rows are `row_stride` apart. The stride must be a multiple of simd::lanes, and the padding
+// entries between num_cols and row_stride must be +inf.
+template <typename Cost>
+class LapSolver {
+public:
+    LapSolver(const Cost* cost, int64_t num_rows, int64_t num_cols, int64_t row_stride)
+        : cost_(cost),
+          num_rows_(num_rows),
+          num_cols_(num_cols),
+          row_stride_(row_stride),
+          column_price_(row_stride, 0),
+          distance_(row_stride, infinity),
+          visit_distance_(row_stride, 0),
+          free_penalty_(row_stride, infinity),
+          row_of_column_(num_cols, -1),
+          column_of_row_(num_rows, -1)
+    {
+    }
+
+    // Returns false if no assignment with finite cost exists.
+    bool solve()
+    {
+        std::vector<int64_t> free_rows;
+        if (num_rows_ == num_cols_) {
+            if (!reduce_columns(free_rows)) return false;
+        } else {
+            for (int64_t row = 0; row < num_rows_; ++row) free_rows.push_back(row);
+        }
+
+        for (int pass = 0; pass < 2 && !free_rows.empty(); ++pass) {
+            if (!reduce_rows(free_rows)) return false;
+        }
+
+        for (int64_t col = 0; col < num_cols_; ++col) {
+            if (row_of_column_[col] < 0) {
+                free_penalty_[col] = 0;
+                free_columns_.push_back(col);
+            }
+        }
+        for (int64_t row : free_rows) {
+            if (!augment_along_shortest_path(row)) return false;
+        }
+        return true;
+    }
+
+    const std::vector<int64_t>& column_of_row() const { return column_of_row_; }
+
+private:
+    using Pack = simd::Pack<Cost>;
+
+    static constexpr Cost infinity = std::numeric_limits<Cost>::infinity();
+
+    // Minima are tracked per block of columns, so the hot loops only keep running minima and
+    // the winning column is looked up afterwards inside one block.
+    static constexpr int64_t block_size = 8 * simd::lanes;
+
+    // Augmenting row reduction may spend this many row scans per free row and pass.
+    static constexpr int64_t row_reduction_budget = 2;
+
+    // Below one free column in this many, free columns are checked from a list rather than
+    // tracked in the vectorized pass.
+    static constexpr int64_t free_column_scan_ratio = 8;
+
+    const Cost* row_costs(int64_t row) const { return cost_ + row * row_stride_; }
+
+    // Column reduction and reduction transfer; square problems only.
+    bool reduce_columns(std::vector<int64_t>& free_rows)
+    {
+        std::vector<int64_t> cheapest_row(num_cols_, 0);
+        std::fill(column_price_.begin(), column_price_.begin() + num_cols_, infinity);
+        for (int64_t row = 0; row < num_rows_; ++row) {
+            const Cost* costs = row_costs(row);
+            for (int64_t col = 0; col < num_cols_; ++col) {
+                // Ties go to the diagonal, so e.g. a constant matrix yields the identity.
+                if (costs[col] < column_price_[col] || (costs[col] == column_price_[col] && row == col)) {
+                    column_price_[col] = costs[col];
+                    cheapest_row[col] = row;
+                }
+            }
+        }
+
+        std::vector<bool> owns_one_column(num_rows_, true);
+        for (int64_t col = num_cols_ - 1; col >= 0; --col) {
+            if (column_price_[col] == infinity) return false;
+            const int64_t row = cheapest_row[col];
+            if (column_of_row_[row] < 0) {
+                assign(row, col);
+            } else {
+                owns_one_column[row] = false;
+            }
+        }
+
+        for (int64_t row = 0; row < num_rows_; ++row) {
+            const int64_t own_col = column_of_row_[row];
+            if (own_col < 0) {
+                free_rows.push_back(row);
+                continue;
+            }
+            if (!owns_one_column[row]) continue;
+            const Cost* costs = row_costs(row);
+            Cost runner_up = infinity;
+            for (int64_t col = 0; col < num_cols_; ++col) {
+                if (col != own_col) runner_up = std::min(runner_up, costs[col] - column_price_[col]);
+            }
+            if (runner_up != infinity) column_price_[own_col] -= runner_up;
+        }
+        return true;
+    }
+
+    // Augmenting row reduction: a free row takes its cheapest column and lowers that column's
+    // price as far as its second choice allows, evicting the previous owner.
+    bool reduce_rows(std::vector<int64_t>& free_rows)
+    {
+        const int64_t num_free = static_cast<int64_t>(free_rows.size());
+        const int64_t budget = row_reduction_budget * num_free;
+        int64_t next = 0, num_still_free = 0, scans = 0;
+
+        while (next < num_free) {
+            if (scans == budget) {
+                while (next < num_free) free_rows[num_still_free++] = free_rows[next++];
+                break;
+            }
+            ++scans;
+            const int64_t row = free_rows[next++];
+            Cost best, second;
+            int64_t best_col, second_col;
+            find_two_cheapest(row, best, best_col, second, second_col);
+            if (best_col < 0) return false;
+
+            int64_t evicted = row_of_column_[best_col];
+            const bool can_lower_price = second != infinity && second > best;
+            if (scans < next * num_cols_) {
+                if (can_lower_price) {
+                    column_price_[best_col] -= second - best;
+                } else if (evicted >= 0 && second_col >= 0) {
+                    best_col = second_col;
+                    evicted = row_of_column_[second_col];
+                }
+                if (evicted >= 0) {
+                    if (can_lower_price) free_rows[--next] = evicted;
+                    else free_rows[num_still_free++] = evicted;
+                }
+            } else if (evicted >= 0) {
+                free_rows[num_still_free++] = evicted;
+            }
+            assign(row, best_col);
+        }
+        free_rows.resize(num_still_free);
+        return true;
+    }
+
+    // Cheapest and second cheapest reduced cost in a row; ties are allowed.
+    void find_two_cheapest(int64_t row, Cost& best, int64_t& best_col, Cost& second, int64_t& second_col) const
+    {
+        const Cost* costs = row_costs(row);
+        best = second = infinity;
+        int64_t best_block = -1, second_block = -1;
+
+        for (int64_t block = 0; block < row_stride_; block += block_size) {
+            const int64_t block_end = std::min(block + block_size, row_stride_);
+            Pack lane_best = simd::broadcast(infinity), lane_second = lane_best;
+            for (int64_t col = block; col < block_end; col += simd::lanes) {
+                const Pack reduced = simd::load(costs + col) - simd::load(&column_price_[col]);
+                lane_second = simd::min(lane_second, simd::max(lane_best, reduced));
+                lane_best = simd::min(lane_best, reduced);
+            }
+            for (int64_t lane = 0; lane < simd::lanes; ++lane) {
+                for (Cost value : {simd::lane(lane_best, lane), simd::lane(lane_second, lane)}) {
+                    if (value >= second) continue;
+                    if (value >= best) {
+                        second = value;
+                        second_block = block;
+                    } else {
+                        second = best;
+                        second_block = best_block;
+                        best = value;
+                        best_block = block;
+                    }
+                }
+            }
+        }
+        best_col = find_reduced_cost(costs, best_block, best, -1);
+        second_col = find_reduced_cost(costs, second_block, second, best_col);
+    }
+
+    int64_t find_reduced_cost(const Cost* costs, int64_t block, Cost value, int64_t skip_col) const
+    {
+        if (block < 0) return -1;
+        const int64_t block_end = std::min(block + block_size, row_stride_);
+        for (int64_t col = block; col < block_end; ++col) {
+            if (col != skip_col && costs[col] - column_price_[col] == value) return col;
+        }
+        return -1;
+    }
+
+    // A column reached by the shortest path search.
+    struct Visit {
+        int64_t col;
+        int64_t row;      // the row assigned to `col`, relaxed next
+        Cost price;       // price of `col` before the search
+        Cost offset;      // subtracted from the reduced costs of `row` when relaxing it
+    };
+
+    struct ClosestColumns {
+        Cost distance = infinity;
+        int64_t col = -1;
+        Cost free_distance = infinity;
+        int64_t free_col = -1;
+    };
+
+    // Lowers the distance of every column through one row and finds the closest columns.
+    // When free columns are common they are tracked in the same pass; otherwise they are
+    // checked from the list afterwards.
+    template <bool track_free_in_pass>
+    ClosestColumns relax(const Cost* costs, Cost offset)
+    {
+        const Pack offset_pack = simd::broadcast(offset);
+        ClosestColumns closest;
+        int64_t closest_block = -1, closest_free_block = -1;
+
+        for (int64_t block = 0; block < row_stride_; block += block_size) {
+            const int64_t block_end = std::min(block + block_size, row_stride_);
+            Pack block_min = simd::broadcast(infinity), block_free_min = block_min;
+            for (int64_t col = block; col < block_end; col += simd::lanes) {
+                const Pack reduced = simd::load(costs + col) - simd::load(&column_price_[col]) - offset_pack;
+                const Pack distance = simd::min(simd::load(&distance_[col]), reduced);
+                simd::store(&distance_[col], distance);
+                block_min = simd::min(block_min, distance);
+                if constexpr (track_free_in_pass) {
+                    block_free_min = simd::min(block_free_min, distance + simd::load(&free_penalty_[col]));
+                }
+            }
+            const Cost smallest = simd::reduce_min(block_min);
+            if (smallest < closest.distance) {
+                closest.distance = smallest;
+                closest_block = block;
+            }
+            if constexpr (track_free_in_pass) {
+                const Cost smallest_free = simd::reduce_min(block_free_min);
+                if (smallest_free < closest.free_distance) {
+                    closest.free_distance = smallest_free;
+                    closest_free_block = block;
+                }
+            }
+        }
+
+        closest.col = find_distance(closest_block, closest.distance, false);
+        if constexpr (track_free_in_pass) {
+            if (closest.free_distance == closest.distance) {
+                closest.free_col = find_distance(closest_free_block, closest.free_distance, true);
+            }
+        } else {
+            for (int64_t col : free_columns_) {
+                if (distance_[col] < closest.free_distance) {
+                    closest.free_distance = distance_[col];
+                    closest.free_col = col;
+                }
+            }
+        }
+        return closest;
+    }
+
+    int64_t find_distance(int64_t block, Cost value, bool free_only) const
+    {
+        if (block < 0) return -1;
+        const int64_t block_end = std::min(block + block_size, row_stride_);
+        for (int64_t col = block; col < block_end; ++col) {
+            const Cost distance = free_only ? distance_[col] + free_penalty_[col] : distance_[col];
+            if (distance == value) return col;
+        }
+        return -1;
+    }
+
+    bool augment_along_shortest_path(int64_t start_row)
+    {
+        const bool many_free_columns =
+            static_cast<int64_t>(free_columns_.size()) * free_column_scan_ratio > num_cols_;
+        const int64_t sink = many_free_columns ? shortest_path<true>(start_row) : shortest_path<false>(start_row);
+        if (sink < 0) return false;
+
+        free_penalty_[sink] = infinity;
+        free_columns_.erase(std::find(free_columns_.begin(), free_columns_.end(), sink));
+        for (auto [col, row] : path_) assign(row, col);
+        return true;
+    }
+
+    // Dijkstra from `start_row` to the nearest free column; returns it, or -1 if none is reachable.
+    // Leaves the path to it in `path_` and updates the column prices.
+    template <bool track_free_in_pass>
+    int64_t shortest_path(int64_t start_row)
+    {
+        std::fill(distance_.begin(), distance_.end(), infinity);
+        visits_.clear();
+
+        ClosestColumns closest = relax<track_free_in_pass>(row_costs(start_row), 0);
+        int64_t sink = -1;
+        while (closest.distance != infinity) {
+            if (closest.free_distance == closest.distance) {
+                sink = closest.free_col;
+                break;
+            }
+            const int64_t col = closest.col;
+            const int64_t row = row_of_column_[col];
+            const Cost* costs = row_costs(row);
+            const Cost offset = costs[col] - column_price_[col] - closest.distance;
+            visits_.push_back({col, row, column_price_[col], offset});
+            visit_distance_[col] = closest.distance;
+            column_price_[col] = -infinity;
+            distance_[col] = infinity;
+            closest = relax<track_free_in_pass>(costs, offset);
+        }
+
+        for (const Visit& visit : visits_) column_price_[visit.col] = visit.price;
+        if (sink < 0) return -1;
+
+        trace_path(start_row, sink, closest.distance);
+        for (const Visit& visit : visits_) {
+            column_price_[visit.col] += visit_distance_[visit.col] - closest.distance;
+        }
+        return sink;
+    }
+
+    // The row that gave `col` its final distance: the first relaxed row that reproduces it.
+    // The arithmetic matches `relax` exactly, so the comparison is exact.
+    int64_t predecessor(int64_t start_row, int64_t col, Cost distance) const
+    {
+        const Cost price = column_price_[col];
+        if (row_costs(start_row)[col] - price - Cost(0) == distance) return start_row;
+        for (const Visit& visit : visits_) {
+            if (row_costs(visit.row)[col] - price - visit.offset == distance) return visit.row;
+        }
+        return -1;
+    }
+
+    void trace_path(int64_t start_row, int64_t sink, Cost sink_distance)
+    {
+        path_.clear();
+        int64_t col = sink;
+        Cost distance = sink_distance;
+        while (true) {
+            const int64_t row = predecessor(start_row, col, distance);
+            path_.push_back({col, row});
+            if (row == start_row) break;
+            col = column_of_row_[row];
+            distance = visit_distance_[col];
+        }
+    }
+
+    void assign(int64_t row, int64_t col)
+    {
+        column_of_row_[row] = col;
+        row_of_column_[col] = row;
+    }
+
+    const Cost* cost_;
+    int64_t num_rows_, num_cols_, row_stride_;
+
+    // Padded to row_stride_ so the vectorized loops need no tail handling.
+    std::vector<Cost> column_price_;
+    std::vector<Cost> distance_;
+    std::vector<Cost> visit_distance_;
+    std::vector<Cost> free_penalty_;  // 0 for free columns, +inf otherwise
+
+    std::vector<int64_t> row_of_column_;
+    std::vector<int64_t> column_of_row_;
+    std::vector<int64_t> free_columns_;
+    std::vector<Visit> visits_;
+    std::vector<std::pair<int64_t, int64_t>> path_;  // (column, row) pairs to assign
+};
+
+// True if any value is NaN, or -inf after the negation applied for maximization.
+template <typename Cost>
+bool contains_invalid(const Cost* values, int64_t count, bool maximize)
+{
+    const Cost unbounded = maximize ? std::numeric_limits<Cost>::infinity() : -std::numeric_limits<Cost>::infinity();
+    bool invalid = false;
+    for (int64_t i = 0; i < count; ++i) invalid |= (values[i] != values[i]) | (values[i] == unbounded);
+    return invalid;
+}
+
+// Copies the costs into rows of `stride` entries, optionally transposed and negated, and fills
+// the padding at the end of each row with +inf.
+template <typename Cost>
+void copy_costs(const Cost* cost, int64_t num_rows, int64_t num_cols, bool transpose, bool negate, int64_t stride,
+                Cost* working)
+{
+    const int64_t working_rows = transpose ? num_cols : num_rows;
+    const int64_t working_cols = transpose ? num_rows : num_cols;
+    for (int64_t r = 0; r < working_rows; ++r) {
+        std::fill(working + r * stride + working_cols, working + (r + 1) * stride, std::numeric_limits<Cost>::infinity());
+    }
+
+    const Cost sign = negate ? Cost(-1) : Cost(1);
+    if (!transpose) {
+        for (int64_t r = 0; r < num_rows; ++r) {
+            for (int64_t c = 0; c < num_cols; ++c) working[r * stride + c] = sign * cost[r * num_cols + c];
+        }
+        return;
+    }
+    // Tiles keep both the reads and the strided writes within a few cache lines.
+    constexpr int64_t tile = 32;
+    for (int64_t row_start = 0; row_start < num_rows; row_start += tile) {
+        const int64_t row_end = std::min(row_start + tile, num_rows);
+        for (int64_t col_start = 0; col_start < num_cols; col_start += tile) {
+            const int64_t col_end = std::min(col_start + tile, num_cols);
+            for (int64_t r = row_start; r < row_end; ++r) {
+                for (int64_t c = col_start; c < col_end; ++c) working[c * stride + r] = sign * cost[r * num_cols + c];
+            }
+        }
+    }
+}
+
+// Solves min (or max) sum of cost[row, col] over a matching that covers the smaller dimension.
+// Writes min(num_rows, num_cols) (row, column) pairs to row_ind/col_ind, sorted by row.
+template <typename Cost>
+LapStatus solve_linear_sum_assignment(const Cost* cost, int64_t num_rows, int64_t num_cols, bool maximize,
+                                      int64_t* row_ind, int64_t* col_ind)
+{
+    if (num_rows == 0 || num_cols == 0) return LapStatus::ok;
+    if (contains_invalid(cost, num_rows * num_cols, maximize)) return LapStatus::invalid;
+
+    // The solver minimizes, needs rows <= columns and a row stride padded to whole packs.
+    const bool transpose = num_rows > num_cols;
+    const int64_t rows = transpose ? num_cols : num_rows;
+    const int64_t cols = transpose ? num_rows : num_cols;
+    const int64_t stride = (cols + simd::lanes - 1) / simd::lanes * simd::lanes;
+
+    std::unique_ptr<Cost[]> working;  // left uninitialized: copy_costs writes every entry
+    const Cost* matrix = cost;
+    if (transpose || maximize || stride != cols) {
+        working.reset(new Cost[rows * stride]);
+        copy_costs(cost, num_rows, num_cols, transpose, maximize, stride, working.get());
+        matrix = working.get();
+    }
+
+    LapSolver<Cost> solver(matrix, rows, cols, stride);
+    if (!solver.solve()) return LapStatus::infeasible;
+    const std::vector<int64_t>& column_of_row = solver.column_of_row();
+
+    if (!transpose) {
+        for (int64_t r = 0; r < rows; ++r) {
+            row_ind[r] = r;
+            col_ind[r] = column_of_row[r];
+        }
+    } else {
+        // Solver rows are original columns; list the pairs by original row.
+        std::vector<int64_t> column_of_original_row(num_rows, -1);
+        for (int64_t c = 0; c < rows; ++c) column_of_original_row[column_of_row[c]] = c;
+        int64_t k = 0;
+        for (int64_t r = 0; r < num_rows; ++r) {
+            if (column_of_original_row[r] < 0) continue;
+            row_ind[k] = r;
+            col_ind[k] = column_of_original_row[r];
+            ++k;
+        }
+    }
+    return LapStatus::ok;
+}
+
+}  // namespace assignite

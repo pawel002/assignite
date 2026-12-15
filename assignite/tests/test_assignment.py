@@ -4,11 +4,12 @@ Most tests are ported from SciPy's test suite for
 ``scipy.optimize.linear_sum_assignment`` (BSD-3-Clause).
 """
 
+import zlib
 from itertools import product
 
 import numpy as np
 import pytest
-from numpy.testing import assert_array_equal
+from numpy.testing import assert_allclose, assert_array_equal
 
 from assignite import linear_sum_assignment
 
@@ -165,6 +166,20 @@ def test_matches_brute_force_cost(shape, maximize):
         assert cost == best
 
 
+def assert_optimal(cost_matrix, result, expected):
+    """`result` is a valid assignment with the same total cost as `expected`.
+
+    Optimal assignments are not unique when costs tie, so the assignments themselves may differ.
+    """
+    row_ind, col_ind = result
+    assert len(row_ind) == len(expected[0])
+    assert len(set(row_ind)) == len(row_ind)
+    assert len(set(col_ind)) == len(col_ind)
+    assert_array_equal(row_ind, np.sort(row_ind))
+    assert_allclose(cost_matrix[row_ind, col_ind].sum(),
+                    cost_matrix[expected].sum(), rtol=1e-12)
+
+
 @pytest.mark.parametrize("seed", range(20))
 def test_matches_scipy(seed):
     scipy_optimize = pytest.importorskip("scipy.optimize")
@@ -182,4 +197,66 @@ def test_matches_scipy(seed):
             with pytest.raises(ValueError, match=str(exc)):
                 linear_sum_assignment(M, maximize=maximize)
             continue
-        assert_array_equal(linear_sum_assignment(M, maximize=maximize), expected)
+        assert_optimal(M, linear_sum_assignment(M, maximize=maximize), expected)
+
+
+def _cost_matrix(kind, shape, rng):
+    if kind == "uniform":
+        return rng.uniform(-20, 20, shape)
+    if kind == "ties":
+        return rng.integers(0, 3, shape).astype(np.float64)
+    if kind == "forbidden":
+        C = rng.uniform(0, 100, shape)
+        C[rng.random(shape) < 0.8] = np.inf
+        return C
+    if kind == "spatial":
+        P, Q = rng.uniform(-1, 1, (shape[0], 2)), rng.uniform(-1, 1, (shape[1], 2))
+        return ((P[:, None] - Q[None]) ** 2).sum(axis=-1)
+    if kind == "logarithmic":
+        return 10.0 ** rng.uniform(-20, 20, shape)
+    raise ValueError(kind)
+
+
+# Sizes around multiples of the SIMD width exercise the padded columns.
+@pytest.mark.parametrize("shape", [(1, 1), (1, 9), (9, 1), (7, 7), (8, 8), (9, 9),
+                                   (15, 40), (40, 15), (64, 64), (65, 65), (120, 200)])
+@pytest.mark.parametrize("kind", ["uniform", "ties", "forbidden", "spatial", "logarithmic"])
+@pytest.mark.parametrize("maximize", [False, True])
+def test_matches_scipy_cost_types(shape, kind, maximize):
+    scipy_optimize = pytest.importorskip("scipy.optimize")
+
+    rng = np.random.default_rng(zlib.crc32(repr((shape, kind, maximize)).encode()))
+    C = _cost_matrix(kind, shape, rng)
+    if maximize:
+        C = -C
+    try:
+        expected = scipy_optimize.linear_sum_assignment(C, maximize=maximize)
+    except ValueError as exc:
+        with pytest.raises(ValueError, match=str(exc)):
+            linear_sum_assignment(C, maximize=maximize)
+        return
+    assert_optimal(C, linear_sum_assignment(C, maximize=maximize), expected)
+
+
+@pytest.mark.parametrize("shape", [(50, 50), (30, 70), (70, 30)])
+def test_float32_input(shape):
+    scipy_optimize = pytest.importorskip("scipy.optimize")
+
+    rng = np.random.default_rng(7)
+    C = rng.uniform(0, 10, shape).astype(np.float32)
+    row_ind, col_ind = linear_sum_assignment(C)
+    expected = scipy_optimize.linear_sum_assignment(C.astype(np.float64))
+
+    exact = C.astype(np.float64)
+    assert_allclose(exact[row_ind, col_ind].sum(), exact[expected].sum(), rtol=1e-6)
+    assert_array_equal(row_ind, np.sort(row_ind))
+
+
+def test_maximize_rejects_positive_inf():
+    # As in scipy: maximizing over +inf is unbounded, while -inf is a forbidden pairing.
+    with pytest.raises(ValueError, match="invalid numeric entries"):
+        linear_sum_assignment(np.diag([1.0, np.inf]), maximize=True)
+
+    C = np.array([[1.0, -np.inf], [-np.inf, 2.0]])
+    row_ind, col_ind = linear_sum_assignment(C, maximize=True)
+    assert_array_equal(col_ind, [0, 1])

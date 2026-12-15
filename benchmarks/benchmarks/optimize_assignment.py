@@ -118,3 +118,18 @@ class ParallelLinearAssignment(Benchmark):
         with ThreadPoolExecutor(max_workers=threads) as pool:
             wait({pool.submit(self.solve, cost_matrix)
                   for cost_matrix in self.cost_matrices})
+
+
+class LinearAssignmentFloat32(Benchmark):
+    """float32 input: assignite solves in float32, scipy converts to float64."""
+
+    param_names = ["solver", "size", "cost_type"]
+    params = [SOLVERS, [400, 1000], ["uniform", "spatial", "integer"]]
+
+    def setup(self, solver, size, cost_type):
+        self.solve = get_solver(solver)
+        rng = np.random.default_rng(1234)
+        self.cost_matrix = COST_FUNCS[cost_type](rng, (size, size)).astype(np.float32)
+
+    def time_evaluation(self, *args):
+        self.solve(self.cost_matrix)

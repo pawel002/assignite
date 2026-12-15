@@ -2,8 +2,7 @@ The assignite repository and wheels include code from third-party projects.
 
 
 Name: SciPy
-Files: assignite/_assignment_core/rectangular_lsap.cpp,
-       assignite/_assignment_core/rectangular_lsap.h
+Files: assignite/tests/test_assignment.py (tests ported from SciPy's test suite)
 License: BSD-3-Clause
 
   Copyright (c) 2001-2002 Enthought, Inc. 2003-2024, SciPy Developers.

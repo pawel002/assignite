@@ -15,9 +15,9 @@ Built with [Meson](https://mesonbuild.com) via
 │   ├── __init__.py               # public API
 │   ├── _assignment.py            # Python interface: validation, docstrings
 │   ├── _assignment_cpp.cpp       # pybind11 bindings
-│   ├── _assignment_core/         # C++ solvers (no Python dependency)
-│   │   ├── rectangular_lsap.h
-│   │   └── rectangular_lsap.cpp
+│   ├── _assignment_core/         # C++ solvers (header-only, no Python dependency)
+│   │   ├── lap_solver.h          # linear sum assignment solver
+│   │   └── simd.h                # portable fixed-width vector type
 │   └── tests/
 │       ├── meson.build
 │       ├── __init__.py
