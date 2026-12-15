@@ -225,3 +225,7 @@ __marimo__/
 # Meson / meson-python
 build-install/
 .mesonpy-*/
+
+# Editor tooling
+.clangd
+.vscode/

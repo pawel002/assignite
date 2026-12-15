@@ -1,7 +1,7 @@
 py3.extension_module('_assignment_cpp',
   [
     '_assignment_cpp.cpp',
-    '_assignment_core/assignment.cpp',
+    '_assignment_core/rectangular_lsap.cpp',
   ],
   include_directories: '_assignment_core',
   dependencies: [pybind11_dep],

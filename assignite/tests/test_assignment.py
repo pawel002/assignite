@@ -1,1 +1,185 @@
-"""Tests for assignite's assignment solvers."""
+"""Tests for assignite's assignment solvers.
+
+Most tests are ported from SciPy's test suite for
+``scipy.optimize.linear_sum_assignment`` (BSD-3-Clause).
+"""
+
+from itertools import product
+
+import numpy as np
+import pytest
+from numpy.testing import assert_array_equal
+
+from assignite import linear_sum_assignment
+
+
+def test_linear_sum_assignment_input_shape():
+    with pytest.raises(ValueError, match="expected a matrix"):
+        linear_sum_assignment([1, 2, 3])
+
+
+def test_linear_sum_assignment_input_object():
+    C = [[1, 2, 3], [4, 5, 6]]
+    assert_array_equal(linear_sum_assignment(C),
+                       linear_sum_assignment(np.asarray(C)))
+
+
+def test_linear_sum_assignment_input_bool():
+    I = np.identity(3)
+    assert_array_equal(linear_sum_assignment(I.astype(np.bool_)),
+                       linear_sum_assignment(I))
+
+
+def test_linear_sum_assignment_input_string():
+    I = np.identity(3)
+    with pytest.raises(TypeError, match="Cannot cast array data"):
+        linear_sum_assignment(I.astype(str))
+
+
+def test_linear_sum_assignment_input_nan():
+    I = np.diag([np.nan, 1, 1])
+    with pytest.raises(ValueError, match="contains invalid numeric entries"):
+        linear_sum_assignment(I)
+
+
+def test_linear_sum_assignment_input_neginf():
+    I = np.diag([1, -np.inf, 1])
+    with pytest.raises(ValueError, match="contains invalid numeric entries"):
+        linear_sum_assignment(I)
+
+
+def test_linear_sum_assignment_input_inf():
+    I = np.identity(3)
+    I[:, 0] = np.inf
+    with pytest.raises(ValueError, match="cost matrix is infeasible"):
+        linear_sum_assignment(I)
+
+
+def test_non_contiguous_input():
+    C = np.arange(36, dtype=np.float64).reshape(6, 6)[::2, ::2]
+    assert_array_equal(linear_sum_assignment(C),
+                       linear_sum_assignment(C.copy()))
+
+
+def test_input_is_not_modified():
+    C = np.array([[4.0, 1, 3], [2, 0, 5], [3, 2, 2]])
+    original = C.copy()
+    linear_sum_assignment(C, maximize=True)
+    linear_sum_assignment(C.T)
+    assert_array_equal(C, original)
+
+
+def test_output_dtype():
+    row_ind, col_ind = linear_sum_assignment(np.ones((3, 4)))
+    assert row_ind.dtype == np.int64
+    assert col_ind.dtype == np.int64
+
+
+def test_constant_cost_matrix():
+    n = 8
+    C = np.ones((n, n))
+    row_ind, col_ind = linear_sum_assignment(C)
+    assert_array_equal(row_ind, np.arange(n))
+    assert_array_equal(col_ind, np.arange(n))
+
+
+@pytest.mark.parametrize("num_rows,num_cols", [(0, 0), (2, 0), (0, 3)])
+def test_linear_sum_assignment_trivial_cost(num_rows, num_cols):
+    C = np.empty(shape=(num_cols, num_rows))
+    row_ind, col_ind = linear_sum_assignment(C)
+    assert len(row_ind) == 0
+    assert len(col_ind) == 0
+
+
+SMALL_TEST_CASES = [
+    # Square
+    ([[400, 150, 400],
+      [400, 450, 600],
+      [300, 225, 300]],
+     [150, 400, 300]),
+
+    # Rectangular variant
+    ([[400, 150, 400, 1],
+      [400, 450, 600, 2],
+      [300, 225, 300, 3]],
+     [150, 2, 300]),
+
+    ([[10, 10, 8],
+      [9, 8, 1],
+      [9, 7, 4]],
+     [10, 1, 7]),
+
+    # Square
+    ([[10, 10, 8, 11],
+      [9, 8, 1, 1],
+      [9, 7, 4, 10]],
+     [10, 1, 4]),
+
+    # Rectangular variant
+    ([[10, np.inf, np.inf],
+      [np.inf, np.inf, 1],
+      [np.inf, 7, np.inf]],
+     [10, 1, 7]),
+]
+
+
+@pytest.mark.parametrize("sign,test_case",
+                         list(product([-1, 1], SMALL_TEST_CASES)))
+def test_linear_sum_assignment_small_inputs(sign, test_case):
+    cost_matrix, expected_cost = test_case
+    maximize = sign == -1
+    cost_matrix = sign * np.array(cost_matrix)
+    expected_cost = sign * np.array(expected_cost)
+
+    row_ind, col_ind = linear_sum_assignment(cost_matrix, maximize=maximize)
+    assert_array_equal(row_ind, np.sort(row_ind))
+    assert_array_equal(expected_cost, cost_matrix[row_ind, col_ind])
+
+    cost_matrix = cost_matrix.T
+    row_ind, col_ind = linear_sum_assignment(cost_matrix, maximize=maximize)
+    assert_array_equal(row_ind, np.sort(row_ind))
+    assert_array_equal(np.sort(expected_cost),
+                       np.sort(cost_matrix[row_ind, col_ind]))
+
+
+@pytest.mark.parametrize("shape", [(1, 1), (5, 5), (7, 3), (3, 7), (60, 60)])
+@pytest.mark.parametrize("maximize", [False, True])
+def test_matches_brute_force_cost(shape, maximize):
+    from itertools import permutations
+
+    rng = np.random.default_rng(1234)
+    C = rng.integers(0, 50, size=shape).astype(np.float64)
+    row_ind, col_ind = linear_sum_assignment(C, maximize=maximize)
+    cost = C[row_ind, col_ind].sum()
+
+    nr, nc = shape
+    assert len(row_ind) == len(col_ind) == min(nr, nc)
+    assert len(set(row_ind)) == len(set(col_ind)) == min(nr, nc)
+
+    if max(nr, nc) <= 7:
+        Ct = C if nr <= nc else C.T
+        best = (max if maximize else min)(
+            Ct[np.arange(Ct.shape[0]), list(p)].sum()
+            for p in permutations(range(Ct.shape[1]), Ct.shape[0])
+        )
+        assert cost == best
+
+
+@pytest.mark.parametrize("seed", range(20))
+def test_matches_scipy(seed):
+    scipy_optimize = pytest.importorskip("scipy.optimize")
+
+    rng = np.random.default_rng(seed)
+    nr, nc = rng.integers(1, 80, size=2)
+    C = rng.integers(1, 100, size=(nr, nc)).astype(np.float64)
+    C[rng.random((nr, nc)) < 0.3] = np.inf
+
+    for maximize in (False, True):
+        M = -C if maximize else C
+        try:
+            expected = scipy_optimize.linear_sum_assignment(M, maximize=maximize)
+        except ValueError as exc:
+            with pytest.raises(ValueError, match=str(exc)):
+                linear_sum_assignment(M, maximize=maximize)
+            continue
+        assert_array_equal(linear_sum_assignment(M, maximize=maximize), expected)
