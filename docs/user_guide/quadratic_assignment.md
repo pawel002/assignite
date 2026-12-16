@@ -42,34 +42,17 @@ For branch and bound it counts visited search nodes, including nodes
 within enumerated subtrees. It can be zero if all prefixes are pruned.
 All methods report zero when every node is fixed.
 
-## Numerical limits
+## Inputs and precision
 
-Supply two equally sized square arrays of finite real numbers or booleans.
-QAP rejects infinities, including those used to forbid pairs in linear
-assignment. All methods use `float64` during the search. Rounding can affect
-comparisons between close scores and the decision to prune a branch.
-Finite entries can still produce overflowing products or sums.
+Use equally sized square matrices of finite real numbers or booleans.
+The solvers search in `float64`, so rounding can affect close decisions.
+They scale very large values for the search and compute `fun` on the
+original inputs. If the score overflows, rescale the matrices before solving.
 
-**Integer search.** When both inputs have integer or boolean dtypes and
-at least two nodes remain unmatched, `"bf"` and `"bb"` check the bound
-
-$$
-n^2 \max_{i,j}|A_{ij}| \max_{i,j}|B_{ij}| \leq 2^{49}.
-$$
-
-Here $n$ includes the fixed nodes. If the check fails, the solver tries
-removing separate diagonal and off-diagonal offsets and dividing each
-matrix by a common factor. These transformations preserve the ordering
-of permutations. If the reduced matrices still exceed the bound, the
-solver raises `OverflowError`. This conservative check can reject some
-solvable problems. Casting large integers to floats bypasses the check
-and can erase differences between scores.
-
-**Reported score.** The solver recomputes `fun` from the original inputs.
-For two integer or boolean arrays it uses integer arithmetic, falling back
-to Python integers when the sum might overflow `int64`. If either input
-is floating point, the score uses at least double precision. An accurate
-score for the returned permutation alone cannot establish optimality.
+For integer and boolean matrices, `fun` uses integer arithmetic. Brute force
+and branch and bound also check that the search fits their supported
+integer range. See the {func}`API reference <assignite.quadratic_assignment>`
+for the bound.
 
 ## Fixed pairs and initial permutations
 
