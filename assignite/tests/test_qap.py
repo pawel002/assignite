@@ -144,7 +144,7 @@ def test_graph_matching_recovers_isomorphism(method):
         ({"options": {"partial_match": [[0, 1, 2]]}}, "`partial_match` must have two columns"),
         (
             {"options": {"partial_match": [[0, -1]]}},
-            "`partial_match` must contain only positive indices",
+            "`partial_match` must contain only nonnegative indices",
         ),
         (
             {"options": {"partial_match": [[0, 2]]}},
@@ -213,6 +213,50 @@ def test_nonfinite_faq_options(value):
         quadratic_assignment(A, A, options={"tol": value})
     with pytest.raises(ValueError, match="`P0` must contain only finite"):
         quadratic_assignment(A, A, options={"P0": [[1, value], [0, 1]]})
+
+
+@pytest.mark.parametrize("method", ["faq", "aa", "bf", "bb"])
+@pytest.mark.parametrize("value", [0.9, -0.5, np.nan, np.inf, -np.inf])
+def test_invalid_fixed_index(method, value):
+    with pytest.raises(ValueError, match="`partial_match` must contain finite integer"):
+        quadratic_assignment(np.eye(2), np.eye(2), method, {"partial_match": [[value, 1]]})
+
+
+@pytest.mark.parametrize("method", ["aa", "bb"])
+@pytest.mark.parametrize("p0", [[0.9, 1], [0, np.nan], [0, 0], [1, 2], [[0, 1]], [0, 2**63]])
+def test_invalid_starting_permutation(method, p0):
+    with pytest.raises(ValueError, match="`P0`"):
+        quadratic_assignment(np.eye(2), np.eye(2), method, {"P0": p0})
+
+
+@pytest.mark.parametrize("method", ["aa", "bb"])
+@pytest.mark.parametrize("dtype", [bool, complex, str, object])
+def test_unsupported_index_dtype(method, dtype):
+    indices = np.array([0, 1], dtype=dtype)
+    for name in ("partial_match", "P0"):
+        with pytest.raises(TypeError, match=f"`{name}`"):
+            quadratic_assignment(np.eye(2), np.eye(2), method, {name: indices})
+
+
+@pytest.mark.parametrize("method", ["aa", "bb"])
+def test_fully_matched_requires_empty_permutation(method):
+    options = {"partial_match": [[0, 0]], "P0": [0]}
+    with pytest.raises(ValueError, match="`P0`"):
+        quadratic_assignment([[1]], [[1]], method, options)
+    options["P0"] = []
+    assert_array_equal(quadratic_assignment([[1]], [[1]], method, options).col_ind, [0])
+
+
+@pytest.mark.parametrize("method", ["aa", "bb"])
+@pytest.mark.parametrize("dtype", [np.float64, np.int64, np.uint64])
+def test_valid_index_inputs_are_preserved(method, dtype):
+    p0 = np.array([0, 1], dtype=dtype)
+    p0.flags.writeable = False
+    options = {"partial_match": np.array([[2, 2]], dtype=dtype), "P0": p0}
+    A = np.diag([1, 0, 0])
+    res = quadratic_assignment(A, A, method, options)
+    assert_array_equal(res.col_ind, [1, 0, 2])
+    assert_array_equal(p0, [0, 1])
 
 
 def test_unknown_method_and_option():

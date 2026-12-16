@@ -69,7 +69,9 @@ def quadratic_assignment(A, B, method="faq", options=None):
             Maximize the objective instead of minimizing it.
         partial_match : array_like of int, shape (m, 2) (default: None)
             Fixed pairs: ``A``'s node ``partial_match[k, 0]`` is matched to
-            ``B``'s node ``partial_match[k, 1]``.
+            ``B``'s node ``partial_match[k, 1]``. Indices are zero-based and
+            must be unique within each column. Fixed pairs and permutation
+            starts accept integer arrays or finite, integer-valued floats.
         rng : int or `numpy.random.Generator`, optional
             Source of randomness for randomized initializations.
 
@@ -87,7 +89,8 @@ def quadratic_assignment(A, B, method="faq", options=None):
         ``"aa"`` options:
 
         P0 : "barycenter", "randomized" or array of shape (m',)
-            Initial permutation of the unmatched nodes. ``"barycenter"``
+            Initial permutation of ``0, ..., m' - 1`` in the sorted order of
+            the unmatched nodes. ``"barycenter"``
             (default) takes the first FAQ direction from the barycenter.
         maxiter : int (default: 100)
             Maximum number of alternations.
@@ -102,8 +105,8 @@ def quadratic_assignment(A, B, method="faq", options=None):
         ``"bb"`` options:
 
         P0 : array of shape (m',), optional
-            Initial solution (a permutation of the unmatched nodes) instead
-            of the FAQ one.
+            Initial permutation of ``0, ..., m' - 1`` in the sorted order of
+            the unmatched nodes, instead of the FAQ solution.
 
     Returns
     -------
@@ -175,12 +178,38 @@ def _validate_matrix_values(matrix, name):
             raise ValueError(f"`{name}` contains values outside the float64 range")
 
 
+def _validated_indices(indices, name, size):
+    # Check before casting: truncation or unsigned wraparound can change a match.
+    if indices.dtype.kind == "f":
+        if not np.isfinite(indices).all() or not np.equal(indices, np.trunc(indices)).all():
+            raise ValueError(f"`{name}` must contain finite integer indices")
+    elif indices.dtype.kind not in "iu":
+        raise TypeError(f"`{name}` must contain integer indices")
+    if indices.size and int(indices.min()) < 0:
+        raise ValueError(f"`{name}` must contain only nonnegative indices")
+    if indices.size and int(indices.max()) >= size:
+        raise ValueError(f"`{name}` entries must be less than number of nodes ({size})")
+    # Branch and bound updates its starting permutation in place.
+    return indices.astype(np.int64, order="C", copy=True)
+
+
+def _validate_permutation(P0, m):
+    perm = np.asarray(P0)
+    if perm.shape != (m,):
+        raise ValueError(f"`P0` must be a permutation of length {m}")
+    perm = _validated_indices(perm, "P0", m)
+    if np.unique(perm).size != m:
+        raise ValueError("`P0` must be a permutation of the unmatched nodes")
+    return perm
+
+
 def _common_input_validation(A, B, partial_match):
     A = np.atleast_2d(A)
     B = np.atleast_2d(B)
     if partial_match is None:
-        partial_match = np.array([[], []]).T
-    partial_match = np.atleast_2d(partial_match).astype(int)
+        partial_match = np.empty((0, 2), dtype=np.int64)
+    else:
+        partial_match = np.atleast_2d(partial_match)
 
     msg = None
     if A.shape[0] != A.shape[1]:
@@ -197,16 +226,14 @@ def _common_input_validation(A, B, partial_match):
         msg = "`partial_match` must have two columns"
     elif partial_match.ndim != 2:
         msg = "`partial_match` must have exactly two dimensions"
-    elif (partial_match < 0).any():
-        msg = "`partial_match` must contain only positive indices"
-    elif (partial_match >= len(A)).any():
-        msg = "`partial_match` entries must be less than number of nodes"
-    elif len(set(partial_match[:, 0])) != len(partial_match) or len(
-        set(partial_match[:, 1])
-    ) != len(partial_match):
-        msg = "`partial_match` column entries must be unique"
     if msg is not None:
         raise ValueError(msg)
+    if len(partial_match):
+        partial_match = _validated_indices(partial_match, "partial_match", len(A))
+        if any(np.unique(col).size != len(partial_match) for col in partial_match.T):
+            raise ValueError("`partial_match` column entries must be unique")
+    else:
+        partial_match = partial_match.astype(np.int64, copy=False)
     _validate_matrix_values(A, "A")
     _validate_matrix_values(B, "B")
     return A, B, partial_match
@@ -472,6 +499,8 @@ def _alternating(
     if isinstance(P0, str) and P0 not in {"barycenter", "randomized"}:
         raise ValueError("Invalid 'P0' parameter string")
 
+    if not isinstance(P0, str):
+        perm = _validate_permutation(P0, len(A) - len(partial_match))
     problem = _Problem(A, B, partial_match, maximize)
     m = problem.m
     if m == 0:
@@ -489,10 +518,6 @@ def _alternating(
         if L is not None:
             gradient = gradient + L
         _, perm = linear_sum_assignment(gradient)
-    else:
-        perm = np.asarray(P0, dtype=np.int64)
-        if perm.shape != (m,) or not np.array_equal(np.sort(perm), np.arange(m)):
-            raise ValueError("`P0` must be a permutation of the unmatched nodes")
 
     # Bilinear relaxation: minimize over two permutations s, t
     #     g(s, t) = sum_ij A[i,j] B[s(i), t(j)] + (L[i, s(i)] + L[i, t(i)]) / 2,
@@ -590,6 +615,8 @@ def _branch_and_bound(
     if workers <= 0:
         raise ValueError("'workers' must be a positive integer")
 
+    if P0 is not None:
+        perm = _validate_permutation(P0, len(A) - len(partial_match))
     problem = _Problem(A, B, partial_match, maximize, exact=True)
     m = problem.m
     if m == 0:
@@ -601,10 +628,6 @@ def _branch_and_bound(
         start = _faq(problem.A_full, problem.B_full, **options).col_ind[problem.nonseed_A]
         perm = np.searchsorted(problem.nonseed_B, start).astype(np.int64)
         _qap_cpp.local_search(problem.A, problem.B, problem.L, perm, 100 * m * m)
-    else:
-        perm = np.array(P0, dtype=np.int64)
-        if perm.shape != (m,) or not np.array_equal(np.sort(perm), np.arange(m)):
-            raise ValueError("`P0` must be a permutation of the unmatched nodes")
 
     _, nodes = _qap_cpp.branch_and_bound(problem.A, problem.B, problem.L, perm, workers)
     return problem.result(perm, nodes)
