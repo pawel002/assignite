@@ -177,6 +177,31 @@ def test_unknown_method_and_option():
 
 
 @pytest.mark.parametrize("method", ["faq", "aa", "bf", "bb"])
+@pytest.mark.parametrize(
+    "dtype, a, b, n",
+    [
+        (np.int8, 100, 2, 1),  # Product exceeds int8.
+        (np.uint8, 200, 2, 1),
+        (np.int64, 2**32, 2**32, 1),  # Product exceeds int64.
+        (np.int64, -(2**62), 1, 2),  # Only the sum exceeds int64.
+    ],
+)
+def test_integer_objective_overflow(method, dtype, a, b, n):
+    A = np.full((n, n), a, dtype=dtype)
+    B = np.full((n, n), b, dtype=dtype)
+    res = quadratic_assignment(A, B, method=method)
+    assert isinstance(res.fun, (int, np.integer))
+    assert int(res.fun) == n * n * a * b
+
+
+def test_float32_objective_overflow():
+    A = np.array([[2.0**70]], dtype=np.float32)
+    with np.errstate(over="raise"):
+        res = quadratic_assignment(A, A)
+    assert res.fun == 2.0**140
+
+
+@pytest.mark.parametrize("method", ["faq", "aa", "bf", "bb"])
 def test_trivial_sizes(method):
     for n in (0, 1):
         A = np.ones((n, n))

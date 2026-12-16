@@ -229,8 +229,27 @@ class _Problem:
         col_ind = np.empty(self.n, dtype=np.int64)
         col_ind[self.seeds[:, 0]] = self.seeds[:, 1]
         col_ind[self.nonseed_A] = self.nonseed_B[perm]
-        fun = np.sum(self.A_full * self.B_full[np.ix_(col_ind, col_ind)])
+        fun = _result_objective(self.A_full, self.B_full[np.ix_(col_ind, col_ind)])
         return OptimizeResult(col_ind=col_ind, fun=fun, nit=nit)
+
+
+def _result_objective(A, permuted_B):
+    """Score the returned permutation using the original input values."""
+    if A.dtype.kind in "biu" and permuted_B.dtype.kind in "biu":
+        # Bound every partial sum before using fixed-width arithmetic. Convert
+        # extrema to Python integers before abs() to handle the signed minimum.
+        def max_abs(X):
+            return max(abs(int(X.min())), abs(int(X.max())))
+
+        if A.size == 0:
+            return np.int64(0)
+        if A.size * max_abs(A) * max_abs(permuted_B) > np.iinfo(np.int64).max:
+            return sum(int(a) * int(b) for a, b in zip(A.flat, permuted_B.flat, strict=True))
+        # The bound also covers unsigned inputs. einsum avoids a product array.
+        return np.einsum("ij,ij->", A, permuted_B, dtype=np.int64, casting="unsafe")
+
+    dtype = np.result_type(A, permuted_B, np.float64)
+    return np.sum(np.multiply(A, permuted_B, dtype=dtype))
 
 
 def _check_unknown_options(unknown_options):
