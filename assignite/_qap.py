@@ -123,7 +123,8 @@ def quadratic_assignment(A, B, method="faq", options=None):
         If the shapes, numerical values, fixed pairs or initial solution
         are invalid, or the method is unknown.
     OverflowError
-        If the integer search range check fails for ``"bf"`` or ``"bb"``.
+        If the objective overflows, the search cannot safely rescale the
+        inputs, or an integer problem exceeds the range of ``"bf"`` or ``"bb"``.
 
     Notes
     -----
@@ -180,17 +181,41 @@ def quadratic_assignment(A, B, method="faq", options=None):
 
 
 def _validate_matrix_values(matrix, name):
+    """Validate entries and return the largest absolute floating-point value."""
     if matrix.dtype.kind in "biu":
-        return  # Boolean and integer arrays are always finite.
+        return 0  # Integer and boolean inputs never need floating-point scaling.
     if matrix.dtype.kind != "f":
         raise TypeError(f"`{name}` must have a real numeric or boolean dtype")
-    if not np.isfinite(matrix).all():
+    low, high = matrix.min(initial=0), matrix.max(initial=0)
+    if not np.isfinite(low) or not np.isfinite(high):
         raise ValueError(f"`{name}` must contain only finite values")
-    # Extended-precision values can overflow when converted for the native solvers.
-    if matrix.dtype.itemsize > np.dtype(np.float64).itemsize:
-        limit = np.finfo(np.float64).max
-        if matrix.min(initial=0) < -limit or matrix.max(initial=0) > limit:
-            raise ValueError(f"`{name}` contains values outside the float64 range")
+    magnitude = max(-low, high)
+    if magnitude > np.finfo(np.float64).max:
+        raise ValueError(f"`{name}` contains values outside the float64 range")
+    return float(magnitude)
+
+
+def _search_matrices(A, B):
+    a = _validate_matrix_values(A, "A")
+    b = _validate_matrix_values(B, "B")
+    if max(a, b) <= 2.0**450:
+        return A, B
+
+    # Cap each exponent at 450, leaving 124 bits above products for sums.
+    # When one matrix is small, scale it up to compensate for scaling the
+    # other down. This preserves tiny products that would otherwise underflow.
+    shift_a = 450 - math.frexp(a)[1]
+    shift_b = 450 - math.frexp(b)[1]
+    if shift_a + shift_b > 0:
+        if shift_a > 0:
+            shift_a = -shift_b
+        else:
+            shift_b = -shift_a
+    try:
+        with np.errstate(under="raise"):
+            return np.ldexp(A, shift_a, dtype=np.float64), np.ldexp(B, shift_b, dtype=np.float64)
+    except FloatingPointError as exc:
+        raise OverflowError("Cannot safely rescale the matrices for the QAP search") from exc
 
 
 def _validated_indices(indices, name, size):
@@ -249,8 +274,6 @@ def _common_input_validation(A, B, partial_match):
             raise ValueError("`partial_match` column entries must be unique")
     else:
         partial_match = partial_match.astype(np.int64, copy=False)
-    _validate_matrix_values(A, "A")
-    _validate_matrix_values(B, "B")
     return A, B, partial_match
 
 
@@ -298,6 +321,7 @@ class _Problem:
     def __init__(self, A, B, partial_match, maximize, nonseed_B_order=None, *, exact=False):
         self.A_full = A
         self.B_full = B
+        A, B = _search_matrices(A, B)
         self.maximize = maximize
         self.n = len(A)
         self.seeds = partial_match
@@ -347,7 +371,11 @@ def _result_objective(A, permuted_B):
         return np.einsum("ij,ij->", A, permuted_B, dtype=np.int64, casting="unsafe")
 
     dtype = np.result_type(A, permuted_B, np.float64)
-    return np.sum(np.multiply(A, permuted_B, dtype=dtype))
+    with np.errstate(over="ignore", invalid="ignore"):
+        score = np.sum(np.multiply(A, permuted_B, dtype=dtype))
+    if not np.isfinite(score):
+        raise OverflowError("QAP objective overflowed. Rescale the input matrices.")
+    return score
 
 
 def _check_unknown_options(unknown_options):

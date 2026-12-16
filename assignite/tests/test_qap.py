@@ -372,6 +372,47 @@ def test_exact_integer_range_exceeded(method):
         quadratic_assignment(A, A, method=method)
 
 
+@pytest.mark.parametrize("method", ["faq", "aa", "bf", "bb"])
+@pytest.mark.parametrize("maximize", [False, True])
+@pytest.mark.parametrize("a, b", [(1e200, 1e200), (1e154, 1e154)])
+def test_float64_overflow(method, maximize, a, b):
+    # The product or just the sum overflows, even though all entries are finite.
+    with np.errstate(all="raise"), pytest.raises(OverflowError, match="objective"):
+        quadratic_assignment(np.full((2, 2), a), np.full((2, 2), b), method, {"maximize": maximize})
+
+
+@pytest.mark.parametrize("method", ["faq", "aa", "bf", "bb"])
+def test_large_finite_score(method):
+    # A row sum can overflow before multiplication by the small entries of B.
+    A = np.full((2, 2), 1e308)
+    B = np.full((2, 2), 1e-300)
+    with np.errstate(all="raise"):
+        result = quadratic_assignment(A, B, method)
+    assert_array_equal(np.sort(result.col_ind), [0, 1])
+    assert_allclose(result.fun, 4e8)
+
+
+@pytest.mark.parametrize("method", ["bf", "bb"])
+def test_scaling_preserves_small_products(method):
+    A = np.diag([1e308, 1e-100, 0.0])
+    B = np.diag([0.0, 2e-200, 1e-200])
+    for left, right in [(A, B), (B, A)]:
+        result = quadratic_assignment(left, right, method)
+        assert_array_equal(result.col_ind, [0, 2, 1])
+        assert result.fun == 1e-100 * 1e-200
+
+
+def test_unsafe_rescaling():
+    A = np.diag([1e308, 1e-300])
+    with pytest.raises(OverflowError, match="rescale"):
+        quadratic_assignment(A, np.eye(2))
+
+
+def test_fully_matched_float_overflow():
+    with np.errstate(all="ignore"), pytest.raises(OverflowError, match="objective"):
+        quadratic_assignment([[1e200]], [[1e200]], options={"partial_match": [[0, 0]]})
+
+
 def test_float32_objective_overflow():
     A = np.array([[2.0**70]], dtype=np.float32)
     with np.errstate(over="raise"):
