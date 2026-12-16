@@ -28,7 +28,7 @@ class OptimizeResult(dict):
 def quadratic_assignment(A, B, method="faq", options=None):
     r"""Solve the quadratic assignment problem and the graph matching problem.
 
-    Finds a permutation ``perm`` that minimizes (or maximizes)
+    Search for a permutation ``perm`` that minimizes (or maximizes)
 
     .. math::
         f(\text{perm}) = \sum_{i,j} A_{ij} B_{\text{perm}(i), \text{perm}(j)}
@@ -41,29 +41,24 @@ def quadratic_assignment(A, B, method="faq", options=None):
     Parameters
     ----------
     A, B : array_like, shape (n, n)
-        Square matrices of the same size. For two integer or boolean matrices,
-        ``"bf"`` and ``"bb"`` check the integer search range before converting
-        to float64. They raise `OverflowError` if exact comparisons cannot be
-        guaranteed, even after removing constant offsets and common factors.
+        Square matrices of the same size with real numeric or boolean dtypes.
+        Entries must be finite and within the range of ``float64``.
     method : {"faq", "aa", "bf", "bb"}, optional
         ``"faq"``
-            Fast Approximate QAP [1]_ (default). Same options and results as
-            ``scipy.optimize.quadratic_assignment(method="faq")``.
+            Fast Approximate QAP [1]_ (default). This heuristic can return
+            a different permutation and objective from SciPy's FAQ.
         ``"aa"``
             Alternating algorithm: alternately solves the two linear
             assignment problems of the bilinear relaxation, then improves the
             result with a 2-exchange local search.
         ``"bf"``
-            Brute force: exact optimum over all ``n!`` permutations, in
-            constant time per permutation and in parallel. Practical up to
-            ``n`` of about 12.
+            Brute force enumerates all permutations of the unmatched nodes.
+            See Notes for the numerical limits of both exact search methods.
         ``"bb"``
-            Branch and bound: exact optimum, pruning with the Gilmore-Lawler
-            bound. Starts from the FAQ solution improved by local search, and
-            usually reaches much larger ``n`` than ``"bf"``; how much larger
-            depends on the instance.
+            Branch and bound prunes with the Gilmore-Lawler bound. By default
+            it starts from the FAQ solution improved by local search.
     options : dict, optional
-        Common options:
+        Options for all methods
 
         maximize : bool (default: False)
             Maximize the objective instead of minimizing it.
@@ -72,10 +67,13 @@ def quadratic_assignment(A, B, method="faq", options=None):
             ``B``'s node ``partial_match[k, 1]``. Indices are zero-based and
             must be unique within each column. Fixed pairs and permutation
             starts accept integer arrays or finite, integer-valued floats.
+
+        Options for ``"faq"`` and ``"aa"``
+
         rng : int or `numpy.random.Generator`, optional
             Source of randomness for randomized initializations.
 
-        ``"faq"`` options (as in SciPy):
+        Options for ``"faq"``
 
         P0 : "barycenter", "randomized" or array of shape (m', m')
             Initial doubly stochastic matrix, where ``m' = n - m``.
@@ -84,9 +82,9 @@ def quadratic_assignment(A, B, method="faq", options=None):
         maxiter : int (default: 30)
             Maximum number of Frank-Wolfe iterations.
         tol : float (default: 0.03)
-            Stop when ``||P_i - P_{i+1}||_F / sqrt(m') < tol``.
+            Positive finite threshold. Stop when ``||P_i - P_{i+1}||_F / sqrt(m') < tol``.
 
-        ``"aa"`` options:
+        Options for ``"aa"``
 
         P0 : "barycenter", "randomized" or array of shape (m',)
             Initial permutation of ``0, ..., m' - 1`` in the sorted order of
@@ -97,12 +95,12 @@ def quadratic_assignment(A, B, method="faq", options=None):
         local_search : bool (default: True)
             Improve the result with a 2-exchange local search.
 
-        ``"bf"`` and ``"bb"`` options:
+        Options for ``"bf"`` and ``"bb"``
 
         workers : int (default: number of CPUs)
             Number of threads.
 
-        ``"bb"`` options:
+        Options for ``"bb"``
 
         P0 : array of shape (m',), optional
             Initial permutation of ``0, ..., m' - 1`` in the sorted order of
@@ -111,13 +109,32 @@ def quadratic_assignment(A, B, method="faq", options=None):
     Returns
     -------
     res : OptimizeResult
-        ``col_ind`` (the permutation), ``fun`` (its objective value) and
-        ``nit`` (iterations; number of permutations for ``"bf"``, of
-        branching nodes for ``"bb"``).
+        ``col_ind[i]`` gives the node in B matched to node i in A.
+        ``fun`` is the score of that permutation on the original inputs.
+        ``nit`` counts heuristic iterations, permutations evaluated by
+        ``"bf"``, or search nodes visited by ``"bb"``, including enumeration
+        within subtrees. It is zero when all nodes are fixed.
+
+    Raises
+    ------
+    TypeError
+        If an input dtype or solver option is unsupported.
+    ValueError
+        If the shapes, numerical values, fixed pairs or initial solution
+        are invalid, or the method is unknown.
+    OverflowError
+        If the integer search range check fails for ``"bf"`` or ``"bb"``.
 
     Notes
     -----
-    For integer inputs with at least two unmatched nodes, the exact methods
+    All methods search in ``float64``. Rounding and overflow can affect
+    objective comparisons and pruning. For floating-point inputs, including
+    mixed integer and floating-point inputs, the reported score uses at least
+    double precision. For two integer or boolean inputs, it uses integer
+    arithmetic with a Python integer fallback for large scores.
+
+    For two integer or boolean inputs with at least two unmatched nodes,
+    ``"bf"`` and ``"bb"``
     require ``n**2 * max(abs(A)) * max(abs(B)) <= 2**49`` (entrywise maxima).
     If necessary, they first subtract separate diagonal and off-diagonal
     offsets and divide each matrix by its common factor. These operations
@@ -125,13 +142,11 @@ def quadratic_assignment(A, B, method="faq", options=None):
     and uses the full matrix size, including fixed nodes. The reported
     objective always uses the original matrices.
 
-    ``"faq"`` takes the same iterates as SciPy (up to how ties between
-    equally good linear assignments are broken) but does far less work per
-    iteration: the gradient is linear in ``P``, so it is updated from the
-    gradient at the new vertex ``Q`` alone; ``Q`` is a permutation, so that
-    gradient costs one matrix product per term, and when ``Q`` changes in
-    ``k`` positions it is updated in ``O(k n^2)``; the step size follows from
-    the two gradients; and the linear assignment problems are warm-started.
+    FAQ updates its gradient from the new permutation matrix ``Q``. When
+    only ``k`` positions change, the update costs ``O(k n^2)``. The two
+    gradients determine the step size. Successive linear assignment
+    subproblems reuse column prices. Tie-breaking and rounding can change
+    the sequence of iterations compared with SciPy.
 
     References
     ----------

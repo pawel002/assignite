@@ -1,7 +1,7 @@
 """Tests for assignite's assignment solvers.
 
 Most tests are ported from SciPy's test suite for
-``scipy.optimize.linear_sum_assignment`` (BSD-3-Clause).
+``scipy.optimize.linear_sum_assignment``
 """
 
 import zlib

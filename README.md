@@ -1,14 +1,12 @@
 # assignite
 
-Fast solvers for assignment problems, implemented in C++ with a SciPy-compatible
-Python API.
+Assignment solvers with C++ kernels and a SciPy-style Python API.
 
-- **Linear assignment** (`linear_sum_assignment`): a vectorized Jonker-Volgenant
-  solver, a drop-in replacement for SciPy's that is 4.5–9 times faster on large
-  matrices.
-- **Quadratic assignment** (`quadratic_assignment`): FAQ (same results as
-  SciPy's, 2–20 times faster), an alternating algorithm, and exact brute force
-  and branch and bound.
+- **Linear assignment** (`linear_sum_assignment`) uses a vectorized Jonker-Volgenant
+  solver for square and rectangular cost matrices.
+- **Quadratic assignment** (`quadratic_assignment`) offers two heuristics
+  (FAQ and an alternating algorithm) and two search methods for small
+  problems (brute force and branch and bound).
 
 **Documentation:** https://pawel002.github.io/assignite/
 
@@ -31,10 +29,23 @@ cost = np.array([[4, 1, 3], [2, 0, 5], [3, 2, 2]])
 row_ind, col_ind = linear_sum_assignment(cost)  # col_ind = [1, 0, 2], cost 5
 
 rng = np.random.default_rng(0)
-A, B = rng.random((10, 10)), rng.random((10, 10))
-res = quadratic_assignment(A, B, method="bb")  # proven optimum
+A, B = rng.integers(0, 10, size=(2, 8, 8))
+res = quadratic_assignment(A, B, method="bb")
 res.col_ind, res.fun
 ```
+
+## Choosing a solver
+
+Linear assignment uses single precision for `float32` input. Use `float64`
+when small cost differences matter. Ties can produce different assignments
+from SciPy, and FAQ can converge to a different objective.
+
+For quadratic assignment, start with FAQ for speed. Use branch and bound
+for small problems where you need to search for the optimum. Both search
+methods use `float64` internally and check the range of integer problems.
+See the [quadratic assignment guide](https://pawel002.github.io/assignite/user_guide/quadratic_assignment.html)
+for numerical limits and [benchmark instructions](https://github.com/pawel002/assignite/blob/main/CONTRIBUTING.md#benchmarks)
+to compare performance on your machine.
 
 ## Contributing
 
@@ -43,5 +54,5 @@ for the development setup, tests, benchmarks and the release process.
 
 ## License
 
-MIT. Some tests are adapted from SciPy (BSD-3-Clause); see
+MIT. Some tests are adapted from SciPy. see
 [LICENSES_bundled.txt](https://github.com/pawel002/assignite/blob/main/LICENSES_bundled.txt).

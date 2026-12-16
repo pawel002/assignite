@@ -1,85 +1,128 @@
 # Quadratic assignment
 
-{func}`~assignite.quadratic_assignment` finds a permutation $\sigma$ that
-minimizes (or maximizes)
+{func}`~assignite.quadratic_assignment` searches for a permutation $\sigma$
+that minimizes or maximizes
 
 $$
-f(\sigma) = \sum_{i,j} A_{ij} \, B_{\sigma(i), \sigma(j)},
+f(\sigma) = \sum_{i,j} A_{ij} B_{\sigma(i),\sigma(j)}.
 $$
 
-the Koopmans-Beckmann form used by {func}`scipy.optimize.quadratic_assignment`.
-Two classic instances: placing facilities ($A$ holds the flows between them,
-$B$ the distances between locations), and graph matching ($A$ and $B$ are
-adjacency matrices, and maximizing $f$ maximizes the number of shared edges).
-
-The problem is NP-hard, so there are two kinds of methods: fast heuristics
-that usually find a good solution, and exact methods for small problems.
+For facility layout, $A$ can represent flows between facilities and $B$
+the distances between locations. Minimizing the objective places facilities
+that exchange large flows closer together. For graph matching, maximize
+the overlap of two adjacency matrices.
 
 ## Choosing a method
 
-| method | kind | use it for |
+| Method | Strategy | When to use it |
 |---|---|---|
-| `"faq"` (default) | heuristic | most problems, any size. Same results as SciPy's FAQ, 2–20 times faster |
-| `"aa"` | heuristic | a different heuristic, e.g. as a second opinion or for restarts |
-| `"bb"` | exact | the proven optimum when it is within reach: about 16 nodes for dense random matrices, larger for structured ones |
-| `"bf"` | exact | tiny problems (up to about 12 nodes) and checking other methods |
+| `"faq"` (default) | Frank–Wolfe heuristic | Start here for a quick candidate solution. |
+| `"aa"` | Alternating heuristic | Try a second approach with optional pairwise swap refinement. |
+| `"bb"` | Branch and bound | Search for the optimum when the number of unmatched nodes is small. |
+| `"bf"` | Brute force | Check small instances by evaluating every feasible permutation. |
+
+Neither heuristic guarantees a global optimum. Both exact search algorithms
+can take factorial time. Their numerical limits are described below.
 
 ```python
 import numpy as np
 from assignite import quadratic_assignment
 
 rng = np.random.default_rng(0)
-A, B = rng.random((10, 10)), rng.random((10, 10))
-
-heuristic = quadratic_assignment(A, B)  # FAQ
-exact = quadratic_assignment(A, B, method="bb")  # proven optimum
-heuristic.fun >= exact.fun  # True
+flows, distances = rng.integers(0, 10, size=(2, 8, 8))
+candidate = quadratic_assignment(flows, distances)
+search = quadratic_assignment(flows, distances, method="bb")
+assert search.fun <= candidate.fun
 ```
 
-Every method returns an `OptimizeResult` with the permutation `col_ind`, its
-value `fun`, and `nit`: iterations, or the number of permutations (`"bf"`) or
-branching nodes (`"bb"`) examined.
+The result maps node `i` in A to `col_ind[i]` in B. Its `fun` is the score
+of that mapping, including all fixed pairs. For the heuristics, `nit`
+counts iterations. For brute force it counts permutations evaluated.
+For branch and bound it counts visited search nodes, including nodes
+within enumerated subtrees. It can be zero if all prefixes are pruned.
+All methods report zero when every node is fixed.
+
+## Numerical limits
+
+Supply two equally sized square arrays of finite real numbers or booleans.
+QAP rejects infinities, including those used to forbid pairs in linear
+assignment. All methods use `float64` during the search. Rounding can affect
+comparisons between close scores and the decision to prune a branch.
+Finite entries can still produce overflowing products or sums.
+
+**Integer search.** When both inputs have integer or boolean dtypes and
+at least two nodes remain unmatched, `"bf"` and `"bb"` check the bound
+
+$$
+n^2 \max_{i,j}|A_{ij}| \max_{i,j}|B_{ij}| \leq 2^{49}.
+$$
+
+Here $n$ includes the fixed nodes. If the check fails, the solver tries
+removing separate diagonal and off-diagonal offsets and dividing each
+matrix by a common factor. These transformations preserve the ordering
+of permutations. If the reduced matrices still exceed the bound, the
+solver raises `OverflowError`. This conservative check can reject some
+solvable problems. Casting large integers to floats bypasses the check
+and can erase differences between scores.
+
+**Reported score.** The solver recomputes `fun` from the original inputs.
+For two integer or boolean arrays it uses integer arithmetic, falling back
+to Python integers when the sum might overflow `int64`. If either input
+is floating point, the score uses at least double precision. An accurate
+score for the returned permutation alone cannot establish optimality.
+
+## Fixed pairs and initial permutations
+
+Every method accepts zero-based `partial_match` pairs. Each column must
+contain unique indices. Use integer arrays or finite, integer-valued
+floats. Fractional indices raise `ValueError`.
+
+```python
+options = {"partial_match": [[0, 2]], "P0": [1, 0, 2]}
+res = quadratic_assignment(flows[:4, :4], distances[:4, :4], method="bb", options=options)
+assert res.col_ind[0] == 2
+```
+
+Here the remaining A nodes are `[1, 2, 3]` and the remaining B nodes are
+`[0, 1, 3]`. For `"bb"` and `"aa"`, the entries of `P0` index that sorted
+list of B nodes. The example starts with the full mapping `[2, 1, 0, 3]`.
+Only the fixed pair must survive the search. FAQ accepts a doubly
+stochastic matrix as its array-valued `P0`.
 
 ## Graph matching
 
-Pass `maximize=True`. FAQ from its default starting point depends heavily on
-how ties are broken in graph problems, so run a few randomized restarts and
-keep the best:
+FAQ follows the same algorithm as {func}`scipy.optimize.quadratic_assignment`
+with `method="faq"`. Tie-breaking and rounding can change the final
+objective. For graphs with many ties, try several randomized starts and
+keep the highest score.
 
 ```python
+edges = np.triu(rng.random((10, 10)) < 0.3, k=1)
+A = edges | edges.T
+order = rng.permutation(len(A))
+B = A[np.ix_(order, order)]
 results = [
     quadratic_assignment(A, B, options={"maximize": True, "P0": "randomized", "rng": seed})
     for seed in range(10)
 ]
 best = max(results, key=lambda res: res.fun)
+shared_edges = best.fun // 2  # Each undirected edge contributes twice.
 ```
 
-## Fixed pairs
+## How the methods work
 
-`partial_match` fixes some of the matches, given as rows of
-`(node in A, node in B)`. Every method supports it.
+**FAQ** relaxes the permutation to a doubly stochastic matrix. It updates
+the gradient incrementally and reuses column prices across successive
+linear assignment problems. The gradients determine the step size.
 
-```python
-seeds = [[0, 3], [5, 1]]  # A's node 0 goes to B's node 3, A's node 5 to B's node 1
-quadratic_assignment(A, B, method="bb", options={"partial_match": seeds})
-```
+**The alternating algorithm** fixes one side of a bilinear relaxation and
+solves for the other. By default, a local search then tries pairwise swaps
+and updates the swap gains in $O(n^2)$ per move.
 
-## Methods in detail
+**Branch and bound** uses a Gilmore–Lawler lower bound computed with the
+linear assignment solver. By default, FAQ and local search supply the
+initial solution. Passing `P0` replaces that initialization.
 
-**FAQ** (Fast Approximate QAP, Vogelstein et al. 2015) relaxes the permutation
-to a doubly stochastic matrix and runs Frank-Wolfe on it. assignite takes the
-same steps as SciPy but each costs far less: the gradient is updated
-incrementally instead of recomputed (2 matrix products per step instead of 6,
-and fewer when the step changes little), the step size comes for free from
-those gradients, and every linear assignment subproblem is warm-started.
-
-**Alternating algorithm** fixes one side of the bilinear relaxation and solves
-for the other, alternating until nothing improves, then polishes the result
-with a 2-exchange local search that updates all swap gains in $O(n^2)$ per move.
-
-**Branch and bound** searches over partial assignments, pruning with the
-Gilmore-Lawler bound computed with assignite's own linear assignment solver,
-in parallel, starting from the FAQ solution.
-
-**Brute force** enumerates all $n!$ permutations in constant time per
-permutation, in parallel.
+**Brute force** enumerates all $k!$ permutations of the $k$ unmatched
+nodes. Both search methods accept a positive `workers` count to control
+parallelism.
