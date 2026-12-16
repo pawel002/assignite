@@ -38,8 +38,6 @@ Source = "https://github.com/pawel002/assignite"
 Issues = "https://github.com/pawel002/assignite/issues"
 
 [dependency-groups]
-# Build tools are listed here as well so the editable install can rebuild
-# the C++ extension on import (requires no build isolation, see [tool.uv]).
 dev = [
     "meson>=1.5.0",
     "meson-python>=0.18.0",
@@ -52,6 +50,13 @@ bench = [
     "asv>=0.6",
     "virtualenv",
 ]
+docs = [
+    "myst-parser>=5.2",
+    "numpydoc>=1.11",
+    "pydata-sphinx-theme>=0.25",
+    "sphinx>=9.2",
+    "sphinx-copybutton>=0.5.2",
+]
 
 [tool.uv]
 no-build-isolation-package = ["assignite"]
@@ -62,8 +67,6 @@ setup = ["--vsenv"]
 [tool.cibuildwheel]
 build-frontend = "build[uv]"
 skip = ["*-win32", "*_i686"]
-# Every wheel is tested before release. Tests that compare against scipy are skipped here;
-# the CI workflow runs them.
 test-requires = ["pytest"]
 test-command = "pytest --pyargs assignite -q"
 
@@ -74,7 +77,6 @@ line-length = 100
 select = ["E", "F", "W", "I", "UP", "B", "NPY"]
 
 [tool.ruff.lint.per-file-ignores]
-# Tests ported from SciPy keep its variable names (e.g. `I` for an identity matrix).
 "assignite/tests/test_lap.py" = ["E741"]
 
 [tool.pytest.ini_options]
