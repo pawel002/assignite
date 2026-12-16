@@ -241,6 +241,41 @@ def test_integer_objective_overflow(method, dtype, a, b, n):
     assert int(res.fun) == n * n * a * b
 
 
+@pytest.mark.parametrize("method", ["bf", "bb"])
+@pytest.mark.parametrize("maximize", [False, True])
+@pytest.mark.parametrize("base", [2**53, -(2**63), 2**64 - 2])
+def test_exact_integer_unit_gap(method, maximize, base):
+    A = np.diag([1, 0])
+    dtype = np.uint64 if base > 2**63 - 1 else np.int64
+    values = [base, base + 1] if maximize else [base + 1, base]
+    B = np.diag(np.array(values, dtype=dtype))
+    options = {"maximize": maximize}
+    if method == "bb":
+        options["P0"] = [0, 1]
+    res = quadratic_assignment(A, B, method=method, options=options)
+    assert_array_equal(res.col_ind, [1, 0])
+    assert int(res.fun) == base + int(maximize)
+
+
+@pytest.mark.parametrize("method", ["bf", "bb"])
+def test_exact_integer_seed_interactions(method):
+    A = np.zeros((3, 3), dtype=np.int64)
+    A[0, 1] = 2**60
+    B = np.full((3, 3), 2**60, dtype=np.int64)
+    B[0, 1] += 1
+    options = {"partial_match": [[0, 0]]}
+    res = quadratic_assignment(A, B, method=method, options=options)
+    assert_array_equal(res.col_ind, [0, 2, 1])
+    assert res.fun == 2**120
+
+
+@pytest.mark.parametrize("method", ["bf", "bb"])
+def test_exact_integer_range_exceeded(method):
+    A = np.diag([0, 1, 2**60])
+    with pytest.raises(OverflowError, match="exact integer"):
+        quadratic_assignment(A, A, method=method)
+
+
 def test_float32_objective_overflow():
     A = np.array([[2.0**70]], dtype=np.float32)
     with np.errstate(over="raise"):

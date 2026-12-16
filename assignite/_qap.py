@@ -41,7 +41,10 @@ def quadratic_assignment(A, B, method="faq", options=None):
     Parameters
     ----------
     A, B : array_like, shape (n, n)
-        Square matrices of the same size.
+        Square matrices of the same size. For two integer or boolean matrices,
+        ``"bf"`` and ``"bb"`` check the integer search range before converting
+        to float64. They raise `OverflowError` if exact comparisons cannot be
+        guaranteed, even after removing constant offsets and common factors.
     method : {"faq", "aa", "bf", "bb"}, optional
         ``"faq"``
             Fast Approximate QAP [1]_ (default). Same options and results as
@@ -111,6 +114,14 @@ def quadratic_assignment(A, B, method="faq", options=None):
 
     Notes
     -----
+    For integer inputs with at least two unmatched nodes, the exact methods
+    require ``n**2 * max(abs(A)) * max(abs(B)) <= 2**49`` (entrywise maxima).
+    If necessary, they first subtract separate diagonal and off-diagonal
+    offsets and divide each matrix by its common factor. These operations
+    preserve the ordering of all permutations. The bound is conservative
+    and uses the full matrix size, including fixed nodes. The reported
+    objective always uses the original matrices.
+
     ``"faq"`` takes the same iterates as SciPy (up to how ties between
     equally good linear assignments are broken) but does far less work per
     iteration: the gradient is linear in ``P``, so it is updated from the
@@ -201,6 +212,38 @@ def _common_input_validation(A, B, partial_match):
     return A, B, partial_match
 
 
+def _max_abs_int(X):
+    # Convert before abs() so the signed minimum cannot overflow.
+    return max(abs(int(X.min())), abs(int(X.max())))
+
+
+def _reduce_integer_matrix(X):
+    # A simultaneous row/column permutation preserves both the diagonal and
+    # the off-diagonal sums. Shifting each group changes every score equally,
+    # including when some matches are fixed. Use Python integers throughout.
+    X = X.astype(object)
+    diagonal = np.diag_indices(len(X))
+    diag = X[diagonal]
+    X -= X[0, 1]
+    X[diagonal] = diag - diag[0]
+    factor = math.gcd(*X.flat)
+    if factor > 1:
+        X //= factor
+    return X
+
+
+def _exact_integer_inputs(A, B):
+    # Every partial score and Gilmore-Lawler sum contains at most n² products.
+    # Reserve four extra bits for reduced costs and price updates in the LAP.
+    limit = 2**49 // A.size
+    if _max_abs_int(A) * _max_abs_int(B) <= limit:
+        return A, B
+    A, B = _reduce_integer_matrix(A), _reduce_integer_matrix(B)
+    if _max_abs_int(A) * _max_abs_int(B) > limit:
+        raise OverflowError("QAP exceeds the supported range for exact integer search")
+    return A, B
+
+
 class _Problem:
     """The problem restricted to the unmatched nodes, as a minimization:
 
@@ -210,7 +253,7 @@ class _Problem:
     with the fixed pairs of `partial_match`. Maximization negates B and L.
     """
 
-    def __init__(self, A, B, partial_match, maximize, nonseed_B_order=None):
+    def __init__(self, A, B, partial_match, maximize, nonseed_B_order=None, *, exact=False):
         self.A_full = A
         self.B_full = B
         self.maximize = maximize
@@ -224,6 +267,8 @@ class _Problem:
             nonseed_B = nonseed_B[nonseed_B_order]
         self.nonseed_A, self.nonseed_B = nonseed_A, nonseed_B
 
+        if exact and len(nonseed_A) > 1 and A.dtype.kind in "biu" and B.dtype.kind in "biu":
+            A, B = _exact_integer_inputs(A, B)
         A = np.asarray(A, dtype=np.float64)
         B = np.asarray(B, dtype=np.float64)
         sign = -1.0 if maximize else 1.0
@@ -252,14 +297,9 @@ class _Problem:
 def _result_objective(A, permuted_B):
     """Score the returned permutation using the original input values."""
     if A.dtype.kind in "biu" and permuted_B.dtype.kind in "biu":
-        # Bound every partial sum before using fixed-width arithmetic. Convert
-        # extrema to Python integers before abs() to handle the signed minimum.
-        def max_abs(X):
-            return max(abs(int(X.min())), abs(int(X.max())))
-
         if A.size == 0:
             return np.int64(0)
-        if A.size * max_abs(A) * max_abs(permuted_B) > np.iinfo(np.int64).max:
+        if A.size * _max_abs_int(A) * _max_abs_int(permuted_B) > np.iinfo(np.int64).max:
             return sum(int(a) * int(b) for a, b in zip(A.flat, permuted_B.flat, strict=True))
         # The bound also covers unsigned inputs. einsum avoids a product array.
         return np.einsum("ij,ij->", A, permuted_B, dtype=np.int64, casting="unsafe")
@@ -528,7 +568,7 @@ def _brute_force(A, B, maximize=False, partial_match=None, workers=None, **unkno
     if workers <= 0:
         raise ValueError("'workers' must be a positive integer")
 
-    problem = _Problem(A, B, partial_match, maximize)
+    problem = _Problem(A, B, partial_match, maximize, exact=True)
     m = problem.m
     if m == 0:
         return problem.result(np.empty(0, dtype=np.int64), 0)
@@ -550,7 +590,7 @@ def _branch_and_bound(
     if workers <= 0:
         raise ValueError("'workers' must be a positive integer")
 
-    problem = _Problem(A, B, partial_match, maximize)
+    problem = _Problem(A, B, partial_match, maximize, exact=True)
     m = problem.m
     if m == 0:
         return problem.result(np.empty(0, dtype=np.int64), 0)
