@@ -1,0 +1,251 @@
+"""Tests for quadratic_assignment."""
+
+import itertools
+import math
+
+import numpy as np
+import pytest
+from numpy.testing import assert_allclose, assert_array_equal
+
+from assignite import quadratic_assignment
+
+
+def objective(A, B, perm):
+    return np.sum(A * B[np.ix_(perm, perm)])
+
+
+def exhaustive(A, B, maximize=False, partial_match=None):
+    n = len(A)
+    fixed = dict(partial_match) if partial_match is not None else {}
+    free_rows = [i for i in range(n) if i not in fixed]
+    free_values = [v for v in range(n) if v not in fixed.values()]
+    best = None
+    for values in itertools.permutations(free_values):
+        perm = np.empty(n, dtype=int)
+        for i, v in fixed.items():
+            perm[i] = v
+        perm[free_rows] = values
+        value = objective(A, B, perm)
+        if best is None or (value > best if maximize else value < best):
+            best = value
+    return best
+
+
+def random_problem(n, seed, integer=False, symmetric=False):
+    rng = np.random.default_rng(seed)
+    if integer:
+        A, B = rng.integers(0, 5, (n, n)), rng.integers(0, 5, (n, n))
+    else:
+        A, B = rng.uniform(0, 1, (n, n)), rng.uniform(0, 1, (n, n))
+    if symmetric:
+        A, B = A + A.T, B + B.T
+    return A, B
+
+
+def random_graph_pair(n, density, seed):
+    """Adjacency matrix of a random graph and of a relabeled copy, and the relabeling."""
+    rng = np.random.default_rng(seed)
+    A = np.triu(rng.random((n, n)) < density, 1).astype(float)
+    A = A + A.T
+    perm = rng.permutation(n)
+    B = np.empty_like(A)
+    B[np.ix_(perm, perm)] = A  # B[perm[i], perm[j]] = A[i, j]
+    return A, B, perm
+
+
+# ------------------------------------------------------------------------------------------
+# Brute force
+# ------------------------------------------------------------------------------------------
+
+@pytest.mark.parametrize("n", range(1, 8))
+@pytest.mark.parametrize("maximize", [False, True])
+@pytest.mark.parametrize("integer", [False, True])
+def test_brute_force_is_exact(n, maximize, integer):
+    A, B = random_problem(n, seed=n, integer=integer)
+    res = quadratic_assignment(A, B, method="bf", options={"maximize": maximize})
+    assert_allclose(res.fun, exhaustive(A, B, maximize))
+    assert_allclose(res.fun, objective(A, B, res.col_ind))
+    assert res.nit == math.factorial(n)
+
+
+@pytest.mark.parametrize("maximize", [False, True])
+def test_brute_force_partial_match(maximize):
+    A, B = random_problem(7, seed=3)
+    seeds = np.array([[0, 4], [5, 1]])
+    res = quadratic_assignment(A, B, method="bf", options={"maximize": maximize, "partial_match": seeds})
+    assert_array_equal(res.col_ind[seeds[:, 0]], seeds[:, 1])
+    assert_allclose(res.fun, exhaustive(A, B, maximize, seeds))
+
+
+def test_brute_force_does_not_depend_on_workers():
+    A, B = random_problem(8, seed=5, integer=True)  # many ties
+    results = [quadratic_assignment(A, B, method="bf", options={"workers": w}) for w in (1, 3, 8)]
+    for res in results[1:]:
+        assert_array_equal(res.col_ind, results[0].col_ind)
+
+
+# ------------------------------------------------------------------------------------------
+# FAQ: compare with scipy on instances without ties
+# ------------------------------------------------------------------------------------------
+
+@pytest.mark.parametrize("n", [5, 20, 60])
+@pytest.mark.parametrize("maximize", [False, True])
+@pytest.mark.parametrize("symmetric", [False, True])
+def test_faq_matches_scipy(n, maximize, symmetric):
+    scipy_optimize = pytest.importorskip("scipy.optimize")
+    A, B = random_problem(n, seed=n, symmetric=symmetric)
+    options = {"maximize": maximize}
+    expected = scipy_optimize.quadratic_assignment(A, B, method="faq", options=options)
+    res = quadratic_assignment(A, B, method="faq", options=options)
+    assert_array_equal(res.col_ind, expected.col_ind)
+    assert_allclose(res.fun, expected.fun)
+    assert res.nit == expected.nit
+
+
+@pytest.mark.parametrize("maximize", [False, True])
+def test_faq_partial_match_matches_scipy(maximize):
+    scipy_optimize = pytest.importorskip("scipy.optimize")
+    A, B = random_problem(30, seed=11)
+    options = {"maximize": maximize, "partial_match": np.array([[0, 3], [7, 12], [20, 1]])}
+    expected = scipy_optimize.quadratic_assignment(A, B, method="faq", options=options)
+    res = quadratic_assignment(A, B, method="faq", options=options)
+    assert_array_equal(res.col_ind, expected.col_ind)
+    assert_allclose(res.fun, expected.fun)
+
+
+def test_faq_custom_p0_matches_scipy():
+    scipy_optimize = pytest.importorskip("scipy.optimize")
+    A, B = random_problem(15, seed=2)
+    rng = np.random.default_rng(0)
+    P0 = np.eye(15)[rng.permutation(15)] * 0.5 + 0.5 / 15
+    expected = scipy_optimize.quadratic_assignment(A, B, options={"P0": P0})
+    res = quadratic_assignment(A, B, options={"P0": P0})
+    assert_array_equal(res.col_ind, expected.col_ind)
+
+
+@pytest.mark.parametrize("method", ["faq", "aa"])
+def test_graph_matching_recovers_isomorphism(method):
+    A, B, perm = random_graph_pair(60, 0.3, seed=1)
+    res = quadratic_assignment(A, B, method=method, options={"maximize": True})
+    assert res.fun == A.sum()  # every edge matched
+    assert_allclose(objective(A, B, perm), res.fun)
+
+
+@pytest.mark.parametrize("bad, msg", [
+    ({"A": np.ones((2, 3))}, "`A` must be square"),
+    ({"B": np.ones((2, 3))}, "`B` must be square"),
+    ({"B": np.ones((3, 3))}, "`A` and `B` matrices must be of equal size"),
+    ({"options": {"partial_match": [[0, 1, 2]]}}, "`partial_match` must have two columns"),
+    ({"options": {"partial_match": [[0, -1]]}}, "`partial_match` must contain only positive indices"),
+    ({"options": {"partial_match": [[0, 2]]}}, "`partial_match` entries must be less than number of nodes"),
+    ({"options": {"partial_match": [[0, 1], [0, 0]]}}, "`partial_match` column entries must be unique"),
+    ({"options": {"P0": "bad"}}, "Invalid 'P0' parameter string"),
+    ({"options": {"maxiter": 0}}, "'maxiter' must be a positive integer"),
+    ({"options": {"tol": 0}}, "'tol' must be a positive float"),
+    ({"options": {"P0": np.ones((3, 3))}}, "`P0` matrix must have shape m' x m', where m'=n-m"),
+    ({"options": {"P0": np.ones((2, 2))}}, "`P0` matrix must be doubly stochastic"),
+])
+def test_faq_input_validation(bad, msg):
+    args = {"A": np.ones((2, 2)), "B": np.ones((2, 2)), "options": {}}
+    args.update(bad)
+    with pytest.raises(ValueError, match=msg):
+        quadratic_assignment(args["A"], args["B"], options=args["options"])
+
+
+def test_unknown_method_and_option():
+    A = np.eye(3)
+    with pytest.raises(ValueError, match="method"):
+        quadratic_assignment(A, A, method="nope")
+    with pytest.raises(TypeError, match="Unknown solver options"):
+        quadratic_assignment(A, A, options={"bogus": 1})
+
+
+@pytest.mark.parametrize("method", ["faq", "aa", "bf", "bb"])
+def test_trivial_sizes(method):
+    for n in (0, 1):
+        A = np.ones((n, n))
+        res = quadratic_assignment(A, A, method=method)
+        assert_array_equal(res.col_ind, np.arange(n))
+    res = quadratic_assignment(np.ones((3, 3)), np.ones((3, 3)), method=method,
+                               options={"partial_match": [[0, 0], [1, 1], [2, 2]]})
+    assert_array_equal(res.col_ind, [0, 1, 2])
+
+
+# ------------------------------------------------------------------------------------------
+# Alternating algorithm
+# ------------------------------------------------------------------------------------------
+
+@pytest.mark.parametrize("n", [4, 10, 40])
+@pytest.mark.parametrize("maximize", [False, True])
+def test_alternating_is_two_opt_optimal(n, maximize):
+    A, B = random_problem(n, seed=n + 100)
+    res = quadratic_assignment(A, B, method="aa", options={"maximize": maximize})
+    assert_array_equal(np.sort(res.col_ind), np.arange(n))
+    assert_allclose(res.fun, objective(A, B, res.col_ind))
+    sign = -1 if maximize else 1
+    for r, s in itertools.combinations(range(n), 2):
+        swapped = res.col_ind.copy()
+        swapped[[r, s]] = swapped[[s, r]]
+        assert sign * objective(A, B, swapped) >= sign * res.fun - 1e-9
+
+
+def test_alternating_partial_match_and_randomized_start():
+    A, B = random_problem(25, seed=4)
+    seeds = np.array([[1, 2], [10, 0]])
+    res = quadratic_assignment(A, B, method="aa", options={"partial_match": seeds, "P0": "randomized", "rng": 3})
+    assert_array_equal(res.col_ind[seeds[:, 0]], seeds[:, 1])
+    assert_array_equal(np.sort(res.col_ind), np.arange(25))
+
+
+def test_alternating_small_instances_near_optimal():
+    gaps = []
+    for seed in range(20):
+        A, B = random_problem(7, seed=seed)
+        best = exhaustive(A, B)
+        res = quadratic_assignment(A, B, method="aa")
+        gaps.append((res.fun - best) / best)
+    assert min(gaps) >= -1e-12
+    assert np.mean(gaps) < 0.02
+
+
+# ------------------------------------------------------------------------------------------
+# Branch and bound
+# ------------------------------------------------------------------------------------------
+
+@pytest.mark.parametrize("n", range(1, 10))
+@pytest.mark.parametrize("maximize", [False, True])
+@pytest.mark.parametrize("integer", [False, True])
+def test_branch_and_bound_is_exact(n, maximize, integer):
+    A, B = random_problem(n, seed=n + 50, integer=integer)
+    res = quadratic_assignment(A, B, method="bb", options={"maximize": maximize})
+    expected = quadratic_assignment(A, B, method="bf", options={"maximize": maximize})
+    assert_allclose(res.fun, expected.fun)
+    assert_allclose(res.fun, objective(A, B, res.col_ind))
+
+
+@pytest.mark.parametrize("seed", range(5))
+def test_branch_and_bound_from_bad_start(seed):
+    # A poor initial solution must not stop the search from finding the optimum.
+    A, B = random_problem(9, seed=seed, symmetric=True)
+    res = quadratic_assignment(A, B, method="bb", options={"P0": np.arange(9)[::-1]})
+    assert_allclose(res.fun, quadratic_assignment(A, B, method="bf").fun)
+
+
+@pytest.mark.parametrize("maximize", [False, True])
+def test_branch_and_bound_partial_match(maximize):
+    A, B = random_problem(9, seed=8)
+    seeds = np.array([[2, 6], [4, 0], [8, 3]])
+    res = quadratic_assignment(A, B, method="bb", options={"maximize": maximize, "partial_match": seeds})
+    assert_array_equal(res.col_ind[seeds[:, 0]], seeds[:, 1])
+    assert_allclose(res.fun, exhaustive(A, B, maximize, seeds))
+
+
+def test_branch_and_bound_beyond_brute_force():
+    # n = 13 has 6 billion permutations; branch and bound must still finish quickly and match
+    # the best of many heuristic restarts or beat it.
+    A, B = random_problem(13, seed=21, symmetric=True)
+    res = quadratic_assignment(A, B, method="bb")
+    heuristic = min(quadratic_assignment(A, B, method="faq", options={"P0": "randomized", "rng": k}).fun
+                    for k in range(30))
+    assert res.fun <= heuristic + 1e-9
+    assert_allclose(res.fun, objective(A, B, res.col_ind))

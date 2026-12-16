@@ -12,6 +12,7 @@ py3.install_sources(
   [
     '__init__.py',
     '_assignment.py',
+    '_qap.py',
   ],
   subdir: 'assignite',
 )

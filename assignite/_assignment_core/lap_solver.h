@@ -50,11 +50,18 @@ public:
     {
     }
 
+    // Starts from these column prices instead of column reduction (square problems only).
+    // Prices from a similar, previously solved problem make the solve much cheaper.
+    void start_from_prices(const Cost* prices) { initial_prices_ = prices; }
+
     // Returns false if no assignment with finite cost exists.
     bool solve()
     {
         std::vector<int64_t> free_rows;
-        if (num_rows_ == num_cols_) {
+        if (initial_prices_ && num_rows_ == num_cols_) {
+            std::copy(initial_prices_, initial_prices_ + num_cols_, column_price_.begin());
+            for (int64_t row = 0; row < num_rows_; ++row) free_rows.push_back(row);
+        } else if (num_rows_ == num_cols_) {
             if (!reduce_columns(free_rows)) return false;
         } else {
             for (int64_t row = 0; row < num_rows_; ++row) free_rows.push_back(row);
@@ -77,6 +84,9 @@ public:
     }
 
     const std::vector<int64_t>& column_of_row() const { return column_of_row_; }
+
+    // Optimal column prices (dual variables) after solve().
+    const Cost* prices() const { return column_price_.data(); }
 
 private:
     using Pack = simd::Pack<Cost>;
@@ -386,6 +396,7 @@ private:
     }
 
     const Cost* cost_;
+    const Cost* initial_prices_ = nullptr;
     int64_t num_rows_, num_cols_, row_stride_;
 
     // Padded to row_stride_ so the vectorized loops need no tail handling.
@@ -445,9 +456,13 @@ void copy_costs(const Cost* cost, int64_t num_rows, int64_t num_cols, bool trans
 
 // Solves min (or max) sum of cost[row, col] over a matching that covers the smaller dimension.
 // Writes min(num_rows, num_cols) (row, column) pairs to row_ind/col_ind, sorted by row.
+//
+// `prices` (square problems only, may be null) warm-starts the solver: it is read as the
+// starting column prices and overwritten with the optimal ones. When solving a sequence of
+// similar problems with the same `maximize`, passing the same buffer each time saves work.
 template <typename Cost>
 LapStatus solve_linear_sum_assignment(const Cost* cost, int64_t num_rows, int64_t num_cols, bool maximize,
-                                      int64_t* row_ind, int64_t* col_ind)
+                                      int64_t* row_ind, int64_t* col_ind, Cost* prices = nullptr)
 {
     if (num_rows == 0 || num_cols == 0) return LapStatus::ok;
     if (contains_invalid(cost, num_rows * num_cols, maximize)) return LapStatus::invalid;
@@ -467,7 +482,10 @@ LapStatus solve_linear_sum_assignment(const Cost* cost, int64_t num_rows, int64_
     }
 
     LapSolver<Cost> solver(matrix, rows, cols, stride);
+    const bool warm_start = prices && num_rows == num_cols;
+    if (warm_start) solver.start_from_prices(prices);
     if (!solver.solve()) return LapStatus::infeasible;
+    if (warm_start) std::copy(solver.prices(), solver.prices() + cols, prices);
     const std::vector<int64_t>& column_of_row = solver.column_of_row();
 
     if (!transpose) {

@@ -1,0 +1,693 @@
+// Quadratic assignment problem (Koopmans-Beckmann form):
+//
+//     minimize  f(perm) = sum_{i,j} A[i,j] * B[perm[i], perm[j]] + sum_i L[i, perm[i]]
+//
+// over permutations of 0..n-1. The optional linear term L carries the contribution of fixed
+// ("seeded") pairs. Matrices are dense, row-major, n x n. Maximization is handled by the caller
+// (negating B and L).
+#pragma once
+
+#include <algorithm>
+#include <atomic>
+#include <cmath>
+#include <cstdint>
+#include <initializer_list>
+#include <limits>
+#include <thread>
+#include <utility>
+#include <vector>
+
+#include "lap_solver.h"
+#include "simd.h"
+
+namespace assignite::qap {
+
+struct Problem {
+    int64_t n;
+    const double* A;
+    const double* B;
+    const double* L;  // may be null
+
+    double a(int64_t i, int64_t j) const { return A[i * n + j]; }
+    double b(int64_t i, int64_t j) const { return B[i * n + j]; }
+    double linear(int64_t i, int64_t v) const { return L ? L[i * n + v] : 0.0; }
+};
+
+inline double objective(const Problem& problem, const int64_t* perm)
+{
+    double total = 0;
+    for (int64_t i = 0; i < problem.n; ++i) {
+        total += problem.linear(i, perm[i]);
+        for (int64_t j = 0; j < problem.n; ++j) total += problem.a(i, j) * problem.b(perm[i], perm[j]);
+    }
+    return total;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Exact search: brute force and branch and bound
+// ---------------------------------------------------------------------------------------------
+
+// The best solution found so far, shared by the threads of a branch and bound.
+class SharedIncumbent {
+public:
+    explicit SharedIncumbent(double value) : value_(value) {}
+
+    double value() const { return value_.load(std::memory_order_relaxed); }
+
+    void offer(double value)
+    {
+        double current = value_.load(std::memory_order_relaxed);
+        while (value < current && !value_.compare_exchange_weak(current, value, std::memory_order_relaxed)) {
+        }
+    }
+
+private:
+    std::atomic<double> value_;
+};
+
+// Depth-first search over the positions 0, 1, ..., n-1, in order. Each node keeps
+//
+//     W[p][v] = linear cost of putting value v at remaining position p, given the placed ones,
+//
+// so placing a value costs O(1) and a child's W costs O(r^2) for r remaining positions.
+//
+// `enumerate` visits every permutation; summed over the tree that is about 2e * n! operations,
+// i.e. constant work per permutation. `branch` prunes subtrees with the Gilmore-Lawler bound:
+//
+//     cost of value v at position p >= W[p][v] + A[p][p] B[v][v] + min_scalar_product(A[p, .], B[v, .])
+//
+// over the remaining positions and values (the minimal scalar product pairs A's row sorted
+// ascending with B's row sorted descending), and the bound is the optimal linear assignment
+// over those costs.
+class TreeSearch {
+public:
+    TreeSearch(const Problem& problem, SharedIncumbent* shared = nullptr)
+        : problem_(problem),
+          n_(problem.n),
+          shared_(shared),
+          weights_(n_ + 1),
+          values_(n_ + 1),
+          to_value_(n_),
+          from_value_(n_),
+          perm_(n_),
+          best_perm_(n_)
+    {
+        for (int64_t depth = 0; depth <= n_; ++depth) {
+            const int64_t remaining = n_ - depth;
+            weights_[depth].resize(remaining * remaining);
+            values_[depth].resize(remaining);
+        }
+    }
+
+    // Starts from a known solution, so only strictly better ones are reported.
+    void set_incumbent(const int64_t* perm, double value)
+    {
+        best_value_ = value;
+        best_perm_.assign(perm, perm + n_);
+    }
+
+    // Visits every permutation that starts with `prefix`.
+    void enumerate_from(const std::vector<int64_t>& prefix) { enumerate(descend_prefix(prefix), prefix_partial_); }
+
+    // Branch and bound below `prefix`.
+    void branch_from(const std::vector<int64_t>& prefix)
+    {
+        prepare_bounds();
+        const int64_t depth = descend_prefix(prefix);
+        if (prefix_partial_ + lower_bound(depth) < incumbent() - pruning_tolerance()) branch(depth, prefix_partial_);
+    }
+
+    // Lower bound on every permutation that starts with `prefix`.
+    double prefix_bound(const std::vector<int64_t>& prefix)
+    {
+        prepare_bounds();
+        const int64_t depth = descend_prefix(prefix);
+        return prefix_partial_ + lower_bound(depth);
+    }
+
+    double best_value() const { return best_value_; }
+    const std::vector<int64_t>& best_perm() const { return best_perm_; }
+    int64_t nodes() const { return nodes_; }
+
+private:
+    // Below this many remaining positions, enumerating is cheaper than bounding.
+    static constexpr int64_t enumerate_below = 5;
+
+    double incumbent() const { return shared_ ? std::min(best_value_, shared_->value()) : best_value_; }
+
+    // Improvements smaller than this are not pursued; it also absorbs rounding in the bounds.
+    double pruning_tolerance() const { return 1e-10 * (1.0 + std::abs(incumbent())); }
+
+    // Builds the root W = L and walks down `prefix`; returns the depth reached.
+    int64_t descend_prefix(const std::vector<int64_t>& prefix)
+    {
+        std::vector<double>& root = weights_[0];
+        for (int64_t p = 0; p < n_; ++p) {
+            for (int64_t v = 0; v < n_; ++v) root[p * n_ + v] = problem_.linear(p, v);
+        }
+        for (int64_t v = 0; v < n_; ++v) values_[0][v] = v;
+
+        prefix_partial_ = 0;
+        for (int64_t depth = 0; depth < static_cast<int64_t>(prefix.size()); ++depth) {
+            const std::vector<int64_t>& values = values_[depth];
+            const int64_t choice = std::find(values.begin(), values.end(), prefix[depth]) - values.begin();
+            prefix_partial_ += place(depth, choice);
+        }
+        return static_cast<int64_t>(prefix.size());
+    }
+
+    // Places value values_[depth][choice] at position `depth`, builds the child's W and
+    // returns the increase of the objective.
+    double place(int64_t depth, int64_t choice)
+    {
+        const int64_t remaining = n_ - depth;
+        const int64_t child_size = remaining - 1;
+        const int64_t position = depth;
+        const std::vector<int64_t>& values = values_[depth];
+        const int64_t value = values[choice];
+        perm_[position] = value;
+
+        // The child's values, and how each of them interacts with the chosen one.
+        std::vector<int64_t>& child_values = values_[depth + 1];
+        double* to_value = to_value_.data();
+        double* from_value = from_value_.data();
+        for (int64_t k = 0; k < child_size; ++k) {
+            const int64_t u = values[k < choice ? k : k + 1];
+            child_values[k] = u;
+            to_value[k] = problem_.b(u, value);
+            from_value[k] = problem_.b(value, u);
+        }
+
+        const std::vector<double>& weights = weights_[depth];
+        std::vector<double>& child = weights_[depth + 1];
+        for (int64_t i = 0; i < child_size; ++i) {
+            const int64_t p = position + 1 + i;
+            const double a_out = problem_.a(p, position), a_in = problem_.a(position, p);
+            const double* parent_row = &weights[(i + 1) * remaining];
+            double* child_row = &child[i * child_size];
+            for (int64_t k = 0; k < choice; ++k) {
+                child_row[k] = parent_row[k] + a_out * to_value[k] + a_in * from_value[k];
+            }
+            for (int64_t k = choice; k < child_size; ++k) {
+                child_row[k] = parent_row[k + 1] + a_out * to_value[k] + a_in * from_value[k];
+            }
+        }
+        return weights[choice] + problem_.a(position, position) * problem_.b(value, value);
+    }
+
+    void enumerate(int64_t depth, double partial)
+    {
+        ++nodes_;
+        const int64_t remaining = n_ - depth;
+        if (remaining == 0) {
+            if (partial < incumbent()) record(partial);
+            return;
+        }
+        if (remaining == 1) {
+            const int64_t value = values_[depth][0];
+            perm_[depth] = value;
+            enumerate(depth + 1, partial + weights_[depth][0] + problem_.a(depth, depth) * problem_.b(value, value));
+            return;
+        }
+        if (remaining == 2) {
+            finish_last_two(depth, partial);
+            return;
+        }
+        for (int64_t choice = 0; choice < remaining; ++choice) {
+            const double increase = place(depth, choice);
+            enumerate(depth + 1, partial + increase);
+        }
+    }
+
+    // The two orderings of the last two positions, scored directly. Half of all nodes are at
+    // this level, so skipping the generic machinery here pays off.
+    void finish_last_two(int64_t depth, double partial)
+    {
+        const int64_t p = depth, q = depth + 1;
+        const int64_t u = values_[depth][0], v = values_[depth][1];
+        const double* w = weights_[depth].data();  // 2 x 2: rows p, q; columns u, v
+        const double a_pp = problem_.a(p, p), a_qq = problem_.a(q, q), a_pq = problem_.a(p, q), a_qp = problem_.a(q, p);
+        const double p_gets_u = partial + w[0] + w[3] + a_pp * problem_.b(u, u) + a_qq * problem_.b(v, v) +
+                                a_pq * problem_.b(u, v) + a_qp * problem_.b(v, u);
+        const double p_gets_v = partial + w[1] + w[2] + a_pp * problem_.b(v, v) + a_qq * problem_.b(u, u) +
+                                a_pq * problem_.b(v, u) + a_qp * problem_.b(u, v);
+        // u < v, so "p gets u" comes first in lexicographic order.
+        if (p_gets_u < incumbent()) record_last_two(p_gets_u, p, u, v);
+        if (p_gets_v < incumbent()) record_last_two(p_gets_v, p, v, u);
+    }
+
+    void record_last_two(double value, int64_t p, int64_t value_at_p, int64_t value_at_next)
+    {
+        perm_[p] = value_at_p;
+        perm_[p + 1] = value_at_next;
+        record(value);
+    }
+
+    void record(double value)
+    {
+        best_value_ = value;
+        best_perm_ = perm_;
+        if (shared_) shared_->offer(value);
+    }
+
+    struct Child {
+        double bound;
+        int64_t choice;
+    };
+
+    void branch(int64_t depth, double partial)
+    {
+        const int64_t remaining = n_ - depth;
+        if (remaining < enumerate_below) {
+            enumerate(depth, partial);
+            return;
+        }
+        ++nodes_;
+
+        // Bound every child, then explore the promising ones best first.
+        std::vector<Child> children;
+        children.reserve(remaining);
+        for (int64_t choice = 0; choice < remaining; ++choice) {
+            const double increase = place(depth, choice);
+            children.push_back({partial + increase + lower_bound(depth + 1), choice});
+        }
+        std::sort(children.begin(), children.end(), [](const Child& a, const Child& b) { return a.bound < b.bound; });
+
+        for (const Child& child : children) {
+            if (child.bound >= incumbent() - pruning_tolerance()) break;  // so are all later children
+            const double increase = place(depth, child.choice);
+            branch(depth + 1, partial + increase);
+        }
+    }
+
+    // Sorted rows of A over the remaining positions depend only on the depth (the remaining
+    // positions are always depth..n-1), so they are computed once.
+    void prepare_bounds()
+    {
+        if (!sorted_a_rows_.empty()) return;
+        sorted_a_rows_.resize(n_);
+        for (int64_t depth = 0; depth < n_; ++depth) {
+            const int64_t remaining = n_ - depth;
+            std::vector<double>& rows = sorted_a_rows_[depth];
+            rows.resize(remaining * (remaining - 1));
+            for (int64_t i = 0; i < remaining; ++i) {
+                double* row = &rows[i * (remaining - 1)];
+                for (int64_t q = depth, k = 0; q < n_; ++q) {
+                    if (q != depth + i) row[k++] = problem_.a(depth + i, q);
+                }
+                std::sort(row, row + remaining - 1);
+            }
+        }
+        // Each row of B ordered by decreasing value, once; nodes filter it to the remaining values.
+        b_order_.resize(n_ * n_);
+        for (int64_t v = 0; v < n_; ++v) {
+            int64_t* order = &b_order_[v * n_];
+            for (int64_t u = 0; u < n_; ++u) order[u] = u;
+            std::sort(order, order + n_, [&](int64_t x, int64_t y) { return problem_.b(v, x) > problem_.b(v, y); });
+        }
+        available_.assign(n_, false);
+        sorted_b_rows_.resize(n_ * n_);
+        bound_costs_.resize(n_ * n_);
+        bound_row_ind_.resize(n_);
+        bound_col_ind_.resize(n_);
+    }
+
+    // Gilmore-Lawler bound on the cost still to come at a node at `depth` (W already built).
+    double lower_bound(int64_t depth)
+    {
+        const int64_t remaining = n_ - depth;
+        if (remaining == 0) return 0;
+        const int64_t others = remaining - 1;
+        const std::vector<int64_t>& values = values_[depth];
+
+        // B's rows over the other remaining values, sorted descending.
+        for (int64_t v : values) available_[v] = true;
+        for (int64_t j = 0; j < remaining; ++j) {
+            const int64_t v = values[j];
+            const int64_t* order = &b_order_[v * n_];
+            double* row = &sorted_b_rows_[j * others];
+            for (int64_t k = 0, filled = 0; filled < others; ++k) {
+                const int64_t u = order[k];
+                if (u != v && available_[u]) row[filled++] = problem_.b(v, u);
+            }
+        }
+        for (int64_t v : values) available_[v] = false;
+
+        const std::vector<double>& weights = weights_[depth];
+        const double* a_rows = sorted_a_rows_[depth].data();
+        for (int64_t i = 0; i < remaining; ++i) {
+            const int64_t p = depth + i;
+            const double* a_row = &a_rows[i * others];
+            for (int64_t j = 0; j < remaining; ++j) {
+                const int64_t v = values[j];
+                const double* b_row = &sorted_b_rows_[j * others];
+                double interaction = 0;
+                for (int64_t k = 0; k < others; ++k) interaction += a_row[k] * b_row[k];
+                bound_costs_[i * remaining + j] =
+                    weights[i * remaining + j] + problem_.a(p, p) * problem_.b(v, v) + interaction;
+            }
+        }
+
+        solve_linear_sum_assignment(bound_costs_.data(), remaining, remaining, false, bound_row_ind_.data(),
+                                    bound_col_ind_.data());
+        double bound = 0;
+        for (int64_t i = 0; i < remaining; ++i) bound += bound_costs_[i * remaining + bound_col_ind_[i]];
+        return bound;
+    }
+
+    const Problem& problem_;
+    int64_t n_;
+    SharedIncumbent* shared_;
+    std::vector<std::vector<double>> weights_;  // per depth: remaining x remaining
+    std::vector<std::vector<int64_t>> values_;  // per depth: values still available
+    std::vector<double> to_value_, from_value_;  // scratch: B[u, value] and B[value, u]
+    std::vector<int64_t> perm_;
+    std::vector<int64_t> best_perm_;
+    double best_value_ = std::numeric_limits<double>::infinity();
+    double prefix_partial_ = 0;
+    int64_t nodes_ = 0;
+
+    // Bounding data (branch and bound only).
+    std::vector<std::vector<double>> sorted_a_rows_;  // per depth
+    std::vector<int64_t> b_order_;
+    std::vector<bool> available_;
+    std::vector<double> sorted_b_rows_, bound_costs_;
+    std::vector<int64_t> bound_row_ind_, bound_col_ind_;
+};
+
+// Prefixes of the first two positions, so threads get enough independent subtrees.
+inline std::vector<std::vector<int64_t>> two_position_prefixes(int64_t n)
+{
+    std::vector<std::vector<int64_t>> prefixes;
+    if (n <= 2) {
+        prefixes.push_back({});
+        return prefixes;
+    }
+    for (int64_t first = 0; first < n; ++first) {
+        for (int64_t second = 0; second < n; ++second) {
+            if (second != first) prefixes.push_back({first, second});
+        }
+    }
+    return prefixes;
+}
+
+// Runs `work(task)` for tasks 0..num_tasks-1 on up to `num_threads` threads.
+template <typename Work>
+void run_tasks(int64_t num_tasks, int num_threads, Work&& work)
+{
+    std::atomic<int64_t> next_task{0};
+    auto worker = [&] {
+        for (int64_t task = next_task++; task < num_tasks; task = next_task++) work(task);
+    };
+    num_threads = static_cast<int>(std::max<int64_t>(1, std::min<int64_t>(num_threads, num_tasks)));
+    std::vector<std::thread> threads;
+    for (int t = 1; t < num_threads; ++t) threads.emplace_back(worker);
+    worker();
+    for (std::thread& thread : threads) thread.join();
+}
+
+// Exact minimum over all n! permutations, split over threads by the first two positions.
+// Ties are broken towards the lexicographically smallest permutation, so the result does not
+// depend on the number of threads.
+inline double brute_force(const Problem& problem, int64_t* best_perm, int num_threads)
+{
+    const std::vector<std::vector<int64_t>> prefixes = two_position_prefixes(problem.n);
+    const int64_t num_tasks = static_cast<int64_t>(prefixes.size());
+    std::vector<double> task_value(num_tasks);
+    std::vector<std::vector<int64_t>> task_perm(num_tasks);
+
+    run_tasks(num_tasks, num_threads, [&](int64_t task) {
+        TreeSearch search(problem);
+        search.enumerate_from(prefixes[task]);
+        task_value[task] = search.best_value();
+        task_perm[task] = search.best_perm();
+    });
+
+    // Tasks are in lexicographic order, so the first minimum is the smallest permutation.
+    const int64_t best_task = std::min_element(task_value.begin(), task_value.end()) - task_value.begin();
+    std::copy(task_perm[best_task].begin(), task_perm[best_task].end(), best_perm);
+    return task_value[best_task];
+}
+
+// Exact minimum by branch and bound, starting from the solution in `best_perm` (e.g. from a
+// heuristic), which is overwritten only by a strictly better one. Subtrees below the first two
+// positions are explored in order of their bounds, in parallel, sharing the incumbent.
+// Returns the optimum; `nodes` receives the number of branching nodes visited.
+inline double branch_and_bound(const Problem& problem, int64_t* best_perm, int num_threads, int64_t& nodes)
+{
+    const int64_t n = problem.n;
+    const double initial_value = objective(problem, best_perm);
+    SharedIncumbent incumbent(initial_value);
+
+    std::vector<std::vector<int64_t>> prefixes = two_position_prefixes(n);
+    {
+        TreeSearch search(problem);
+        std::vector<std::pair<double, int64_t>> order;
+        for (int64_t task = 0; task < static_cast<int64_t>(prefixes.size()); ++task) {
+            order.push_back({search.prefix_bound(prefixes[task]), task});
+        }
+        std::sort(order.begin(), order.end());
+        std::vector<std::vector<int64_t>> sorted;
+        for (const auto& [bound, task] : order) sorted.push_back(prefixes[task]);
+        prefixes.swap(sorted);
+    }
+
+    const int64_t num_tasks = static_cast<int64_t>(prefixes.size());
+    std::vector<double> task_value(num_tasks, std::numeric_limits<double>::infinity());
+    std::vector<std::vector<int64_t>> task_perm(num_tasks);
+    std::vector<int64_t> task_nodes(num_tasks, 0);
+
+    run_tasks(num_tasks, num_threads, [&](int64_t task) {
+        TreeSearch search(problem, &incumbent);
+        search.set_incumbent(best_perm, initial_value);
+        search.branch_from(prefixes[task]);
+        task_nodes[task] = search.nodes();
+        if (search.best_value() < initial_value) {
+            task_value[task] = search.best_value();
+            task_perm[task] = search.best_perm();
+        }
+    });
+
+    nodes = 0;
+    for (int64_t count : task_nodes) nodes += count;
+    const int64_t best_task = std::min_element(task_value.begin(), task_value.end()) - task_value.begin();
+    if (task_value[best_task] < initial_value) {
+        std::copy(task_perm[best_task].begin(), task_perm[best_task].end(), best_perm);
+        return task_value[best_task];
+    }
+    return initial_value;
+}
+
+// Smallest of `count` values (+inf if none), vectorized.
+inline double min_of(const double* values, int64_t count)
+{
+    simd::Pack<double> smallest = simd::broadcast(std::numeric_limits<double>::infinity());
+    int64_t i = 0;
+    for (; i + simd::lanes <= count; i += simd::lanes) smallest = simd::min(smallest, simd::load(values + i));
+    double result = simd::reduce_min(smallest);
+    for (; i < count; ++i) result = std::min(result, values[i]);
+    return result;
+}
+
+// ---------------------------------------------------------------------------------------------
+// 2-exchange local search
+// ---------------------------------------------------------------------------------------------
+
+// Best-improvement local search over swaps of two positions.
+//
+// delta[r][s] holds the change of the objective when perm[r] and perm[s] are exchanged. After a
+// move only the pairs touching the moved positions need O(n) recomputation; every other pair is
+// updated in O(1) (Taillard 1991), so a move costs O(n^2) instead of O(n^3).
+//
+// Two things make those O(n^2) passes fast. The permuted matrix Bp[i][j] = B[perm[i]][perm[j]]
+// is kept explicitly (a move swaps two of its rows and columns), so every access is contiguous.
+// And Taillard's update factors through four vectors computed once per move,
+//
+//     delta[i][j] += (x[i] - x[j]) * (y[i] - y[j]) + (z[i] - z[j]) * (w[i] - w[j]),
+//
+// which turns the pass into a plain vectorizable loop.
+class LocalSearch {
+public:
+    explicit LocalSearch(const Problem& problem)
+        : problem_(problem),
+          n_(problem.n),
+          a_transposed_(n_ * n_),
+          b_permuted_(n_ * n_),
+          b_permuted_transposed_(n_ * n_),
+          delta_(n_ * n_, 0),
+          x_(n_),
+          y_(n_),
+          z_(n_),
+          w_(n_),
+          exact_r_(n_),
+          exact_s_(n_),
+          row_min_(n_)
+    {
+        for (int64_t i = 0; i < n_; ++i) {
+            for (int64_t j = 0; j < n_; ++j) a_transposed_[j * n_ + i] = problem_.a(i, j);
+        }
+    }
+
+    // Improves `perm` in place until no swap lowers the objective; returns the final value.
+    double run(int64_t* perm, int64_t max_moves)
+    {
+        perm_ = perm;
+        tolerance_ = 1e-12 * (1.0 + std::abs(objective(problem_, perm_)));
+        for (int64_t i = 0; i < n_; ++i) {
+            for (int64_t j = 0; j < n_; ++j) {
+                const double value = problem_.b(perm_[i], perm_[j]);
+                b_permuted_[i * n_ + j] = value;
+                b_permuted_transposed_[j * n_ + i] = value;
+            }
+        }
+        for (int64_t r = 0; r < n_; ++r) {
+            for (int64_t s = r + 1; s < n_; ++s) delta_[r * n_ + s] = swap_delta(r, s);
+            refresh_row_min(r);
+        }
+
+        for (int64_t move = 0; move < max_moves; ++move) {
+            const int64_t best_r = std::min_element(row_min_.begin(), row_min_.end()) - row_min_.begin();
+            if (!(row_min_[best_r] < -tolerance_)) break;
+            const double* row = &delta_[best_r * n_];
+            const int64_t best_s = std::find(row + best_r + 1, row + n_, row_min_[best_r]) - row;
+            apply_move(best_r, best_s);
+        }
+        return objective(problem_, perm_);
+    }
+
+private:
+    const double* a_row(int64_t i) const { return problem_.A + i * n_; }
+    const double* a_col(int64_t j) const { return &a_transposed_[j * n_]; }
+    const double* bp_row(int64_t i) const { return &b_permuted_[i * n_]; }
+    const double* bp_col(int64_t j) const { return &b_permuted_transposed_[j * n_]; }
+
+    // Change of the objective when perm[r] and perm[s] are exchanged: O(n), contiguous.
+    double swap_delta(int64_t r, int64_t s) const
+    {
+        const double *a_r = a_row(r), *a_s = a_row(s), *ac_r = a_col(r), *ac_s = a_col(s);
+        const double *b_r = bp_row(r), *b_s = bp_row(s), *bc_r = bp_col(r), *bc_s = bp_col(s);
+        double sum = 0;
+        for (int64_t k = 0; k < n_; ++k) {
+            sum += (ac_r[k] - ac_s[k]) * (bc_s[k] - bc_r[k]) + (a_r[k] - a_s[k]) * (b_s[k] - b_r[k]);
+        }
+        // The loop also covered k = r and k = s; replace those terms by the exact ones.
+        for (int64_t k : {r, s}) {
+            sum -= (ac_r[k] - ac_s[k]) * (bc_s[k] - bc_r[k]) + (a_r[k] - a_s[k]) * (b_s[k] - b_r[k]);
+        }
+        const int64_t pr = perm_[r], ps = perm_[s];
+        sum += (a_r[r] - a_s[s]) * (b_s[s] - b_r[r]) + (a_r[s] - a_s[r]) * (b_s[r] - b_r[s]);
+        sum += problem_.linear(r, ps) + problem_.linear(s, pr) - problem_.linear(r, pr) - problem_.linear(s, ps);
+        return sum;
+    }
+
+    void apply_move(int64_t r, int64_t s)
+    {
+        std::swap(perm_[r], perm_[s]);
+        swap_rows_and_columns(b_permuted_, r, s);
+        swap_rows_and_columns(b_permuted_transposed_, r, s);
+
+        // Taillard's update for pairs that do not touch r or s, through the factored form.
+        const double *a_r = a_row(r), *a_s = a_row(s), *ac_r = a_col(r), *ac_s = a_col(s);
+        const double *b_r = bp_row(r), *b_s = bp_row(s), *bc_r = bp_col(r), *bc_s = bp_col(s);
+        for (int64_t k = 0; k < n_; ++k) {
+            x_[k] = a_r[k] - a_s[k];
+            y_[k] = b_s[k] - b_r[k];
+            z_[k] = ac_r[k] - ac_s[k];
+            w_[k] = bc_s[k] - bc_r[k];
+        }
+        // Pairs touching r or s get their exact values; Taillard's formula does not apply to them.
+        for (int64_t k = 0; k < n_; ++k) {
+            exact_r_[k] = k == r ? 0 : swap_delta(std::min(k, r), std::max(k, r));
+            exact_s_[k] = k == s ? 0 : swap_delta(std::min(k, s), std::max(k, s));
+        }
+        for (int64_t i = 0; i < n_; ++i) {
+            double* row = &delta_[i * n_];
+            if (i == r || i == s) {
+                const std::vector<double>& exact = i == r ? exact_r_ : exact_s_;
+                for (int64_t j = i + 1; j < n_; ++j) row[j] = exact[j];
+            } else {
+                const double xi = x_[i], yi = y_[i], zi = z_[i], wi = w_[i];
+                for (int64_t j = i + 1; j < n_; ++j) {
+                    row[j] += (xi - x_[j]) * (yi - y_[j]) + (zi - z_[j]) * (wi - w_[j]);
+                }
+                if (r > i) row[r] = exact_r_[i];
+                if (s > i) row[s] = exact_s_[i];
+            }
+            refresh_row_min(i);  // the row is still in cache
+        }
+    }
+
+    void refresh_row_min(int64_t i) { row_min_[i] = min_of(&delta_[i * n_ + i + 1], n_ - i - 1); }
+
+    void swap_rows_and_columns(std::vector<double>& matrix, int64_t r, int64_t s)
+    {
+        std::swap_ranges(matrix.begin() + r * n_, matrix.begin() + (r + 1) * n_, matrix.begin() + s * n_);
+        for (int64_t i = 0; i < n_; ++i) std::swap(matrix[i * n_ + r], matrix[i * n_ + s]);
+    }
+
+    const Problem& problem_;
+    int64_t n_;
+    std::vector<double> a_transposed_;
+    std::vector<double> b_permuted_;             // Bp[i][j] = B[perm[i]][perm[j]]
+    std::vector<double> b_permuted_transposed_;
+    std::vector<double> delta_;                  // upper triangle used
+    std::vector<double> x_, y_, z_, w_;          // per-move factors of Taillard's update
+    std::vector<double> exact_r_, exact_s_;      // exact deltas of pairs touching the moved positions
+    std::vector<double> row_min_;                // smallest delta in each row
+    int64_t* perm_ = nullptr;
+    double tolerance_ = 0;                       // smaller "improvements" are rounding noise
+};
+
+// ---------------------------------------------------------------------------------------------
+// Frank-Wolfe step of FAQ
+// ---------------------------------------------------------------------------------------------
+
+// One fused update of FAQ (Vogelstein et al. 2015). With R = P - Q, the objective along
+// Q + alpha R is a quadratic whose coefficients follow from the gradients alone:
+//
+//     a = <R, G(P) - G(Q)> / 2,    b = <R, gradient at Q>,
+//
+// where G is the (linear) gradient map. P and the gradient are then moved to the new point.
+// Returns alpha; writes ||P_old - P_new||_F to `step_norm`.
+inline double faq_step(int64_t n, double* P, double* gradient, const double* gradient_at_q, const int64_t* cols,
+                       bool maximize, double& step_norm)
+{
+    // <R, X> = <P, X> - sum_i X[i, cols[i]]
+    double p_dot_gq = 0, p_dot_diff = 0, p_norm2 = 0;
+    for (int64_t i = 0; i < n * n; ++i) {
+        p_dot_gq += P[i] * gradient_at_q[i];
+        p_dot_diff += P[i] * (gradient[i] - gradient_at_q[i]);
+        p_norm2 += P[i] * P[i];
+    }
+    double q_dot_gq = 0, q_dot_diff = 0, p_dot_q = 0;
+    for (int64_t i = 0; i < n; ++i) {
+        const int64_t k = i * n + cols[i];
+        q_dot_gq += gradient_at_q[k];
+        q_dot_diff += gradient[k] - gradient_at_q[k];
+        p_dot_q += P[k];
+    }
+    const double b = p_dot_gq - q_dot_gq;
+    const double a = 0.5 * (p_dot_diff - q_dot_diff);
+    const double sign = maximize ? -1.0 : 1.0;
+
+    double alpha;
+    if (a * sign > 0 && 0 <= -b / (2 * a) && -b / (2 * a) <= 1) {
+        alpha = -b / (2 * a);
+    } else {
+        alpha = (b + a) * sign < 0 ? 1.0 : 0.0;
+    }
+
+    // ||P - P_new|| = (1 - alpha) ||P - Q||
+    const double r_norm2 = std::max(0.0, p_norm2 - 2 * p_dot_q + static_cast<double>(n));
+    step_norm = (1 - alpha) * std::sqrt(r_norm2);
+
+    const double beta = 1 - alpha;
+    for (int64_t i = 0; i < n * n; ++i) {
+        P[i] *= alpha;
+        gradient[i] = alpha * gradient[i] + beta * gradient_at_q[i];
+    }
+    for (int64_t i = 0; i < n; ++i) P[i * n + cols[i]] += beta;
+    return alpha;
+}
+
+}  // namespace assignite::qap

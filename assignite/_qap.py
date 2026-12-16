@@ -1,0 +1,495 @@
+"""Quadratic assignment problem: exact search, FAQ and the alternating algorithm."""
+
+import math
+import operator
+import os
+
+import numpy as np
+
+from . import _assignment_cpp
+from ._assignment import linear_sum_assignment
+
+__all__ = ["quadratic_assignment", "OptimizeResult"]
+
+
+class OptimizeResult(dict):
+    """Result of `quadratic_assignment`: a dict whose keys are also attributes."""
+
+    def __getattr__(self, name):
+        try:
+            return self[name]
+        except KeyError as exc:
+            raise AttributeError(name) from exc
+
+    def __repr__(self):
+        return "\n".join(f"{key:>8}: {value!r}" for key, value in self.items())
+
+
+def quadratic_assignment(A, B, method="faq", options=None):
+    r"""Solve the quadratic assignment problem and the graph matching problem.
+
+    Finds a permutation ``perm`` that minimizes (or maximizes)
+
+    .. math::
+        f(\text{perm}) = \sum_{i,j} A_{ij} B_{\text{perm}(i), \text{perm}(j)}
+                       = \operatorname{trace}(A^T P B P^T),
+
+    where :math:`P` is the permutation matrix with ``P[i, perm[i]] = 1``.
+    Graph matching (maximizing edge overlap of two adjacency matrices) is
+    the maximization problem.
+
+    Parameters
+    ----------
+    A, B : array_like, shape (n, n)
+        Square matrices of the same size.
+    method : {"faq", "aa", "bf", "bb"}, optional
+        ``"faq"``
+            Fast Approximate QAP [1]_ (default). Same options and results as
+            ``scipy.optimize.quadratic_assignment(method="faq")``.
+        ``"aa"``
+            Alternating algorithm: alternately solves the two linear
+            assignment problems of the bilinear relaxation, then improves the
+            result with a 2-exchange local search.
+        ``"bf"``
+            Brute force: exact optimum over all ``n!`` permutations, in
+            constant time per permutation and in parallel. Practical up to
+            ``n`` of about 12.
+        ``"bb"``
+            Branch and bound: exact optimum, pruning with the Gilmore-Lawler
+            bound. Starts from the FAQ solution improved by local search, and
+            usually reaches much larger ``n`` than ``"bf"``; how much larger
+            depends on the instance.
+    options : dict, optional
+        Common options:
+
+        maximize : bool (default: False)
+            Maximize the objective instead of minimizing it.
+        partial_match : array_like of int, shape (m, 2) (default: None)
+            Fixed pairs: ``A``'s node ``partial_match[k, 0]`` is matched to
+            ``B``'s node ``partial_match[k, 1]``.
+        rng : int or `numpy.random.Generator`, optional
+            Source of randomness for randomized initializations.
+
+        ``"faq"`` options (as in SciPy):
+
+        P0 : "barycenter", "randomized" or array of shape (m', m')
+            Initial doubly stochastic matrix, where ``m' = n - m``.
+        shuffle_input : bool (default: False)
+            Randomly permute ``B`` first, which breaks ties at random.
+        maxiter : int (default: 30)
+            Maximum number of Frank-Wolfe iterations.
+        tol : float (default: 0.03)
+            Stop when ``||P_i - P_{i+1}||_F / sqrt(m') < tol``.
+
+        ``"aa"`` options:
+
+        P0 : "barycenter", "randomized" or array of shape (m',)
+            Initial permutation of the unmatched nodes. ``"barycenter"``
+            (default) takes the first FAQ direction from the barycenter.
+        maxiter : int (default: 100)
+            Maximum number of alternations.
+        local_search : bool (default: True)
+            Improve the result with a 2-exchange local search.
+
+        ``"bf"`` and ``"bb"`` options:
+
+        workers : int (default: number of CPUs)
+            Number of threads.
+
+        ``"bb"`` options:
+
+        P0 : array of shape (m',), optional
+            Initial solution (a permutation of the unmatched nodes) instead
+            of the FAQ one.
+
+    Returns
+    -------
+    res : OptimizeResult
+        ``col_ind`` (the permutation), ``fun`` (its objective value) and
+        ``nit`` (iterations; number of permutations for ``"bf"``, of
+        branching nodes for ``"bb"``).
+
+    Notes
+    -----
+    ``"faq"`` takes the same iterates as SciPy (up to how ties between
+    equally good linear assignments are broken) but does far less work per
+    iteration: the gradient is linear in ``P``, so it is updated from the
+    gradient at the new vertex ``Q`` alone; ``Q`` is a permutation, so that
+    gradient costs one matrix product per term, and when ``Q`` changes in
+    ``k`` positions it is updated in ``O(k n^2)``; the step size follows from
+    the two gradients; and the linear assignment problems are warm-started.
+
+    References
+    ----------
+    .. [1] JT Vogelstein et al. Fast approximate quadratic programming for
+           graph matching. *PLoS ONE*, 10(4):e0121002, 2015,
+           :doi:`10.1371/journal.pone.0121002`
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> from assignite import quadratic_assignment
+    >>> A = np.array([[0, 80, 150, 170], [80, 0, 130, 100],
+    ...               [150, 130, 0, 120], [170, 100, 120, 0]])
+    >>> B = np.array([[0, 5, 2, 7], [0, 0, 3, 8],
+    ...               [0, 0, 0, 3], [0, 0, 0, 0]])
+    >>> res = quadratic_assignment(A, B, method="bf")
+    >>> res.col_ind, res.fun
+    (array([0, 3, 2, 1]), np.int64(3260))
+    """
+    options = {} if options is None else dict(options)
+    solvers = {"faq": _faq, "aa": _alternating, "bf": _brute_force, "bb": _branch_and_bound}
+    method = method.lower()
+    if method not in solvers:
+        raise ValueError(f"method {method} must be in {set(solvers)}.")
+    return solvers[method](A, B, **options)
+
+
+# ---------------------------------------------------------------------------------------------
+# Shared setup
+# ---------------------------------------------------------------------------------------------
+
+def _common_input_validation(A, B, partial_match):
+    A = np.atleast_2d(A)
+    B = np.atleast_2d(B)
+    if partial_match is None:
+        partial_match = np.array([[], []]).T
+    partial_match = np.atleast_2d(partial_match).astype(int)
+
+    msg = None
+    if A.shape[0] != A.shape[1]:
+        msg = "`A` must be square"
+    elif B.shape[0] != B.shape[1]:
+        msg = "`B` must be square"
+    elif A.ndim != 2 or B.ndim != 2:
+        msg = "`A` and `B` must have exactly two dimensions"
+    elif A.shape != B.shape:
+        msg = "`A` and `B` matrices must be of equal size"
+    elif partial_match.shape[0] > A.shape[0]:
+        msg = "`partial_match` can have only as many seeds as there are nodes"
+    elif partial_match.shape[1] != 2:
+        msg = "`partial_match` must have two columns"
+    elif partial_match.ndim != 2:
+        msg = "`partial_match` must have exactly two dimensions"
+    elif (partial_match < 0).any():
+        msg = "`partial_match` must contain only positive indices"
+    elif (partial_match >= len(A)).any():
+        msg = "`partial_match` entries must be less than number of nodes"
+    elif (len(set(partial_match[:, 0])) != len(partial_match)
+          or len(set(partial_match[:, 1])) != len(partial_match)):
+        msg = "`partial_match` column entries must be unique"
+    if msg is not None:
+        raise ValueError(msg)
+    return A, B, partial_match
+
+
+class _Problem:
+    """The problem restricted to the unmatched nodes, as a minimization:
+
+        minimize  sum_ij A[i,j] B[p(i),p(j)] + sum_i L[i,p(i)]
+
+    over permutations p of the unmatched nodes. The linear term L collects the interactions
+    with the fixed pairs of `partial_match`. Maximization negates B and L.
+    """
+
+    def __init__(self, A, B, partial_match, maximize, nonseed_B_order=None):
+        self.A_full = A
+        self.B_full = B
+        self.maximize = maximize
+        self.n = len(A)
+        self.seeds = partial_match
+        n_seeds = len(partial_match)
+
+        nonseed_A = np.setdiff1d(np.arange(self.n), partial_match[:, 0])
+        nonseed_B = np.setdiff1d(np.arange(self.n), partial_match[:, 1])
+        if nonseed_B_order is not None:
+            nonseed_B = nonseed_B[nonseed_B_order]
+        self.nonseed_A, self.nonseed_B = nonseed_A, nonseed_B
+
+        A = np.asarray(A, dtype=np.float64)
+        B = np.asarray(B, dtype=np.float64)
+        sign = -1.0 if maximize else 1.0
+        self.A = np.ascontiguousarray(A[np.ix_(nonseed_A, nonseed_A)])
+        self.B = np.ascontiguousarray(sign * B[np.ix_(nonseed_B, nonseed_B)])
+        if n_seeds:
+            seed_A, seed_B = partial_match[:, 0], partial_match[:, 1]
+            linear = (A[np.ix_(nonseed_A, seed_A)] @ B[np.ix_(nonseed_B, seed_B)].T
+                      + A[np.ix_(seed_A, nonseed_A)].T @ B[np.ix_(seed_B, nonseed_B)])
+            self.L = np.ascontiguousarray(sign * linear)
+        else:
+            self.L = None
+        self.m = len(nonseed_A)
+
+    def result(self, perm, nit):
+        """Maps a permutation of the unmatched nodes back to a full OptimizeResult."""
+        col_ind = np.empty(self.n, dtype=np.int64)
+        col_ind[self.seeds[:, 0]] = self.seeds[:, 1]
+        col_ind[self.nonseed_A] = self.nonseed_B[perm]
+        fun = np.sum(self.A_full * self.B_full[np.ix_(col_ind, col_ind)])
+        return OptimizeResult(col_ind=col_ind, fun=fun, nit=nit)
+
+
+def _check_unknown_options(unknown_options):
+    if unknown_options:
+        raise TypeError(f"Unknown solver options: {', '.join(map(str, unknown_options))}")
+
+
+class _VertexGradient:
+    """Gradient term A Q B^T + A^T Q B at a permutation matrix Q, kept up to date as Q changes.
+
+    Q is given by `cols` (Q[i, cols[i]] = 1), so A Q B^T = A @ B^T[cols]: one matrix product per
+    term, and a single one when A and B are symmetric. When only k entries of `cols` change the
+    update is a rank-k product costing O(k n^2) instead of O(n^3).
+    """
+
+    def __init__(self, A, B):
+        self.A, self.B = A, B
+        self.At, self.Bt = np.ascontiguousarray(A.T), np.ascontiguousarray(B.T)
+        self.symmetric = np.array_equal(A, self.At) and np.array_equal(B, self.Bt)
+        self.cols = None
+        self.value = None
+
+    def update(self, cols):
+        if self.cols is None or 2 * np.count_nonzero(cols != self.cols) > len(cols):
+            value = self.A @ self.Bt[cols]
+            self.value = 2 * value if self.symmetric else value + self.At @ self.B[cols]
+        else:
+            changed = np.flatnonzero(cols != self.cols)
+            if len(changed):
+                new, old = cols[changed], self.cols[changed]
+                change = self.A[:, changed] @ (self.Bt[new] - self.Bt[old])
+                if self.symmetric:
+                    change *= 2
+                else:
+                    change += self.At[:, changed] @ (self.B[new] - self.B[old])
+                self.value += change
+        self.cols = cols.copy()
+        return self.value
+
+
+def _doubly_stochastic(P, tol=1e-3, max_iter=1000):
+    """Sinkhorn balancing of a positive matrix (as in SciPy)."""
+    c = 1 / P.sum(axis=0)
+    r = 1 / (P @ c)
+    P_eps = P
+    for _ in range(max_iter):
+        if ((np.abs(P_eps.sum(axis=1) - 1) < tol).all()
+                and (np.abs(P_eps.sum(axis=0) - 1) < tol).all()):
+            break
+        c = 1 / (r @ P)
+        r = 1 / (P @ c)
+        P_eps = r[:, None] * P * c
+    return P_eps
+
+
+# ---------------------------------------------------------------------------------------------
+# FAQ
+# ---------------------------------------------------------------------------------------------
+
+def _faq(A, B, maximize=False, partial_match=None, rng=None, P0="barycenter",
+         shuffle_input=False, maxiter=30, tol=0.03, **unknown_options):
+    _check_unknown_options(unknown_options)
+    maxiter = operator.index(maxiter)
+    A, B, partial_match = _common_input_validation(A, B, partial_match)
+
+    msg = None
+    if isinstance(P0, str) and P0 not in {"barycenter", "randomized"}:
+        msg = "Invalid 'P0' parameter string"
+    elif maxiter <= 0:
+        msg = "'maxiter' must be a positive integer"
+    elif tol <= 0:
+        msg = "'tol' must be a positive float"
+    if msg is not None:
+        raise ValueError(msg)
+
+    rng = np.random.default_rng(rng)
+    m = len(A) - len(partial_match)
+
+    if not isinstance(P0, str):
+        P0 = np.atleast_2d(P0)
+        if P0.shape != (m, m):
+            msg = "`P0` matrix must have shape m' x m', where m'=n-m"
+        elif ((P0 < 0).any() or not np.allclose(P0.sum(axis=0), 1)
+              or not np.allclose(P0.sum(axis=1), 1)):
+            msg = "`P0` matrix must be doubly stochastic"
+        if msg is not None:
+            raise ValueError(msg)
+
+    order = rng.permutation(m) if shuffle_input else None
+    problem = _Problem(A, B, partial_match, maximize, order)
+    if m == 0:
+        return problem.result(np.empty(0, dtype=np.int64), 0)
+
+    # Internally FAQ always minimizes; maximization is folded into B and L.
+    A, B, L = problem.A, problem.B, problem.L
+    vertex_gradient = _VertexGradient(A, B)
+
+    if isinstance(P0, str) and P0 == "barycenter":
+        P = np.full((m, m), 1.0 / m)
+        # At the barycenter A P B^T is rank one: (A 1)(B 1)^T / m.
+        gradient = (np.outer(A.sum(axis=1), B.sum(axis=1)) + np.outer(A.sum(axis=0), B.sum(axis=0))) / m
+    else:
+        if isinstance(P0, str):  # "randomized"
+            P = (np.full((m, m), 1.0 / m) + _doubly_stochastic(rng.uniform(size=(m, m)))) / 2
+        else:
+            P = np.array(P0, dtype=np.float64)
+        gradient = A @ P @ B.T + A.T @ P @ B
+    if L is not None:
+        gradient += L
+    P = np.ascontiguousarray(P)
+    gradient = np.ascontiguousarray(gradient)
+
+    prices = np.zeros(m)
+    for n_iter in range(1, maxiter + 1):
+        cols = _assignment_cpp.linear_sum_assignment_warm(gradient, False, prices)
+        gradient_at_q = vertex_gradient.update(cols)
+        if L is not None:
+            gradient_at_q = gradient_at_q + L
+        _, step_norm = _assignment_cpp.faq_step(P, gradient, gradient_at_q, cols, False)
+        if step_norm / np.sqrt(m) < tol:
+            break
+
+    _, perm = linear_sum_assignment(P, maximize=True)
+    return problem.result(perm, n_iter)
+
+
+# ---------------------------------------------------------------------------------------------
+# Alternating algorithm
+# ---------------------------------------------------------------------------------------------
+
+def _alternating(A, B, maximize=False, partial_match=None, rng=None, P0="barycenter",
+                 maxiter=100, local_search=True, **unknown_options):
+    _check_unknown_options(unknown_options)
+    maxiter = operator.index(maxiter)
+    A, B, partial_match = _common_input_validation(A, B, partial_match)
+    if maxiter <= 0:
+        raise ValueError("'maxiter' must be a positive integer")
+    if isinstance(P0, str) and P0 not in {"barycenter", "randomized"}:
+        raise ValueError("Invalid 'P0' parameter string")
+
+    problem = _Problem(A, B, partial_match, maximize)
+    m = problem.m
+    if m == 0:
+        return problem.result(np.empty(0, dtype=np.int64), 0)
+    A, B, L = problem.A, problem.B, problem.L
+    half_L = 0.0 if L is None else 0.5 * L
+
+    if isinstance(P0, str) and P0 == "randomized":
+        perm = np.random.default_rng(rng).permutation(m)
+    elif isinstance(P0, str):
+        # The first Frank-Wolfe vertex from the barycenter.
+        gradient = (np.outer(A.sum(axis=1), B.sum(axis=1)) + np.outer(A.sum(axis=0), B.sum(axis=0))) / m
+        if L is not None:
+            gradient = gradient + L
+        _, perm = linear_sum_assignment(gradient)
+    else:
+        perm = np.asarray(P0, dtype=np.int64)
+        if perm.shape != (m,) or not np.array_equal(np.sort(perm), np.arange(m)):
+            raise ValueError("`P0` must be a permutation of the unmatched nodes")
+
+    # Bilinear relaxation: minimize over two permutations s, t
+    #     g(s, t) = sum_ij A[i,j] B[s(i), t(j)] + (L[i, s(i)] + L[i, t(i)]) / 2,
+    # which equals f when s == t. Fixing one permutation leaves a linear assignment problem.
+    #     cost of s given t:  A @ B^T[t] + L/2       (row i, value u)
+    #     cost of t given s:  A^T @ B[s] + L/2       (row j, value v)
+    # Both cost matrices change by a rank-k product when k entries of the fixed permutation
+    # change, so they are updated incrementally, and each LAP sequence is warm-started.
+    Bt, At = np.ascontiguousarray(B.T), np.ascontiguousarray(A.T)
+    rows_side = _IncrementalProduct(A, Bt)   # A @ Bt[t]
+    cols_side = _IncrementalProduct(At, B)   # At @ B[s]
+    prices_s, prices_t = np.zeros(m), np.zeros(m)
+
+    s = t = perm
+    best = np.inf
+    for n_iter in range(1, maxiter + 1):
+        cost_s = np.ascontiguousarray(rows_side.update(t) + half_L)
+        s = _assignment_cpp.linear_sum_assignment_warm(cost_s, False, prices_s)
+        cost_t = np.ascontiguousarray(cols_side.update(s) + half_L)
+        t = _assignment_cpp.linear_sum_assignment_warm(cost_t, False, prices_t)
+        value = cost_t[np.arange(m), t].sum() + (0.0 if L is None else 0.5 * L[np.arange(m), s].sum())
+        if value >= best:
+            break
+        best = value
+
+    candidates = [s, t]
+    values = [_objective(A, B, L, c) for c in candidates]
+    perm = np.ascontiguousarray(candidates[int(np.argmin(values))], dtype=np.int64)
+    if local_search:
+        _assignment_cpp.qap_local_search(A, B, L, perm, 100 * m * m)
+    return problem.result(perm, n_iter)
+
+
+class _IncrementalProduct:
+    """X @ Y[perm], recomputed fully or updated by a rank-k product when k entries change."""
+
+    def __init__(self, X, Y):
+        self.X, self.Y = X, Y
+        self.perm = None
+        self.value = None
+
+    def update(self, perm):
+        if self.perm is None or 2 * np.count_nonzero(perm != self.perm) > len(perm):
+            self.value = self.X @ self.Y[perm]
+        else:
+            changed = np.flatnonzero(perm != self.perm)
+            if len(changed):
+                self.value += self.X[:, changed] @ (self.Y[perm[changed]] - self.Y[self.perm[changed]])
+        self.perm = perm.copy()
+        return self.value
+
+
+def _objective(A, B, L, perm):
+    value = np.sum(A * B[np.ix_(perm, perm)])
+    if L is not None:
+        value += L[np.arange(len(perm)), perm].sum()
+    return value
+
+
+# ---------------------------------------------------------------------------------------------
+# Brute force
+# ---------------------------------------------------------------------------------------------
+
+def _brute_force(A, B, maximize=False, partial_match=None, workers=None, **unknown_options):
+    _check_unknown_options(unknown_options)
+    A, B, partial_match = _common_input_validation(A, B, partial_match)
+    workers = (os.cpu_count() or 1) if workers is None else operator.index(workers)
+    if workers <= 0:
+        raise ValueError("'workers' must be a positive integer")
+
+    problem = _Problem(A, B, partial_match, maximize)
+    m = problem.m
+    if m == 0:
+        return problem.result(np.empty(0, dtype=np.int64), 0)
+    perm, _ = _assignment_cpp.qap_brute_force(problem.A, problem.B, problem.L, workers)
+    return problem.result(perm, math.factorial(m))
+
+
+# ---------------------------------------------------------------------------------------------
+# Branch and bound
+# ---------------------------------------------------------------------------------------------
+
+def _branch_and_bound(A, B, maximize=False, partial_match=None, workers=None, P0=None, **unknown_options):
+    _check_unknown_options(unknown_options)
+    A, B, partial_match = _common_input_validation(A, B, partial_match)
+    workers = (os.cpu_count() or 1) if workers is None else operator.index(workers)
+    if workers <= 0:
+        raise ValueError("'workers' must be a positive integer")
+
+    problem = _Problem(A, B, partial_match, maximize)
+    m = problem.m
+    if m == 0:
+        return problem.result(np.empty(0, dtype=np.int64), 0)
+
+    if P0 is None:
+        # A good first solution makes the bound prune from the start.
+        options = {"maximize": maximize, "partial_match": partial_match}
+        start = _faq(problem.A_full, problem.B_full, **options).col_ind[problem.nonseed_A]
+        perm = np.searchsorted(problem.nonseed_B, start).astype(np.int64)
+        _assignment_cpp.qap_local_search(problem.A, problem.B, problem.L, perm, 100 * m * m)
+    else:
+        perm = np.array(P0, dtype=np.int64)
+        if perm.shape != (m,) or not np.array_equal(np.sort(perm), np.arange(m)):
+            raise ValueError("`P0` must be a permutation of the unmatched nodes")
+
+    _, nodes = _assignment_cpp.qap_branch_and_bound(problem.A, problem.B, problem.L, perm, workers)
+    return problem.result(perm, nodes)
