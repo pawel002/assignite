@@ -107,7 +107,13 @@ public:
     }
 
     // Visits every permutation that starts with `prefix`.
-    void enumerate_from(const std::vector<int64_t>& prefix) { enumerate(descend_prefix(prefix), prefix_partial_); }
+    void enumerate_from(const std::vector<int64_t>& prefix)
+    {
+        // Two statements on purpose: descend_prefix sets prefix_partial_, and the order in
+        // which function arguments are evaluated is unspecified (GCC and MSVC go right to left).
+        const int64_t depth = descend_prefix(prefix);
+        enumerate(depth, prefix_partial_);
+    }
 
     // Branch and bound below `prefix`.
     void branch_from(const std::vector<int64_t>& prefix)
