@@ -10,22 +10,34 @@ from numpy.testing import assert_allclose, assert_array_equal
 from assignite import quadratic_assignment
 
 
+def _score(A, B, perm):
+    """Direct definition on Python scalars, independent of NumPy's dtype arithmetic."""
+    if not perm:
+        return 0
+    terms = (A[i][j] * B[u][v] for i, u in enumerate(perm) for j, v in enumerate(perm))
+    if isinstance(A[0][0], float) or isinstance(B[0][0], float):
+        return math.fsum(terms)
+    return sum(terms)
+
+
 def objective(A, B, perm):
-    return np.sum(A * B[np.ix_(perm, perm)])
+    return _score(A.tolist(), B.tolist(), perm.tolist())
 
 
 def exhaustive(A, B, maximize=False, partial_match=None):
     n = len(A)
+    A, B = A.tolist(), B.tolist()
     fixed = dict(partial_match) if partial_match is not None else {}
     free_rows = [i for i in range(n) if i not in fixed]
     free_values = [v for v in range(n) if v not in fixed.values()]
     best = None
     for values in itertools.permutations(free_values):
-        perm = np.empty(n, dtype=int)
+        perm = [None] * n
         for i, v in fixed.items():
             perm[i] = v
-        perm[free_rows] = values
-        value = objective(A, B, perm)
+        for i, v in zip(free_rows, values, strict=True):
+            perm[i] = v
+        value = _score(A, B, perm)
         if best is None or (value > best if maximize else value < best):
             best = value
     return best
@@ -54,7 +66,7 @@ def random_graph_pair(n, density, seed):
 
 
 # ------------------------------------------------------------------------------------------
-# Brute force
+# Independent checks against the problem definition
 # ------------------------------------------------------------------------------------------
 
 
@@ -64,8 +76,13 @@ def random_graph_pair(n, density, seed):
 def test_brute_force_is_exact(n, maximize, integer):
     A, B = random_problem(n, seed=n, integer=integer)
     res = quadratic_assignment(A, B, method="bf", options={"maximize": maximize})
-    assert_allclose(res.fun, exhaustive(A, B, maximize))
-    assert_allclose(res.fun, objective(A, B, res.col_ind))
+    assert_array_equal(np.sort(res.col_ind), np.arange(n))
+    expected = exhaustive(A, B, maximize)
+    score = objective(A, B, res.col_ind)
+    if integer:
+        assert res.fun == score == expected
+    else:
+        assert_allclose([res.fun, score], expected, rtol=1e-12)
     assert res.nit == math.factorial(n)
 
 
@@ -78,6 +95,41 @@ def test_brute_force_partial_match(maximize):
     )
     assert_array_equal(res.col_ind[seeds[:, 0]], seeds[:, 1])
     assert_allclose(res.fun, exhaustive(A, B, maximize, seeds))
+
+
+@pytest.mark.parametrize("maximize", [False, True])
+@pytest.mark.parametrize("large_offsets", [False, True])
+def test_seeded_integer_solutions_against_enumeration(maximize, large_offsets):
+    # Seven free nodes exercise recursive bounds as well as prefix pruning.
+    rng = np.random.default_rng(42)
+    A = rng.integers(-100, 101, (9, 9), dtype=np.int16)
+    B = rng.integers(0, 256, (9, 9), dtype=np.uint8)
+    if large_offsets:
+        A = 2**55 + A.astype(np.int64) * 2**30
+        B = B.astype(np.int64) - 2**60
+    seeds = np.array([[7, 0], [1, 5]])
+    expected = exhaustive(A, B, maximize, seeds)
+    for method in ("bf", "bb"):
+        for workers in (1, 3):
+            options = {"partial_match": seeds, "maximize": maximize, "workers": workers}
+            res = quadratic_assignment(A, B, method=method, options=options)
+            assert_array_equal(np.sort(res.col_ind), np.arange(len(A)))
+            assert_array_equal(res.col_ind[seeds[:, 0]], seeds[:, 1])
+            assert isinstance(res.fun, (int, np.integer))
+            assert int(res.fun) == objective(A, B, res.col_ind) == expected
+
+
+@pytest.mark.parametrize("method", ["faq", "aa"])
+@pytest.mark.parametrize("maximize", [False, True])
+def test_heuristic_integer_score(method, maximize):
+    rng = np.random.default_rng(7)
+    A, B = rng.integers(-100, 101, (2, 8, 8), dtype=np.int8)
+    seeds = np.array([[3, 5], [2, 0]])
+    options = {"partial_match": seeds, "maximize": maximize}
+    res = quadratic_assignment(A, B, method=method, options=options)
+    assert_array_equal(np.sort(res.col_ind), np.arange(len(A)))
+    assert_array_equal(res.col_ind[seeds[:, 0]], seeds[:, 1])
+    assert res.fun == objective(A, B, res.col_ind)
 
 
 def test_brute_force_does_not_depend_on_workers():
@@ -144,7 +196,7 @@ def test_graph_matching_recovers_isomorphism(method):
         ({"options": {"partial_match": [[0, 1, 2]]}}, "`partial_match` must have two columns"),
         (
             {"options": {"partial_match": [[0, -1]]}},
-            "`partial_match` must contain only positive indices",
+            "`partial_match` must contain only nonnegative indices",
         ),
         (
             {"options": {"partial_match": [[0, 2]]}},
@@ -168,12 +220,241 @@ def test_faq_input_validation(bad, msg):
         quadratic_assignment(args["A"], args["B"], options=args["options"])
 
 
+@pytest.mark.parametrize("method", ["faq", "aa", "bf", "bb"])
+@pytest.mark.parametrize("name", ["A", "B"])
+@pytest.mark.parametrize("value", [np.nan, np.inf, -np.inf])
+def test_nonfinite_matrix(method, name, value):
+    matrices = {"A": np.eye(2), "B": np.eye(2)}
+    matrices[name][0, 1] = value
+    with pytest.raises(ValueError, match=f"`{name}` must contain only finite"):
+        quadratic_assignment(**matrices, method=method)
+
+
+@pytest.mark.parametrize("dtype", [complex, object, str])
+@pytest.mark.parametrize("name", ["A", "B", "P0"])
+def test_unsupported_matrix_dtype(name, dtype):
+    matrices = {"A": np.eye(2), "B": np.eye(2), "P0": np.eye(2)}
+    matrices[name] = matrices[name].astype(dtype)
+    with pytest.raises(TypeError, match=f"`{name}` must have a real numeric"):
+        quadratic_assignment(matrices["A"], matrices["B"], options={"P0": matrices["P0"]})
+
+
+def test_extended_precision_outside_float64_range():
+    largest = np.finfo(np.longdouble).max
+    if largest <= np.finfo(np.float64).max:
+        pytest.skip("longdouble has no extra range on this platform")
+    for value in (largest, -largest):
+        with pytest.raises(ValueError, match="`A` contains values outside the float64 range"):
+            quadratic_assignment([[value]], [[1]])
+
+
+def test_boolean_graph_inputs():
+    graph = np.array([[False, True], [True, False]])
+    assert quadratic_assignment(graph, graph, options={"maximize": True}).fun == 2
+
+
+def test_fully_matched_still_validates_matrices():
+    with pytest.raises(ValueError, match="`B` must contain only finite"):
+        quadratic_assignment([[1]], [[np.nan]], method="bf", options={"partial_match": [[0, 0]]})
+
+
+@pytest.mark.parametrize("value", [np.nan, np.inf, -np.inf])
+def test_nonfinite_faq_options(value):
+    A = np.eye(2)
+    with pytest.raises(ValueError, match="tol"):
+        quadratic_assignment(A, A, options={"tol": value})
+    with pytest.raises(ValueError, match="`P0` must contain only finite"):
+        quadratic_assignment(A, A, options={"P0": [[1, value], [0, 1]]})
+
+
+@pytest.mark.parametrize("method", ["faq", "aa", "bf", "bb"])
+@pytest.mark.parametrize("value", [0.9, -0.5, np.nan, np.inf, -np.inf])
+def test_invalid_fixed_index(method, value):
+    with pytest.raises(ValueError, match="`partial_match` must contain finite integer"):
+        quadratic_assignment(np.eye(2), np.eye(2), method, {"partial_match": [[value, 1]]})
+
+
+@pytest.mark.parametrize("method", ["aa", "bb"])
+@pytest.mark.parametrize("p0", [[0.9, 1], [0, np.nan], [0, 0], [1, 2], [[0, 1]], [0, 2**63]])
+def test_invalid_starting_permutation(method, p0):
+    with pytest.raises(ValueError, match="`P0`"):
+        quadratic_assignment(np.eye(2), np.eye(2), method, {"P0": p0})
+
+
+@pytest.mark.parametrize("method", ["aa", "bb"])
+@pytest.mark.parametrize("dtype", [bool, complex, str, object])
+def test_unsupported_index_dtype(method, dtype):
+    indices = np.array([0, 1], dtype=dtype)
+    for name in ("partial_match", "P0"):
+        with pytest.raises(TypeError, match=f"`{name}`"):
+            quadratic_assignment(np.eye(2), np.eye(2), method, {name: indices})
+
+
+@pytest.mark.parametrize("method", ["aa", "bb"])
+def test_fully_matched_requires_empty_permutation(method):
+    options = {"partial_match": [[0, 0]], "P0": [0]}
+    with pytest.raises(ValueError, match="`P0`"):
+        quadratic_assignment([[1]], [[1]], method, options)
+    options["P0"] = []
+    assert_array_equal(quadratic_assignment([[1]], [[1]], method, options).col_ind, [0])
+
+
+@pytest.mark.parametrize("method", ["aa", "bb"])
+@pytest.mark.parametrize("dtype", [np.float64, np.int64, np.uint64])
+def test_valid_index_inputs_are_preserved(method, dtype):
+    p0 = np.array([0, 1], dtype=dtype)
+    p0.flags.writeable = False
+    options = {"partial_match": np.array([[2, 2]], dtype=dtype), "P0": p0}
+    A = np.diag([1, 0, 0])
+    res = quadratic_assignment(A, A, method, options)
+    assert_array_equal(res.col_ind, [1, 0, 2])
+    assert_array_equal(p0, [0, 1])
+
+
 def test_unknown_method_and_option():
     A = np.eye(3)
     with pytest.raises(ValueError, match="method"):
         quadratic_assignment(A, A, method="nope")
     with pytest.raises(TypeError, match="Unknown solver options"):
         quadratic_assignment(A, A, options={"bogus": 1})
+
+
+@pytest.mark.parametrize("method", ["faq", "aa", "bf", "bb"])
+@pytest.mark.parametrize(
+    "dtype, a, b, n",
+    [
+        (np.int8, 100, 2, 1),  # Product exceeds int8.
+        (np.uint8, 200, 2, 1),
+        (np.int64, 2**32, 2**32, 1),  # Product exceeds int64.
+        (np.int64, -(2**62), 1, 2),  # Only the sum exceeds int64.
+    ],
+)
+def test_integer_objective_overflow(method, dtype, a, b, n):
+    A = np.full((n, n), a, dtype=dtype)
+    B = np.full((n, n), b, dtype=dtype)
+    res = quadratic_assignment(A, B, method=method)
+    assert isinstance(res.fun, (int, np.integer))
+    assert int(res.fun) == n * n * a * b
+
+
+@pytest.mark.parametrize("method", ["bf", "bb"])
+@pytest.mark.parametrize("maximize", [False, True])
+@pytest.mark.parametrize("base", [2**53, -(2**63), 2**64 - 2])
+def test_exact_integer_unit_gap(method, maximize, base):
+    A = np.diag([1, 0])
+    dtype = np.uint64 if base > 2**63 - 1 else np.int64
+    values = [base, base + 1] if maximize else [base + 1, base]
+    B = np.diag(np.array(values, dtype=dtype))
+    options = {"maximize": maximize}
+    if method == "bb":
+        options["P0"] = [0, 1]
+    res = quadratic_assignment(A, B, method=method, options=options)
+    assert_array_equal(res.col_ind, [1, 0])
+    assert int(res.fun) == base + int(maximize)
+
+
+@pytest.mark.parametrize("method", ["bf", "bb"])
+@pytest.mark.parametrize("maximize", [False, True])
+@pytest.mark.parametrize("swap_inputs", [False, True])
+def test_python_integer_unit_gap(method, maximize, swap_inputs):
+    base = 2**63
+    a, b = (base, base + 1) if maximize else (base + 1, base)
+    A = [[1, 0], [0, 0]]
+    B = [[a, 0], [0, b]]
+    if swap_inputs:
+        A, B = B, A
+    options = {"maximize": maximize}
+    if method == "bb":
+        options["P0"] = [0, 1]
+    res = quadratic_assignment(A, B, method, options)
+    assert_array_equal(res.col_ind, [1, 0])
+    assert int(res.fun) == b
+
+
+@pytest.mark.parametrize("method", ["faq", "aa", "bf", "bb"])
+def test_integer_sequence_score(method):
+    B = ((2**64 - 1, 0), (0, 2**63))
+    result = quadratic_assignment([[1, 0], [0, 1]], B, method)
+    assert isinstance(result.fun, (int, np.integer))
+    assert int(result.fun) == 2**64 - 1 + 2**63
+
+
+@pytest.mark.parametrize("low, high", [(-1, 2**63), (0, 2**64), (-(2**63) - 1, 0)])
+def test_integer_sequence_out_of_range(low, high):
+    with pytest.raises(OverflowError, match="`B`"):
+        quadratic_assignment([[1, 0], [0, 1]], [[low, 0], [0, high]])
+
+
+def test_mixed_float_sequence():
+    result = quadratic_assignment([[1, 0], [0, 1]], [[1, 0], [0, 0.5]])
+    assert result.fun == 1.5
+
+
+@pytest.mark.parametrize("method", ["bf", "bb"])
+def test_exact_integer_seed_interactions(method):
+    A = np.zeros((3, 3), dtype=np.int64)
+    A[0, 1] = 2**60
+    B = np.full((3, 3), 2**60, dtype=np.int64)
+    B[0, 1] += 1
+    options = {"partial_match": [[0, 0]]}
+    res = quadratic_assignment(A, B, method=method, options=options)
+    assert_array_equal(res.col_ind, [0, 2, 1])
+    assert res.fun == 2**120
+
+
+@pytest.mark.parametrize("method", ["bf", "bb"])
+def test_exact_integer_range_exceeded(method):
+    A = np.diag([0, 1, 2**60])
+    with pytest.raises(OverflowError, match="exact integer"):
+        quadratic_assignment(A, A, method=method)
+
+
+@pytest.mark.parametrize("method", ["faq", "aa", "bf", "bb"])
+@pytest.mark.parametrize("maximize", [False, True])
+@pytest.mark.parametrize("a, b", [(1e200, 1e200), (1e154, 1e154)])
+def test_float64_overflow(method, maximize, a, b):
+    # The product or just the sum overflows, even though all entries are finite.
+    with np.errstate(all="raise"), pytest.raises(OverflowError, match="objective"):
+        quadratic_assignment(np.full((2, 2), a), np.full((2, 2), b), method, {"maximize": maximize})
+
+
+@pytest.mark.parametrize("method", ["faq", "aa", "bf", "bb"])
+def test_large_finite_score(method):
+    # A row sum can overflow before multiplication by the small entries of B.
+    A = np.full((2, 2), 1e308)
+    B = np.full((2, 2), 1e-300)
+    with np.errstate(all="raise"):
+        result = quadratic_assignment(A, B, method)
+    assert_array_equal(np.sort(result.col_ind), [0, 1])
+    assert_allclose(result.fun, 4e8)
+
+
+@pytest.mark.parametrize("method", ["bf", "bb"])
+def test_scaling_preserves_small_products(method):
+    A = np.diag([1e308, 1e-100, 0.0])
+    B = np.diag([0.0, 2e-200, 1e-200])
+    for left, right in [(A, B), (B, A)]:
+        result = quadratic_assignment(left, right, method)
+        assert_array_equal(result.col_ind, [0, 2, 1])
+        assert result.fun == 1e-100 * 1e-200
+
+
+def test_unsafe_rescaling():
+    A = np.diag([1e308, 1e-300])
+    with pytest.raises(OverflowError, match="rescale"):
+        quadratic_assignment(A, np.eye(2))
+
+
+def test_fully_matched_float_overflow():
+    with np.errstate(all="ignore"), pytest.raises(OverflowError, match="objective"):
+        quadratic_assignment([[1e200]], [[1e200]], options={"partial_match": [[0, 0]]})
+
+
+def test_float32_objective_overflow():
+    A = np.array([[2.0**70]], dtype=np.float32)
+    with np.errstate(over="raise"):
+        res = quadratic_assignment(A, A)
+    assert res.fun == 2.0**140
 
 
 @pytest.mark.parametrize("method", ["faq", "aa", "bf", "bb"])
@@ -243,8 +524,33 @@ def test_branch_and_bound_is_exact(n, maximize, integer):
     A, B = random_problem(n, seed=n + 50, integer=integer)
     res = quadratic_assignment(A, B, method="bb", options={"maximize": maximize})
     expected = quadratic_assignment(A, B, method="bf", options={"maximize": maximize})
-    assert_allclose(res.fun, expected.fun)
-    assert_allclose(res.fun, objective(A, B, res.col_ind))
+    assert_array_equal(np.sort(res.col_ind), np.arange(n))
+    score = objective(A, B, res.col_ind)
+    if integer:
+        assert res.fun == score == expected.fun
+    else:
+        assert_allclose([res.fun, score], expected.fun, rtol=1e-12)
+
+
+@pytest.mark.parametrize("high, low", [(100_000_000_001, 100_000_000_000), (1e-12, 0.0)])
+@pytest.mark.parametrize("maximize", [False, True])
+def test_branch_and_bound_keeps_small_improvements(high, low, maximize):
+    A = np.diag([1, 0])
+    B = np.diag([low, high] if maximize else [high, low])
+    options = {"P0": [0, 1], "maximize": maximize}
+    res = quadratic_assignment(A, B, method="bb", options=options)
+    assert res.fun == (high if maximize else low)
+    assert_array_equal(res.col_ind, [1, 0])
+
+
+def test_branch_and_bound_keeps_small_improvements_in_children():
+    # Five positions remain after the two-position prefix, so child bounds are used.
+    # Oppositely sorted diagonals minimize the sum. The starting swap costs one extra.
+    A = np.diag(np.arange(7, 0, -1))
+    B = np.diag(10_000_000_000 + np.arange(7))
+    options = {"P0": [0, 1, 2, 3, 4, 6, 5], "workers": 1}
+    res = quadratic_assignment(A, B, method="bb", options=options)
+    assert_array_equal(res.col_ind, np.arange(7))
 
 
 @pytest.mark.parametrize("seed", range(5))

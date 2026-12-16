@@ -29,8 +29,10 @@ def linear_sum_assignment(cost_matrix, maximize=False):
     Raises
     ------
     ValueError
-        If `cost_matrix` is not 2-D, contains NaN or -inf entries, or admits
-        no feasible assignment (e.g. a row or column of only +inf).
+        If the matrix is not 2-D, contains NaN, or has no feasible matching
+        covering the smaller side. For minimization, +inf forbids a pair
+        and -inf is invalid. For maximization, -inf forbids a pair and
+        +inf is invalid.
     TypeError
         If `cost_matrix` cannot be safely cast to float64.
 
@@ -61,9 +63,11 @@ def linear_sum_assignment(cost_matrix, maximize=False):
     cheaply, and the remaining rows are assigned along shortest augmenting
     paths, as in [3]_. The shortest path search is vectorized with SIMD.
 
-    ``float32`` input is solved in single precision, which is faster; the
-    result is then optimal up to ``float32`` rounding. Other inputs are
-    converted to ``float64``.
+    The solver uses single precision for ``float32`` input and converts
+    other supported inputs to ``float64``. Rounding during the search can
+    change the selected assignment, especially for costs of very different
+    magnitudes. Cast to ``float64`` before solving to reduce this risk.
+    When several assignments tie, their indices may differ from SciPy's.
 
     References
     ----------

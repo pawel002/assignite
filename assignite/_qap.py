@@ -28,7 +28,7 @@ class OptimizeResult(dict):
 def quadratic_assignment(A, B, method="faq", options=None):
     r"""Solve the quadratic assignment problem and the graph matching problem.
 
-    Finds a permutation ``perm`` that minimizes (or maximizes)
+    Search for a permutation ``perm`` that minimizes (or maximizes)
 
     .. math::
         f(\text{perm}) = \sum_{i,j} A_{ij} B_{\text{perm}(i), \text{perm}(j)}
@@ -41,36 +41,40 @@ def quadratic_assignment(A, B, method="faq", options=None):
     Parameters
     ----------
     A, B : array_like, shape (n, n)
-        Square matrices of the same size.
+        Square matrices of the same size with real numeric or boolean dtypes.
+        Entries must be finite and within the range of ``float64``. Each
+        integer-only list or tuple must fit in ``int64`` or ``uint64``.
     method : {"faq", "aa", "bf", "bb"}, optional
         ``"faq"``
-            Fast Approximate QAP [1]_ (default). Same options and results as
-            ``scipy.optimize.quadratic_assignment(method="faq")``.
+            Fast Approximate QAP [1]_ (default). This heuristic can return
+            a different permutation and objective from SciPy's FAQ.
         ``"aa"``
             Alternating algorithm: alternately solves the two linear
             assignment problems of the bilinear relaxation, then improves the
             result with a 2-exchange local search.
         ``"bf"``
-            Brute force: exact optimum over all ``n!`` permutations, in
-            constant time per permutation and in parallel. Practical up to
-            ``n`` of about 12.
+            Brute force enumerates all permutations of the unmatched nodes.
+            See Notes for the numerical limits of both exact search methods.
         ``"bb"``
-            Branch and bound: exact optimum, pruning with the Gilmore-Lawler
-            bound. Starts from the FAQ solution improved by local search, and
-            usually reaches much larger ``n`` than ``"bf"``; how much larger
-            depends on the instance.
+            Branch and bound prunes with the Gilmore-Lawler bound. By default
+            it starts from the FAQ solution improved by local search.
     options : dict, optional
-        Common options:
+        Options for all methods
 
         maximize : bool (default: False)
             Maximize the objective instead of minimizing it.
         partial_match : array_like of int, shape (m, 2) (default: None)
             Fixed pairs: ``A``'s node ``partial_match[k, 0]`` is matched to
-            ``B``'s node ``partial_match[k, 1]``.
+            ``B``'s node ``partial_match[k, 1]``. Indices are zero-based and
+            must be unique within each column. Fixed pairs and permutation
+            starts accept integer arrays or finite, integer-valued floats.
+
+        Options for ``"faq"`` and ``"aa"``
+
         rng : int or `numpy.random.Generator`, optional
             Source of randomness for randomized initializations.
 
-        ``"faq"`` options (as in SciPy):
+        Options for ``"faq"``
 
         P0 : "barycenter", "randomized" or array of shape (m', m')
             Initial doubly stochastic matrix, where ``m' = n - m``.
@@ -79,45 +83,73 @@ def quadratic_assignment(A, B, method="faq", options=None):
         maxiter : int (default: 30)
             Maximum number of Frank-Wolfe iterations.
         tol : float (default: 0.03)
-            Stop when ``||P_i - P_{i+1}||_F / sqrt(m') < tol``.
+            Positive finite threshold. Stop when ``||P_i - P_{i+1}||_F / sqrt(m') < tol``.
 
-        ``"aa"`` options:
+        Options for ``"aa"``
 
         P0 : "barycenter", "randomized" or array of shape (m',)
-            Initial permutation of the unmatched nodes. ``"barycenter"``
+            Initial permutation of ``0, ..., m' - 1`` in the sorted order of
+            the unmatched nodes. ``"barycenter"``
             (default) takes the first FAQ direction from the barycenter.
         maxiter : int (default: 100)
             Maximum number of alternations.
         local_search : bool (default: True)
             Improve the result with a 2-exchange local search.
 
-        ``"bf"`` and ``"bb"`` options:
+        Options for ``"bf"`` and ``"bb"``
 
         workers : int (default: number of CPUs)
             Number of threads.
 
-        ``"bb"`` options:
+        Options for ``"bb"``
 
         P0 : array of shape (m',), optional
-            Initial solution (a permutation of the unmatched nodes) instead
-            of the FAQ one.
+            Initial permutation of ``0, ..., m' - 1`` in the sorted order of
+            the unmatched nodes, instead of the FAQ solution.
 
     Returns
     -------
     res : OptimizeResult
-        ``col_ind`` (the permutation), ``fun`` (its objective value) and
-        ``nit`` (iterations; number of permutations for ``"bf"``, of
-        branching nodes for ``"bb"``).
+        ``col_ind[i]`` gives the node in B matched to node i in A.
+        ``fun`` is the score of that permutation on the original inputs.
+        ``nit`` counts heuristic iterations, permutations evaluated by
+        ``"bf"``, or search nodes visited by ``"bb"``, including enumeration
+        within subtrees. It is zero when all nodes are fixed.
+
+    Raises
+    ------
+    TypeError
+        If an input dtype or solver option is unsupported.
+    ValueError
+        If the shapes, numerical values, fixed pairs or initial solution
+        are invalid, or the method is unknown.
+    OverflowError
+        If an integer sequence or objective overflows, the search cannot
+        safely rescale the inputs, or an integer problem exceeds the range
+        of ``"bf"`` or ``"bb"``.
 
     Notes
     -----
-    ``"faq"`` takes the same iterates as SciPy (up to how ties between
-    equally good linear assignments are broken) but does far less work per
-    iteration: the gradient is linear in ``P``, so it is updated from the
-    gradient at the new vertex ``Q`` alone; ``Q`` is a permutation, so that
-    gradient costs one matrix product per term, and when ``Q`` changes in
-    ``k`` positions it is updated in ``O(k n^2)``; the step size follows from
-    the two gradients; and the linear assignment problems are warm-started.
+    All methods search in ``float64``. Rounding and overflow can affect
+    objective comparisons and pruning. For floating-point inputs, including
+    mixed integer and floating-point inputs, the reported score uses at least
+    double precision. For two integer or boolean inputs, it uses integer
+    arithmetic with a Python integer fallback for large scores.
+
+    For two integer or boolean inputs with at least two unmatched nodes,
+    ``"bf"`` and ``"bb"``
+    require ``n**2 * max(abs(A)) * max(abs(B)) <= 2**49`` (entrywise maxima).
+    If necessary, they first subtract separate diagonal and off-diagonal
+    offsets and divide each matrix by its common factor. These operations
+    preserve the ordering of all permutations. The bound is conservative
+    and uses the full matrix size, including fixed nodes. The reported
+    objective always uses the original matrices.
+
+    FAQ updates its gradient from the new permutation matrix ``Q``. When
+    only ``k`` positions change, the update costs ``O(k n^2)``. The two
+    gradients determine the step size. Successive linear assignment
+    subproblems reuse column prices. Tie-breaking and rounding can change
+    the sequence of iterations compared with SciPy.
 
     References
     ----------
@@ -150,12 +182,97 @@ def quadratic_assignment(A, B, method="faq", options=None):
 # ---------------------------------------------------------------------------------------------
 
 
+def _validate_matrix_values(matrix, name):
+    """Validate entries and return the largest absolute floating-point value."""
+    if matrix.dtype.kind in "biu":
+        return 0  # Integer and boolean inputs never need floating-point scaling.
+    if matrix.dtype.kind != "f":
+        raise TypeError(f"`{name}` must have a real numeric or boolean dtype")
+    low, high = matrix.min(initial=0), matrix.max(initial=0)
+    if not np.isfinite(low) or not np.isfinite(high):
+        raise ValueError(f"`{name}` must contain only finite values")
+    magnitude = max(-low, high)
+    if magnitude > np.finfo(np.float64).max:
+        raise ValueError(f"`{name}` contains values outside the float64 range")
+    return float(magnitude)
+
+
+def _search_matrices(A, B):
+    a = _validate_matrix_values(A, "A")
+    b = _validate_matrix_values(B, "B")
+    if max(a, b) <= 2.0**450:
+        return A, B
+
+    # Cap each exponent at 450, leaving 124 bits above products for sums.
+    # When one matrix is small, scale it up to compensate for scaling the
+    # other down. This preserves tiny products that would otherwise underflow.
+    shift_a = 450 - math.frexp(a)[1]
+    shift_b = 450 - math.frexp(b)[1]
+    if shift_a + shift_b > 0:
+        if shift_a > 0:
+            shift_a = -shift_b
+        else:
+            shift_b = -shift_a
+    try:
+        with np.errstate(under="raise"):
+            return np.ldexp(A, shift_a, dtype=np.float64), np.ldexp(B, shift_b, dtype=np.float64)
+    except FloatingPointError as exc:
+        raise OverflowError("Cannot safely rescale the matrices for the QAP search") from exc
+
+
+def _validated_indices(indices, name, size):
+    # Check before casting: truncation or unsigned wraparound can change a match.
+    if indices.dtype.kind == "f":
+        if not np.isfinite(indices).all() or not np.equal(indices, np.trunc(indices)).all():
+            raise ValueError(f"`{name}` must contain finite integer indices")
+    elif indices.dtype.kind not in "iu":
+        raise TypeError(f"`{name}` must contain integer indices")
+    if indices.size and int(indices.min()) < 0:
+        raise ValueError(f"`{name}` must contain only nonnegative indices")
+    if indices.size and int(indices.max()) >= size:
+        raise ValueError(f"`{name}` entries must be less than number of nodes ({size})")
+    # Branch and bound updates its starting permutation in place.
+    return indices.astype(np.int64, order="C", copy=True)
+
+
+def _validate_permutation(P0, m):
+    perm = np.asarray(P0)
+    if perm.shape != (m,):
+        raise ValueError(f"`P0` must be a permutation of length {m}")
+    perm = _validated_indices(perm, "P0", m)
+    if np.unique(perm).size != m:
+        raise ValueError("`P0` must be a permutation of the unmatched nodes")
+    return perm
+
+
+def _as_matrix(values, name):
+    matrix = np.atleast_2d(values)
+    if matrix.dtype.kind not in "fO" or not isinstance(values, (list, tuple)):
+        return matrix
+
+    # NumPy can promote a mix of signed and unsigned integers to float64.
+    # Recover the original scalars before any rounded values enter the search.
+    original = np.asarray(values, dtype=object)
+    if not original.size or not all(isinstance(x, (int, np.integer)) for x in original.flat):
+        return matrix
+    low = min(map(int, original.flat))
+    high = max(map(int, original.flat))
+    if -(2**63) <= low and high < 2**63:
+        dtype = np.int64
+    elif 0 <= low and high < 2**64:
+        dtype = np.uint64
+    else:
+        raise OverflowError(f"`{name}` integers must fit together in int64 or uint64")
+    return np.atleast_2d(original.astype(dtype))
+
+
 def _common_input_validation(A, B, partial_match):
-    A = np.atleast_2d(A)
-    B = np.atleast_2d(B)
+    A = _as_matrix(A, "A")
+    B = _as_matrix(B, "B")
     if partial_match is None:
-        partial_match = np.array([[], []]).T
-    partial_match = np.atleast_2d(partial_match).astype(int)
+        partial_match = np.empty((0, 2), dtype=np.int64)
+    else:
+        partial_match = np.atleast_2d(partial_match)
 
     msg = None
     if A.shape[0] != A.shape[1]:
@@ -172,17 +289,47 @@ def _common_input_validation(A, B, partial_match):
         msg = "`partial_match` must have two columns"
     elif partial_match.ndim != 2:
         msg = "`partial_match` must have exactly two dimensions"
-    elif (partial_match < 0).any():
-        msg = "`partial_match` must contain only positive indices"
-    elif (partial_match >= len(A)).any():
-        msg = "`partial_match` entries must be less than number of nodes"
-    elif len(set(partial_match[:, 0])) != len(partial_match) or len(
-        set(partial_match[:, 1])
-    ) != len(partial_match):
-        msg = "`partial_match` column entries must be unique"
     if msg is not None:
         raise ValueError(msg)
+    if len(partial_match):
+        partial_match = _validated_indices(partial_match, "partial_match", len(A))
+        if any(np.unique(col).size != len(partial_match) for col in partial_match.T):
+            raise ValueError("`partial_match` column entries must be unique")
+    else:
+        partial_match = partial_match.astype(np.int64, copy=False)
     return A, B, partial_match
+
+
+def _max_abs_int(X):
+    # Convert before abs() so the signed minimum cannot overflow.
+    return max(abs(int(X.min())), abs(int(X.max())))
+
+
+def _reduce_integer_matrix(X):
+    # A simultaneous row/column permutation preserves both the diagonal and
+    # the off-diagonal sums. Shifting each group changes every score equally,
+    # including when some matches are fixed. Use Python integers throughout.
+    X = X.astype(object)
+    diagonal = np.diag_indices(len(X))
+    diag = X[diagonal]
+    X -= X[0, 1]
+    X[diagonal] = diag - diag[0]
+    factor = math.gcd(*X.flat)
+    if factor > 1:
+        X //= factor
+    return X
+
+
+def _exact_integer_inputs(A, B):
+    # Every partial score and Gilmore-Lawler sum contains at most n² products.
+    # Reserve four extra bits for reduced costs and price updates in the LAP.
+    limit = 2**49 // A.size
+    if _max_abs_int(A) * _max_abs_int(B) <= limit:
+        return A, B
+    A, B = _reduce_integer_matrix(A), _reduce_integer_matrix(B)
+    if _max_abs_int(A) * _max_abs_int(B) > limit:
+        raise OverflowError("QAP exceeds the supported range for exact integer search")
+    return A, B
 
 
 class _Problem:
@@ -194,9 +341,10 @@ class _Problem:
     with the fixed pairs of `partial_match`. Maximization negates B and L.
     """
 
-    def __init__(self, A, B, partial_match, maximize, nonseed_B_order=None):
+    def __init__(self, A, B, partial_match, maximize, nonseed_B_order=None, *, exact=False):
         self.A_full = A
         self.B_full = B
+        A, B = _search_matrices(A, B)
         self.maximize = maximize
         self.n = len(A)
         self.seeds = partial_match
@@ -208,6 +356,8 @@ class _Problem:
             nonseed_B = nonseed_B[nonseed_B_order]
         self.nonseed_A, self.nonseed_B = nonseed_A, nonseed_B
 
+        if exact and len(nonseed_A) > 1 and A.dtype.kind in "biu" and B.dtype.kind in "biu":
+            A, B = _exact_integer_inputs(A, B)
         A = np.asarray(A, dtype=np.float64)
         B = np.asarray(B, dtype=np.float64)
         sign = -1.0 if maximize else 1.0
@@ -229,8 +379,26 @@ class _Problem:
         col_ind = np.empty(self.n, dtype=np.int64)
         col_ind[self.seeds[:, 0]] = self.seeds[:, 1]
         col_ind[self.nonseed_A] = self.nonseed_B[perm]
-        fun = np.sum(self.A_full * self.B_full[np.ix_(col_ind, col_ind)])
+        fun = _result_objective(self.A_full, self.B_full[np.ix_(col_ind, col_ind)])
         return OptimizeResult(col_ind=col_ind, fun=fun, nit=nit)
+
+
+def _result_objective(A, permuted_B):
+    """Score the returned permutation using the original input values."""
+    if A.dtype.kind in "biu" and permuted_B.dtype.kind in "biu":
+        if A.size == 0:
+            return np.int64(0)
+        if A.size * _max_abs_int(A) * _max_abs_int(permuted_B) > np.iinfo(np.int64).max:
+            return sum(int(a) * int(b) for a, b in zip(A.flat, permuted_B.flat, strict=True))
+        # The bound also covers unsigned inputs. einsum avoids a product array.
+        return np.einsum("ij,ij->", A, permuted_B, dtype=np.int64, casting="unsafe")
+
+    dtype = np.result_type(A, permuted_B, np.float64)
+    with np.errstate(over="ignore", invalid="ignore"):
+        score = np.sum(np.multiply(A, permuted_B, dtype=dtype))
+    if not np.isfinite(score):
+        raise OverflowError("QAP objective overflowed. Rescale the input matrices.")
+    return score
 
 
 def _check_unknown_options(unknown_options):
@@ -313,7 +481,7 @@ def _faq(
         msg = "Invalid 'P0' parameter string"
     elif maxiter <= 0:
         msg = "'maxiter' must be a positive integer"
-    elif tol <= 0:
+    elif not math.isfinite(tol) or tol <= 0:
         msg = "'tol' must be a positive float"
     if msg is not None:
         raise ValueError(msg)
@@ -324,15 +492,14 @@ def _faq(
     if not isinstance(P0, str):
         P0 = np.atleast_2d(P0)
         if P0.shape != (m, m):
-            msg = "`P0` matrix must have shape m' x m', where m'=n-m"
-        elif (
+            raise ValueError("`P0` matrix must have shape m' x m', where m'=n-m")
+        _validate_matrix_values(P0, "P0")
+        if (
             (P0 < 0).any()
             or not np.allclose(P0.sum(axis=0), 1)
             or not np.allclose(P0.sum(axis=1), 1)
         ):
-            msg = "`P0` matrix must be doubly stochastic"
-        if msg is not None:
-            raise ValueError(msg)
+            raise ValueError("`P0` matrix must be doubly stochastic")
 
     order = rng.permutation(m) if shuffle_input else None
     problem = _Problem(A, B, partial_match, maximize, order)
@@ -398,6 +565,8 @@ def _alternating(
     if isinstance(P0, str) and P0 not in {"barycenter", "randomized"}:
         raise ValueError("Invalid 'P0' parameter string")
 
+    if not isinstance(P0, str):
+        perm = _validate_permutation(P0, len(A) - len(partial_match))
     problem = _Problem(A, B, partial_match, maximize)
     m = problem.m
     if m == 0:
@@ -415,10 +584,6 @@ def _alternating(
         if L is not None:
             gradient = gradient + L
         _, perm = linear_sum_assignment(gradient)
-    else:
-        perm = np.asarray(P0, dtype=np.int64)
-        if perm.shape != (m,) or not np.array_equal(np.sort(perm), np.arange(m)):
-            raise ValueError("`P0` must be a permutation of the unmatched nodes")
 
     # Bilinear relaxation: minimize over two permutations s, t
     #     g(s, t) = sum_ij A[i,j] B[s(i), t(j)] + (L[i, s(i)] + L[i, t(i)]) / 2,
@@ -494,7 +659,7 @@ def _brute_force(A, B, maximize=False, partial_match=None, workers=None, **unkno
     if workers <= 0:
         raise ValueError("'workers' must be a positive integer")
 
-    problem = _Problem(A, B, partial_match, maximize)
+    problem = _Problem(A, B, partial_match, maximize, exact=True)
     m = problem.m
     if m == 0:
         return problem.result(np.empty(0, dtype=np.int64), 0)
@@ -516,7 +681,9 @@ def _branch_and_bound(
     if workers <= 0:
         raise ValueError("'workers' must be a positive integer")
 
-    problem = _Problem(A, B, partial_match, maximize)
+    if P0 is not None:
+        perm = _validate_permutation(P0, len(A) - len(partial_match))
+    problem = _Problem(A, B, partial_match, maximize, exact=True)
     m = problem.m
     if m == 0:
         return problem.result(np.empty(0, dtype=np.int64), 0)
@@ -527,10 +694,6 @@ def _branch_and_bound(
         start = _faq(problem.A_full, problem.B_full, **options).col_ind[problem.nonseed_A]
         perm = np.searchsorted(problem.nonseed_B, start).astype(np.int64)
         _qap_cpp.local_search(problem.A, problem.B, problem.L, perm, 100 * m * m)
-    else:
-        perm = np.array(P0, dtype=np.int64)
-        if perm.shape != (m,) or not np.array_equal(np.sort(perm), np.arange(m)):
-            raise ValueError("`P0` must be a permutation of the unmatched nodes")
 
     _, nodes = _qap_cpp.branch_and_bound(problem.A, problem.B, problem.L, perm, workers)
     return problem.result(perm, nodes)
