@@ -180,8 +180,10 @@ private:
                     evicted = row_of_column_[second_col];
                 }
                 if (evicted >= 0) {
-                    if (can_lower_price) free_rows[--next] = evicted;
-                    else free_rows[num_still_free++] = evicted;
+                    if (can_lower_price)
+                        free_rows[--next] = evicted;
+                    else
+                        free_rows[num_still_free++] = evicted;
                 }
             } else if (evicted >= 0) {
                 free_rows[num_still_free++] = evicted;
@@ -239,9 +241,9 @@ private:
     // A column reached by the shortest path search.
     struct Visit {
         int64_t col;
-        int64_t row;      // the row assigned to `col`, relaxed next
-        Cost price;       // price of `col` before the search
-        Cost offset;      // subtracted from the reduced costs of `row` when relaxing it
+        int64_t row;  // the row assigned to `col`, relaxed next
+        Cost price;   // price of `col` before the search
+        Cost offset;  // subtracted from the reduced costs of `row` when relaxing it
     };
 
     struct ClosestColumns {
@@ -316,8 +318,7 @@ private:
 
     bool augment_along_shortest_path(int64_t start_row)
     {
-        const bool many_free_columns =
-            static_cast<int64_t>(free_columns_.size()) * free_column_scan_ratio > num_cols_;
+        const bool many_free_columns = static_cast<int64_t>(free_columns_.size()) * free_column_scan_ratio > num_cols_;
         const int64_t sink = many_free_columns ? shortest_path<true>(start_row) : shortest_path<false>(start_row);
         if (sink < 0) return false;
 
@@ -431,7 +432,8 @@ void copy_costs(const Cost* cost, int64_t num_rows, int64_t num_cols, bool trans
     const int64_t working_rows = transpose ? num_cols : num_rows;
     const int64_t working_cols = transpose ? num_rows : num_cols;
     for (int64_t r = 0; r < working_rows; ++r) {
-        std::fill(working + r * stride + working_cols, working + (r + 1) * stride, std::numeric_limits<Cost>::infinity());
+        std::fill(working + r * stride + working_cols, working + (r + 1) * stride,
+                  std::numeric_limits<Cost>::infinity());
     }
 
     const Cost sign = negate ? Cost(-1) : Cost(1);

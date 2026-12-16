@@ -149,6 +149,7 @@ def quadratic_assignment(A, B, method="faq", options=None):
 # Shared setup
 # ---------------------------------------------------------------------------------------------
 
+
 def _common_input_validation(A, B, partial_match):
     A = np.atleast_2d(A)
     B = np.atleast_2d(B)
@@ -175,8 +176,9 @@ def _common_input_validation(A, B, partial_match):
         msg = "`partial_match` must contain only positive indices"
     elif (partial_match >= len(A)).any():
         msg = "`partial_match` entries must be less than number of nodes"
-    elif (len(set(partial_match[:, 0])) != len(partial_match)
-          or len(set(partial_match[:, 1])) != len(partial_match)):
+    elif len(set(partial_match[:, 0])) != len(partial_match) or len(
+        set(partial_match[:, 1])
+    ) != len(partial_match):
         msg = "`partial_match` column entries must be unique"
     if msg is not None:
         raise ValueError(msg)
@@ -213,8 +215,10 @@ class _Problem:
         self.B = np.ascontiguousarray(sign * B[np.ix_(nonseed_B, nonseed_B)])
         if n_seeds:
             seed_A, seed_B = partial_match[:, 0], partial_match[:, 1]
-            linear = (A[np.ix_(nonseed_A, seed_A)] @ B[np.ix_(nonseed_B, seed_B)].T
-                      + A[np.ix_(seed_A, nonseed_A)].T @ B[np.ix_(seed_B, nonseed_B)])
+            linear = (
+                A[np.ix_(nonseed_A, seed_A)] @ B[np.ix_(nonseed_B, seed_B)].T
+                + A[np.ix_(seed_A, nonseed_A)].T @ B[np.ix_(seed_B, nonseed_B)]
+            )
             self.L = np.ascontiguousarray(sign * linear)
         else:
             self.L = None
@@ -273,8 +277,9 @@ def _doubly_stochastic(P, tol=1e-3, max_iter=1000):
     r = 1 / (P @ c)
     P_eps = P
     for _ in range(max_iter):
-        if ((np.abs(P_eps.sum(axis=1) - 1) < tol).all()
-                and (np.abs(P_eps.sum(axis=0) - 1) < tol).all()):
+        if (np.abs(P_eps.sum(axis=1) - 1) < tol).all() and (
+            np.abs(P_eps.sum(axis=0) - 1) < tol
+        ).all():
             break
         c = 1 / (r @ P)
         r = 1 / (P @ c)
@@ -286,8 +291,19 @@ def _doubly_stochastic(P, tol=1e-3, max_iter=1000):
 # FAQ
 # ---------------------------------------------------------------------------------------------
 
-def _faq(A, B, maximize=False, partial_match=None, rng=None, P0="barycenter",
-         shuffle_input=False, maxiter=30, tol=0.03, **unknown_options):
+
+def _faq(
+    A,
+    B,
+    maximize=False,
+    partial_match=None,
+    rng=None,
+    P0="barycenter",
+    shuffle_input=False,
+    maxiter=30,
+    tol=0.03,
+    **unknown_options,
+):
     _check_unknown_options(unknown_options)
     maxiter = operator.index(maxiter)
     A, B, partial_match = _common_input_validation(A, B, partial_match)
@@ -309,8 +325,11 @@ def _faq(A, B, maximize=False, partial_match=None, rng=None, P0="barycenter",
         P0 = np.atleast_2d(P0)
         if P0.shape != (m, m):
             msg = "`P0` matrix must have shape m' x m', where m'=n-m"
-        elif ((P0 < 0).any() or not np.allclose(P0.sum(axis=0), 1)
-              or not np.allclose(P0.sum(axis=1), 1)):
+        elif (
+            (P0 < 0).any()
+            or not np.allclose(P0.sum(axis=0), 1)
+            or not np.allclose(P0.sum(axis=1), 1)
+        ):
             msg = "`P0` matrix must be doubly stochastic"
         if msg is not None:
             raise ValueError(msg)
@@ -327,7 +346,9 @@ def _faq(A, B, maximize=False, partial_match=None, rng=None, P0="barycenter",
     if isinstance(P0, str) and P0 == "barycenter":
         P = np.full((m, m), 1.0 / m)
         # At the barycenter A P B^T is rank one: (A 1)(B 1)^T / m.
-        gradient = (np.outer(A.sum(axis=1), B.sum(axis=1)) + np.outer(A.sum(axis=0), B.sum(axis=0))) / m
+        gradient = (
+            np.outer(A.sum(axis=1), B.sum(axis=1)) + np.outer(A.sum(axis=0), B.sum(axis=0))
+        ) / m
     else:
         if isinstance(P0, str):  # "randomized"
             P = (np.full((m, m), 1.0 / m) + _doubly_stochastic(rng.uniform(size=(m, m)))) / 2
@@ -340,7 +361,7 @@ def _faq(A, B, maximize=False, partial_match=None, rng=None, P0="barycenter",
     gradient = np.ascontiguousarray(gradient)
 
     prices = np.zeros(m)
-    for n_iter in range(1, maxiter + 1):
+    for n_iter in range(1, maxiter + 1):  # noqa: B007 (n_iter is reported after the loop)
         cols = _lap_cpp.linear_sum_assignment_warm(gradient, False, prices)
         gradient_at_q = vertex_gradient.update(cols)
         if L is not None:
@@ -357,8 +378,18 @@ def _faq(A, B, maximize=False, partial_match=None, rng=None, P0="barycenter",
 # Alternating algorithm
 # ---------------------------------------------------------------------------------------------
 
-def _alternating(A, B, maximize=False, partial_match=None, rng=None, P0="barycenter",
-                 maxiter=100, local_search=True, **unknown_options):
+
+def _alternating(
+    A,
+    B,
+    maximize=False,
+    partial_match=None,
+    rng=None,
+    P0="barycenter",
+    maxiter=100,
+    local_search=True,
+    **unknown_options,
+):
     _check_unknown_options(unknown_options)
     maxiter = operator.index(maxiter)
     A, B, partial_match = _common_input_validation(A, B, partial_match)
@@ -378,7 +409,9 @@ def _alternating(A, B, maximize=False, partial_match=None, rng=None, P0="barycen
         perm = np.random.default_rng(rng).permutation(m)
     elif isinstance(P0, str):
         # The first Frank-Wolfe vertex from the barycenter.
-        gradient = (np.outer(A.sum(axis=1), B.sum(axis=1)) + np.outer(A.sum(axis=0), B.sum(axis=0))) / m
+        gradient = (
+            np.outer(A.sum(axis=1), B.sum(axis=1)) + np.outer(A.sum(axis=0), B.sum(axis=0))
+        ) / m
         if L is not None:
             gradient = gradient + L
         _, perm = linear_sum_assignment(gradient)
@@ -395,18 +428,20 @@ def _alternating(A, B, maximize=False, partial_match=None, rng=None, P0="barycen
     # Both cost matrices change by a rank-k product when k entries of the fixed permutation
     # change, so they are updated incrementally, and each LAP sequence is warm-started.
     Bt, At = np.ascontiguousarray(B.T), np.ascontiguousarray(A.T)
-    rows_side = _IncrementalProduct(A, Bt)   # A @ Bt[t]
-    cols_side = _IncrementalProduct(At, B)   # At @ B[s]
+    rows_side = _IncrementalProduct(A, Bt)  # A @ Bt[t]
+    cols_side = _IncrementalProduct(At, B)  # At @ B[s]
     prices_s, prices_t = np.zeros(m), np.zeros(m)
 
     s = t = perm
     best = np.inf
-    for n_iter in range(1, maxiter + 1):
+    for n_iter in range(1, maxiter + 1):  # noqa: B007 (n_iter is reported after the loop)
         cost_s = np.ascontiguousarray(rows_side.update(t) + half_L)
         s = _lap_cpp.linear_sum_assignment_warm(cost_s, False, prices_s)
         cost_t = np.ascontiguousarray(cols_side.update(s) + half_L)
         t = _lap_cpp.linear_sum_assignment_warm(cost_t, False, prices_t)
-        value = cost_t[np.arange(m), t].sum() + (0.0 if L is None else 0.5 * L[np.arange(m), s].sum())
+        value = cost_t[np.arange(m), t].sum() + (
+            0.0 if L is None else 0.5 * L[np.arange(m), s].sum()
+        )
         if value >= best:
             break
         best = value
@@ -433,7 +468,9 @@ class _IncrementalProduct:
         else:
             changed = np.flatnonzero(perm != self.perm)
             if len(changed):
-                self.value += self.X[:, changed] @ (self.Y[perm[changed]] - self.Y[self.perm[changed]])
+                self.value += self.X[:, changed] @ (
+                    self.Y[perm[changed]] - self.Y[self.perm[changed]]
+                )
         self.perm = perm.copy()
         return self.value
 
@@ -448,6 +485,7 @@ def _objective(A, B, L, perm):
 # ---------------------------------------------------------------------------------------------
 # Brute force
 # ---------------------------------------------------------------------------------------------
+
 
 def _brute_force(A, B, maximize=False, partial_match=None, workers=None, **unknown_options):
     _check_unknown_options(unknown_options)
@@ -468,7 +506,10 @@ def _brute_force(A, B, maximize=False, partial_match=None, workers=None, **unkno
 # Branch and bound
 # ---------------------------------------------------------------------------------------------
 
-def _branch_and_bound(A, B, maximize=False, partial_match=None, workers=None, P0=None, **unknown_options):
+
+def _branch_and_bound(
+    A, B, maximize=False, partial_match=None, workers=None, P0=None, **unknown_options
+):
     _check_unknown_options(unknown_options)
     A, B, partial_match = _common_input_validation(A, B, partial_match)
     workers = (os.cpu_count() or 1) if workers is None else operator.index(workers)

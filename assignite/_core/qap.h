@@ -358,8 +358,8 @@ private:
     const Problem& problem_;
     int64_t n_;
     SharedIncumbent* shared_;
-    std::vector<std::vector<double>> weights_;  // per depth: remaining x remaining
-    std::vector<std::vector<int64_t>> values_;  // per depth: values still available
+    std::vector<std::vector<double>> weights_;   // per depth: remaining x remaining
+    std::vector<std::vector<int64_t>> values_;   // per depth: values still available
     std::vector<double> to_value_, from_value_;  // scratch: B[u, value] and B[value, u]
     std::vector<int64_t> perm_;
     std::vector<int64_t> best_perm_;
@@ -628,14 +628,14 @@ private:
     const Problem& problem_;
     int64_t n_;
     std::vector<double> a_transposed_;
-    std::vector<double> b_permuted_;             // Bp[i][j] = B[perm[i]][perm[j]]
+    std::vector<double> b_permuted_;  // Bp[i][j] = B[perm[i]][perm[j]]
     std::vector<double> b_permuted_transposed_;
-    std::vector<double> delta_;                  // upper triangle used
-    std::vector<double> x_, y_, z_, w_;          // per-move factors of Taillard's update
-    std::vector<double> exact_r_, exact_s_;      // exact deltas of pairs touching the moved positions
-    std::vector<double> row_min_;                // smallest delta in each row
+    std::vector<double> delta_;              // upper triangle used
+    std::vector<double> x_, y_, z_, w_;      // per-move factors of Taillard's update
+    std::vector<double> exact_r_, exact_s_;  // exact deltas of pairs touching the moved positions
+    std::vector<double> row_min_;            // smallest delta in each row
     int64_t* perm_ = nullptr;
-    double tolerance_ = 0;                       // smaller "improvements" are rounding noise
+    double tolerance_ = 0;  // smaller "improvements" are rounding noise
 };
 
 // ---------------------------------------------------------------------------------------------

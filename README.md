@@ -19,6 +19,32 @@ uv run pytest
 The editable install rebuilds the C++ extension automatically on
 `import assignite` whenever sources change.
 
+Formatting and lint checks (ruff, clang-format, workflow security) run with
+[pre-commit](https://pre-commit.com):
+
+```bash
+uvx pre-commit install          # run the checks on every commit
+uvx pre-commit run --all-files  # or run them once
+```
+
+## Continuous integration and releases
+
+- **CI** (`.github/workflows/ci.yml`) runs the checks above and the tests on
+  Linux, macOS and Windows with Python 3.13, 3.14 and free-threaded 3.14t,
+  plus once with the oldest supported NumPy.
+- **Build and publish** (`.github/workflows/publish.yml`) builds the sdist and
+  wheels for every pull request and tests each wheel.
+- **Releasing:** set the same version in `pyproject.toml` and `meson.build`,
+  merge to `main`, then push a tag:
+
+  ```bash
+  git tag v0.1.0 && git push origin v0.1.0
+  ```
+
+  The workflow checks that the tag matches the version, publishes to PyPI
+  after approval in the `pypi` environment, and creates a GitHub release with
+  generated notes.
+
 To build a wheel: `uv build --wheel`.
 
 ## Benchmarks

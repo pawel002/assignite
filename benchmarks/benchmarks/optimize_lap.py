@@ -11,18 +11,19 @@ import numpy as np
 from .common import Benchmark, is_xslow, safe_import
 
 with safe_import():
-    from assignite import linear_sum_assignment as assignite_lsa
+    pass
 
 with safe_import():
-    from scipy.optimize import linear_sum_assignment as scipy_lsa
+    pass
 
 
 SOLVERS = ["assignite", "scipy"]
 
 
 def get_solver(name):
-    solver = {"assignite": globals().get("assignite_lsa"),
-              "scipy": globals().get("scipy_lsa")}[name]
+    solver = {"assignite": globals().get("assignite_lsa"), "scipy": globals().get("scipy_lsa")}[
+        name
+    ]
     if solver is None:
         raise NotImplementedError(f"{name} is not installed")
     return solver
@@ -33,7 +34,7 @@ def random_uniform(rng, shape):
 
 
 def random_logarithmic(rng, shape):
-    return 10**rng.uniform(-20, 20, shape)
+    return 10 ** rng.uniform(-20, 20, shape)
 
 
 def random_integer(rng, shape):
@@ -116,8 +117,7 @@ class ParallelLinearAssignment(Benchmark):
 
     def time_evaluation(self, solver, threads):
         with ThreadPoolExecutor(max_workers=threads) as pool:
-            wait({pool.submit(self.solve, cost_matrix)
-                  for cost_matrix in self.cost_matrices})
+            wait({pool.submit(self.solve, cost_matrix) for cost_matrix in self.cost_matrices})
 
 
 class LinearAssignmentFloat32(Benchmark):
