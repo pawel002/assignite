@@ -54,6 +54,9 @@ bench = [
 [tool.uv]
 no-build-isolation-package = ["assignite"]
 
+[tool.meson-python.args]
+setup = ["--vsenv"]
+
 [tool.cibuildwheel]
 build-frontend = "build[uv]"
 skip = ["*-win32", "*_i686"]
