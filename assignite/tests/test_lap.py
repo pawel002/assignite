@@ -5,7 +5,7 @@ Most tests are ported from SciPy's test suite for
 """
 
 import zlib
-from itertools import product
+from itertools import permutations, product
 
 import numpy as np
 import pytest
@@ -122,8 +122,6 @@ def test_linear_sum_assignment_small_inputs(sign, test_case):
 @pytest.mark.parametrize("shape", [(1, 1), (5, 5), (7, 3), (3, 7), (60, 60)])
 @pytest.mark.parametrize("maximize", [False, True])
 def test_matches_brute_force_cost(shape, maximize):
-    from itertools import permutations
-
     rng = np.random.default_rng(1234)
     C = rng.integers(0, 50, size=shape).astype(np.float64)
     row_ind, col_ind = linear_sum_assignment(C, maximize=maximize)
@@ -140,6 +138,39 @@ def test_matches_brute_force_cost(shape, maximize):
             for p in permutations(range(Ct.shape[1]), Ct.shape[0])
         )
         assert cost == best
+
+
+@pytest.mark.parametrize("dtype", [np.float32, np.float64])
+@pytest.mark.parametrize("maximize", [False, True])
+@pytest.mark.parametrize("shape", [(5, 5), (3, 7), (8, 3), (3, 9), (17, 3)])
+def test_forbidden_edges_against_enumeration(shape, maximize, dtype):
+    rng = np.random.default_rng(42)
+    cost = rng.integers(-3, 4, shape).astype(dtype)
+    cost[rng.random(shape) < 0.4] = -np.inf if maximize else np.inf
+    np.fill_diagonal(cost, 1)  # Guarantee a feasible assignment.
+
+    # Enumerate injections from the smaller side using only Python scalars.
+    small, large = sorted(shape)
+    matrix = (cost if shape[0] <= shape[1] else cost.T).tolist()
+    expected = (max if maximize else min)(
+        sum(matrix[i][j] for i, j in enumerate(cols)) for cols in permutations(range(large), small)
+    )
+    rows, cols = linear_sum_assignment(cost, maximize=maximize)
+    assert len(rows) == len(cols) == small
+    assert np.all(np.diff(rows) > 0)
+    assert len(set(cols)) == small
+    assert np.all((0 <= rows) & (rows < shape[0]))
+    assert np.all((0 <= cols) & (cols < shape[1]))
+    assert np.isfinite(cost[rows, cols]).all()
+    assert sum(cost[rows, cols].tolist()) == expected
+
+
+@pytest.mark.parametrize("maximize", [False, True])
+def test_infeasible_without_empty_rows_or_columns(maximize):
+    # Two rows compete for the same single allowed column.
+    cost = np.array([[1, np.inf, np.inf], [2, np.inf, np.inf], [3, 4, 5]])
+    with pytest.raises(ValueError, match="infeasible"):
+        linear_sum_assignment(-cost if maximize else cost, maximize=maximize)
 
 
 def assert_optimal(cost_matrix, result, expected):

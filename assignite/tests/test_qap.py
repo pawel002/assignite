@@ -10,22 +10,34 @@ from numpy.testing import assert_allclose, assert_array_equal
 from assignite import quadratic_assignment
 
 
+def _score(A, B, perm):
+    """Direct definition on Python scalars, independent of NumPy's dtype arithmetic."""
+    if not perm:
+        return 0
+    terms = (A[i][j] * B[u][v] for i, u in enumerate(perm) for j, v in enumerate(perm))
+    if isinstance(A[0][0], float) or isinstance(B[0][0], float):
+        return math.fsum(terms)
+    return sum(terms)
+
+
 def objective(A, B, perm):
-    return np.sum(A * B[np.ix_(perm, perm)])
+    return _score(A.tolist(), B.tolist(), perm.tolist())
 
 
 def exhaustive(A, B, maximize=False, partial_match=None):
     n = len(A)
+    A, B = A.tolist(), B.tolist()
     fixed = dict(partial_match) if partial_match is not None else {}
     free_rows = [i for i in range(n) if i not in fixed]
     free_values = [v for v in range(n) if v not in fixed.values()]
     best = None
     for values in itertools.permutations(free_values):
-        perm = np.empty(n, dtype=int)
+        perm = [None] * n
         for i, v in fixed.items():
             perm[i] = v
-        perm[free_rows] = values
-        value = objective(A, B, perm)
+        for i, v in zip(free_rows, values, strict=True):
+            perm[i] = v
+        value = _score(A, B, perm)
         if best is None or (value > best if maximize else value < best):
             best = value
     return best
@@ -54,7 +66,7 @@ def random_graph_pair(n, density, seed):
 
 
 # ------------------------------------------------------------------------------------------
-# Brute force
+# Independent checks against the problem definition
 # ------------------------------------------------------------------------------------------
 
 
@@ -64,8 +76,13 @@ def random_graph_pair(n, density, seed):
 def test_brute_force_is_exact(n, maximize, integer):
     A, B = random_problem(n, seed=n, integer=integer)
     res = quadratic_assignment(A, B, method="bf", options={"maximize": maximize})
-    assert_allclose(res.fun, exhaustive(A, B, maximize))
-    assert_allclose(res.fun, objective(A, B, res.col_ind))
+    assert_array_equal(np.sort(res.col_ind), np.arange(n))
+    expected = exhaustive(A, B, maximize)
+    score = objective(A, B, res.col_ind)
+    if integer:
+        assert res.fun == score == expected
+    else:
+        assert_allclose([res.fun, score], expected, rtol=1e-12)
     assert res.nit == math.factorial(n)
 
 
@@ -78,6 +95,41 @@ def test_brute_force_partial_match(maximize):
     )
     assert_array_equal(res.col_ind[seeds[:, 0]], seeds[:, 1])
     assert_allclose(res.fun, exhaustive(A, B, maximize, seeds))
+
+
+@pytest.mark.parametrize("maximize", [False, True])
+@pytest.mark.parametrize("large_offsets", [False, True])
+def test_seeded_integer_solutions_against_enumeration(maximize, large_offsets):
+    # Seven free nodes exercise recursive bounds as well as prefix pruning.
+    rng = np.random.default_rng(42)
+    A = rng.integers(-100, 101, (9, 9), dtype=np.int16)
+    B = rng.integers(0, 256, (9, 9), dtype=np.uint8)
+    if large_offsets:
+        A = 2**55 + A.astype(np.int64) * 2**30
+        B = B.astype(np.int64) - 2**60
+    seeds = np.array([[7, 0], [1, 5]])
+    expected = exhaustive(A, B, maximize, seeds)
+    for method in ("bf", "bb"):
+        for workers in (1, 3):
+            options = {"partial_match": seeds, "maximize": maximize, "workers": workers}
+            res = quadratic_assignment(A, B, method=method, options=options)
+            assert_array_equal(np.sort(res.col_ind), np.arange(len(A)))
+            assert_array_equal(res.col_ind[seeds[:, 0]], seeds[:, 1])
+            assert isinstance(res.fun, (int, np.integer))
+            assert int(res.fun) == objective(A, B, res.col_ind) == expected
+
+
+@pytest.mark.parametrize("method", ["faq", "aa"])
+@pytest.mark.parametrize("maximize", [False, True])
+def test_heuristic_integer_score(method, maximize):
+    rng = np.random.default_rng(7)
+    A, B = rng.integers(-100, 101, (2, 8, 8), dtype=np.int8)
+    seeds = np.array([[3, 5], [2, 0]])
+    options = {"partial_match": seeds, "maximize": maximize}
+    res = quadratic_assignment(A, B, method=method, options=options)
+    assert_array_equal(np.sort(res.col_ind), np.arange(len(A)))
+    assert_array_equal(res.col_ind[seeds[:, 0]], seeds[:, 1])
+    assert res.fun == objective(A, B, res.col_ind)
 
 
 def test_brute_force_does_not_depend_on_workers():
@@ -394,8 +446,12 @@ def test_branch_and_bound_is_exact(n, maximize, integer):
     A, B = random_problem(n, seed=n + 50, integer=integer)
     res = quadratic_assignment(A, B, method="bb", options={"maximize": maximize})
     expected = quadratic_assignment(A, B, method="bf", options={"maximize": maximize})
-    assert_allclose(res.fun, expected.fun)
-    assert_allclose(res.fun, objective(A, B, res.col_ind))
+    assert_array_equal(np.sort(res.col_ind), np.arange(n))
+    score = objective(A, B, res.col_ind)
+    if integer:
+        assert res.fun == score == expected.fun
+    else:
+        assert_allclose([res.fun, score], expected.fun, rtol=1e-12)
 
 
 @pytest.mark.parametrize("high, low", [(100_000_000_001, 100_000_000_000), (1e-12, 0.0)])
