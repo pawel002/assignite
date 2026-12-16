@@ -10,23 +10,26 @@ import numpy as np
 
 from .common import Benchmark, is_xslow, safe_import
 
-with safe_import():
-    pass
+SOLVERS = {}
 
 with safe_import():
-    pass
+    from assignite import linear_sum_assignment as assignite_lsa
+
+    SOLVERS["assignite"] = assignite_lsa
+
+with safe_import():
+    from scipy.optimize import linear_sum_assignment as scipy_lsa
+
+    SOLVERS["scipy"] = scipy_lsa
 
 
-SOLVERS = ["assignite", "scipy"]
+SOLVER_NAMES = ["assignite", "scipy"]
 
 
 def get_solver(name):
-    solver = {"assignite": globals().get("assignite_lsa"), "scipy": globals().get("scipy_lsa")}[
-        name
-    ]
-    if solver is None:
+    if name not in SOLVERS:
         raise NotImplementedError(f"{name} is not installed")
-    return solver
+    return SOLVERS[name]
 
 
 def random_uniform(rng, shape):
@@ -81,7 +84,7 @@ class LinearAssignment(Benchmark):
     shapes += [(2 * i, i) for i in sizes]
 
     param_names = ["solver", "shape", "cost_type"]
-    params = [SOLVERS, shapes, list(COST_FUNCS)]
+    params = [SOLVER_NAMES, shapes, list(COST_FUNCS)]
 
     def setup(self, solver, shape, cost_type):
         self.solve = get_solver(solver)
@@ -94,7 +97,7 @@ class LinearAssignment(Benchmark):
 
 class LinearAssignmentMaximize(Benchmark):
     param_names = ["solver", "size"]
-    params = [SOLVERS, [100, 400]]
+    params = [SOLVER_NAMES, [100, 400]]
 
     def setup(self, solver, size):
         self.solve = get_solver(solver)
@@ -108,7 +111,7 @@ class LinearAssignmentMaximize(Benchmark):
 class ParallelLinearAssignment(Benchmark):
     shape = (100, 100)
     param_names = ["solver", "threads"]
-    params = [SOLVERS, [1, 2, 4]]
+    params = [SOLVER_NAMES, [1, 2, 4]]
 
     def setup(self, solver, threads):
         self.solve = get_solver(solver)
@@ -124,7 +127,7 @@ class LinearAssignmentFloat32(Benchmark):
     """float32 input: assignite solves in float32, scipy converts to float64."""
 
     param_names = ["solver", "size", "cost_type"]
-    params = [SOLVERS, [400, 1000], ["uniform", "spatial", "integer"]]
+    params = [SOLVER_NAMES, [400, 1000], ["uniform", "spatial", "integer"]]
 
     def setup(self, solver, size, cost_type):
         self.solve = get_solver(solver)
