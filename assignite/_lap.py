@@ -1,4 +1,4 @@
-"""Python interface to the assignment solvers."""
+"""Linear sum assignment problem: a vectorized Jonker-Volgenant solver."""
 
 import numpy as np
 

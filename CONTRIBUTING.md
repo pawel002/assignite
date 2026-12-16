@@ -1,0 +1,107 @@
+# Contributing to assignite
+
+## Development setup
+
+You need a C++17 compiler and [uv](https://docs.astral.sh/uv/).
+
+```bash
+git clone https://github.com/pawel002/assignite
+cd assignite
+uv sync --no-install-project   # build tools first: the project is built without isolation
+uv sync                        # then assignite itself, as an editable install
+uv run pytest
+```
+
+The editable install rebuilds the C++ extensions on `import assignite` whenever
+their sources change. If a build setting changes (for example in
+`pyproject.toml`), start over with `rm -rf build && uv sync`.
+
+Formatting and lint checks (ruff, clang-format, workflow security, version
+consistency) run with [pre-commit](https://pre-commit.com):
+
+```bash
+uvx pre-commit install          # run the checks on every commit
+uvx pre-commit run --all-files  # or run them once
+```
+
+## Documentation
+
+The docs are written in Markdown under `docs/`; the API reference is generated
+from the docstrings. Build them with warnings as errors, as CI does:
+
+```bash
+uv run --group docs sphinx-build -W -b html docs docs/_build/html
+open docs/_build/html/index.html   # xdg-open on Linux
+```
+
+While writing, a live preview rebuilds and reloads the page on every save, in
+`docs/` and in the docstrings:
+
+```bash
+uv run --group docs sphinx-autobuild docs docs/_build/html --watch assignite --open-browser
+```
+
+The examples in docstrings are tests too:
+
+```bash
+uv run pytest --doctest-modules --pyargs assignite._lap assignite._qap
+```
+
+## Benchmarks
+
+Benchmarks use [asv](https://asv.readthedocs.io) and time assignite side by
+side with SciPy's `linear_sum_assignment` and `quadratic_assignment` as
+baselines.
+
+```bash
+uv sync --group bench
+cd benchmarks
+uv run asv machine --yes                      # once per machine
+
+uv run asv run --python=same --quick          # quick run against the dev environment
+uv run asv continuous main HEAD               # compare two commits, each built from scratch
+uv run asv run --python=same -b "Quadratic"   # only benchmarks matching a pattern
+uv run asv publish && uv run asv preview      # browse the results
+```
+
+Set `ASSIGNITE_XSLOW=1` to add the 1000 and 2000 sizes.
+
+## Pull requests
+
+`main` is protected: every change goes through a pull request from a branch, and
+is squash-merged once all required checks pass.
+
+- **CI** (`.github/workflows/ci.yml`) runs the pre-commit checks and the tests on
+  Linux, macOS and Windows with Python 3.13 to 3.15, including the free-threaded
+  builds, plus once with the oldest supported NumPy.
+- **Docs** (`.github/workflows/docs.yml`) builds the documentation and runs the
+  docstring examples.
+- **Build and publish** (`.github/workflows/publish.yml`) builds the sdist and the
+  wheels for every platform and Python version, and tests each wheel.
+
+The required checks are listed by name in the `main` ruleset (Settings → Rules).
+When a job is renamed, or a test matrix changes, update the list in the same
+change, or pull requests will wait for checks that never run.
+
+## Releasing
+
+1. In a pull request, set the new version in both `pyproject.toml` and
+   `meson.build`; pre-commit checks that they agree.
+2. After merging, tag the merge commit on `main` and push the tag:
+
+   ```bash
+   git switch main && git pull
+   git tag v0.1.0 && git push origin v0.1.0
+   ```
+
+3. Approve the deployment in the Actions tab. The workflow checks that the tag
+   matches the version, publishes to PyPI and creates a GitHub release with
+   generated notes. The docs for the tag are published as `0.1.0/` and
+   `stable/` right away, without waiting for the approval.
+
+To build the distributions locally, use `pypa/build` (not `uv build`, which
+skips build isolation for this project):
+
+```bash
+uvx --from 'build[uv]' pyproject-build --installer uv
+```

@@ -235,3 +235,6 @@ benchmarks/env/
 benchmarks/results/
 benchmarks/html/
 .asv/
+
+# Sphinx
+docs/generated/
