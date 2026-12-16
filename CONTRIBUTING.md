@@ -31,6 +31,14 @@ from the docstrings. Build them with warnings as errors, as CI does:
 
 ```bash
 uv run --group docs sphinx-build -W -b html docs docs/_build/html
+open docs/_build/html/index.html   # xdg-open on Linux
+```
+
+While writing, a live preview rebuilds and reloads the page on every save, in
+`docs/` and in the docstrings:
+
+```bash
+uv run --group docs sphinx-autobuild docs docs/_build/html --watch assignite --open-browser
 ```
 
 The examples in docstrings are tests too:

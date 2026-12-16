@@ -55,6 +55,7 @@ docs = [
     "numpydoc>=1.11",
     "pydata-sphinx-theme>=0.25",
     "sphinx>=9.2",
+    "sphinx-autobuild>=2025.8.25",
     "sphinx-copybutton>=0.5.2",
 ]
 
