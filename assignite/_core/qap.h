@@ -120,7 +120,7 @@ public:
     {
         prepare_bounds();
         const int64_t depth = descend_prefix(prefix);
-        if (prefix_partial_ + lower_bound(depth) < incumbent() - pruning_tolerance()) branch(depth, prefix_partial_);
+        if (can_improve(prefix_partial_ + lower_bound(depth))) branch(depth, prefix_partial_);
     }
 
     // Lower bound on every permutation that starts with `prefix`.
@@ -141,8 +141,8 @@ private:
 
     double incumbent() const { return shared_ ? std::min(best_value_, shared_->value()) : best_value_; }
 
-    // Improvements smaller than this are not pursued; it also absorbs rounding in the bounds.
-    double pruning_tolerance() const { return 1e-10 * (1.0 + std::abs(incumbent())); }
+    // Even a one-unit improvement can be tiny relative to the incumbent.
+    bool can_improve(double bound) const { return bound < incumbent(); }
 
     // Builds the root W = L and walks down `prefix`; returns the depth reached.
     int64_t descend_prefix(const std::vector<int64_t>& prefix)
@@ -280,7 +280,7 @@ private:
         std::sort(children.begin(), children.end(), [](const Child& a, const Child& b) { return a.bound < b.bound; });
 
         for (const Child& child : children) {
-            if (child.bound >= incumbent() - pruning_tolerance()) break;  // so are all later children
+            if (!can_improve(child.bound)) break;  // Later children have equal or higher bounds.
             const double increase = place(depth, child.choice);
             branch(depth + 1, partial + increase);
         }

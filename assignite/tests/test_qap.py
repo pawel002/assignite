@@ -247,6 +247,27 @@ def test_branch_and_bound_is_exact(n, maximize, integer):
     assert_allclose(res.fun, objective(A, B, res.col_ind))
 
 
+@pytest.mark.parametrize("high, low", [(100_000_000_001, 100_000_000_000), (1e-12, 0.0)])
+@pytest.mark.parametrize("maximize", [False, True])
+def test_branch_and_bound_keeps_small_improvements(high, low, maximize):
+    A = np.diag([1, 0])
+    B = np.diag([low, high] if maximize else [high, low])
+    options = {"P0": [0, 1], "maximize": maximize}
+    res = quadratic_assignment(A, B, method="bb", options=options)
+    assert res.fun == (high if maximize else low)
+    assert_array_equal(res.col_ind, [1, 0])
+
+
+def test_branch_and_bound_keeps_small_improvements_in_children():
+    # Five positions remain after the two-position prefix, so child bounds are used.
+    # Oppositely sorted diagonals minimize the sum. The starting swap costs one extra.
+    A = np.diag(np.arange(7, 0, -1))
+    B = np.diag(10_000_000_000 + np.arange(7))
+    options = {"P0": [0, 1, 2, 3, 4, 6, 5], "workers": 1}
+    res = quadratic_assignment(A, B, method="bb", options=options)
+    assert_array_equal(res.col_ind, np.arange(7))
+
+
 @pytest.mark.parametrize("seed", range(5))
 def test_branch_and_bound_from_bad_start(seed):
     # A poor initial solution must not stop the search from finding the optimum.
