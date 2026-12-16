@@ -2,7 +2,7 @@
 
 import numpy as np
 
-from . import _assignment_cpp
+from . import _lap_cpp
 
 __all__ = ["linear_sum_assignment"]
 
@@ -95,4 +95,4 @@ def linear_sum_assignment(cost_matrix, maximize=False):
     cost_matrix = np.ascontiguousarray(
         cost_matrix.astype(dtype, casting="safe", copy=False)
     )
-    return _assignment_cpp.linear_sum_assignment(cost_matrix, bool(maximize))
+    return _lap_cpp.linear_sum_assignment(cost_matrix, bool(maximize))

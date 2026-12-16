@@ -6,8 +6,8 @@ import os
 
 import numpy as np
 
-from . import _assignment_cpp
-from ._assignment import linear_sum_assignment
+from . import _lap_cpp, _qap_cpp
+from ._lap import linear_sum_assignment
 
 __all__ = ["quadratic_assignment", "OptimizeResult"]
 
@@ -341,11 +341,11 @@ def _faq(A, B, maximize=False, partial_match=None, rng=None, P0="barycenter",
 
     prices = np.zeros(m)
     for n_iter in range(1, maxiter + 1):
-        cols = _assignment_cpp.linear_sum_assignment_warm(gradient, False, prices)
+        cols = _lap_cpp.linear_sum_assignment_warm(gradient, False, prices)
         gradient_at_q = vertex_gradient.update(cols)
         if L is not None:
             gradient_at_q = gradient_at_q + L
-        _, step_norm = _assignment_cpp.faq_step(P, gradient, gradient_at_q, cols, False)
+        _, step_norm = _qap_cpp.faq_step(P, gradient, gradient_at_q, cols, False)
         if step_norm / np.sqrt(m) < tol:
             break
 
@@ -403,9 +403,9 @@ def _alternating(A, B, maximize=False, partial_match=None, rng=None, P0="barycen
     best = np.inf
     for n_iter in range(1, maxiter + 1):
         cost_s = np.ascontiguousarray(rows_side.update(t) + half_L)
-        s = _assignment_cpp.linear_sum_assignment_warm(cost_s, False, prices_s)
+        s = _lap_cpp.linear_sum_assignment_warm(cost_s, False, prices_s)
         cost_t = np.ascontiguousarray(cols_side.update(s) + half_L)
-        t = _assignment_cpp.linear_sum_assignment_warm(cost_t, False, prices_t)
+        t = _lap_cpp.linear_sum_assignment_warm(cost_t, False, prices_t)
         value = cost_t[np.arange(m), t].sum() + (0.0 if L is None else 0.5 * L[np.arange(m), s].sum())
         if value >= best:
             break
@@ -415,7 +415,7 @@ def _alternating(A, B, maximize=False, partial_match=None, rng=None, P0="barycen
     values = [_objective(A, B, L, c) for c in candidates]
     perm = np.ascontiguousarray(candidates[int(np.argmin(values))], dtype=np.int64)
     if local_search:
-        _assignment_cpp.qap_local_search(A, B, L, perm, 100 * m * m)
+        _qap_cpp.local_search(A, B, L, perm, 100 * m * m)
     return problem.result(perm, n_iter)
 
 
@@ -460,7 +460,7 @@ def _brute_force(A, B, maximize=False, partial_match=None, workers=None, **unkno
     m = problem.m
     if m == 0:
         return problem.result(np.empty(0, dtype=np.int64), 0)
-    perm, _ = _assignment_cpp.qap_brute_force(problem.A, problem.B, problem.L, workers)
+    perm, _ = _qap_cpp.brute_force(problem.A, problem.B, problem.L, workers)
     return problem.result(perm, math.factorial(m))
 
 
@@ -485,11 +485,11 @@ def _branch_and_bound(A, B, maximize=False, partial_match=None, workers=None, P0
         options = {"maximize": maximize, "partial_match": partial_match}
         start = _faq(problem.A_full, problem.B_full, **options).col_ind[problem.nonseed_A]
         perm = np.searchsorted(problem.nonseed_B, start).astype(np.int64)
-        _assignment_cpp.qap_local_search(problem.A, problem.B, problem.L, perm, 100 * m * m)
+        _qap_cpp.local_search(problem.A, problem.B, problem.L, perm, 100 * m * m)
     else:
         perm = np.array(P0, dtype=np.int64)
         if perm.shape != (m,) or not np.array_equal(np.sort(perm), np.arange(m)):
             raise ValueError("`P0` must be a permutation of the unmatched nodes")
 
-    _, nodes = _assignment_cpp.qap_branch_and_bound(problem.A, problem.B, problem.L, perm, workers)
+    _, nodes = _qap_cpp.branch_and_bound(problem.A, problem.B, problem.L, perm, workers)
     return problem.result(perm, nodes)

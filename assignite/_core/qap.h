@@ -17,7 +17,7 @@
 #include <utility>
 #include <vector>
 
-#include "lap_solver.h"
+#include "lap.h"
 #include "simd.h"
 
 namespace assignite::qap {

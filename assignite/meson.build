@@ -1,17 +1,17 @@
-py3.extension_module('_assignment_cpp',
-  [
-    '_assignment_cpp.cpp',
-  ],
-  include_directories: '_assignment_core',
-  dependencies: [pybind11_dep],
-  install: true,
-  subdir: 'assignite',
-)
+extension_args = {
+  'include_directories': '_core',
+  'dependencies': [pybind11_dep],
+  'install': true,
+  'subdir': 'assignite',
+}
+
+py3.extension_module('_lap_cpp', '_lap_cpp.cpp', kwargs: extension_args)
+py3.extension_module('_qap_cpp', '_qap_cpp.cpp', kwargs: extension_args)
 
 py3.install_sources(
   [
     '__init__.py',
-    '_assignment.py',
+    '_lap.py',
     '_qap.py',
   ],
   subdir: 'assignite',
