@@ -3,5 +3,11 @@
     "name": "dev",
     "version": "dev",
     "url": "https://pawel002.github.io/assignite/dev/"
+  },
+  {
+    "name": "0.1.0 (stable)",
+    "version": "0.1.0",
+    "url": "https://pawel002.github.io/assignite/0.1.0/",
+    "preferred": true
   }
 ]
