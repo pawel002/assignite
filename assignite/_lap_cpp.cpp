@@ -77,13 +77,13 @@ Indices linear_sum_assignment_warm(const Matrix& cost, bool maximize, Vector pri
 PYBIND11_MODULE(_lap_cpp, m, py::mod_gil_not_used())
 {
     // One overload per supported dtype; noconvert() makes pybind11 pick by exact dtype.
-    m.def("linear_sum_assignment", &linear_sum_assignment<double>,
-          py::arg("cost_matrix").noconvert(), py::arg("maximize") = false);
-    m.def("linear_sum_assignment", &linear_sum_assignment<float>,
-          py::arg("cost_matrix").noconvert(), py::arg("maximize") = false);
+    m.def("linear_sum_assignment", &linear_sum_assignment<double>, py::arg("cost_matrix").noconvert(),
+          py::arg("maximize") = false);
+    m.def("linear_sum_assignment", &linear_sum_assignment<float>, py::arg("cost_matrix").noconvert(),
+          py::arg("maximize") = false);
 
     // noconvert() makes a wrong dtype or layout an error instead of a silent copy, which would
     // lose the updated prices.
-    m.def("linear_sum_assignment_warm", &linear_sum_assignment_warm, py::arg("cost").noconvert(),
-          py::arg("maximize"), py::arg("prices").noconvert());
+    m.def("linear_sum_assignment_warm", &linear_sum_assignment_warm, py::arg("cost").noconvert(), py::arg("maximize"),
+          py::arg("prices").noconvert());
 }

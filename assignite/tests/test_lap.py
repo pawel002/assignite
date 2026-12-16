@@ -21,14 +21,12 @@ def test_linear_sum_assignment_input_shape():
 
 def test_linear_sum_assignment_input_object():
     C = [[1, 2, 3], [4, 5, 6]]
-    assert_array_equal(linear_sum_assignment(C),
-                       linear_sum_assignment(np.asarray(C)))
+    assert_array_equal(linear_sum_assignment(C), linear_sum_assignment(np.asarray(C)))
 
 
 def test_linear_sum_assignment_input_bool():
     I = np.identity(3)
-    assert_array_equal(linear_sum_assignment(I.astype(np.bool_)),
-                       linear_sum_assignment(I))
+    assert_array_equal(linear_sum_assignment(I.astype(np.bool_)), linear_sum_assignment(I))
 
 
 def test_linear_sum_assignment_input_string():
@@ -58,8 +56,7 @@ def test_linear_sum_assignment_input_inf():
 
 def test_non_contiguous_input():
     C = np.arange(36, dtype=np.float64).reshape(6, 6)[::2, ::2]
-    assert_array_equal(linear_sum_assignment(C),
-                       linear_sum_assignment(C.copy()))
+    assert_array_equal(linear_sum_assignment(C), linear_sum_assignment(C.copy()))
 
 
 def test_input_is_not_modified():
@@ -94,38 +91,18 @@ def test_linear_sum_assignment_trivial_cost(num_rows, num_cols):
 
 SMALL_TEST_CASES = [
     # Square
-    ([[400, 150, 400],
-      [400, 450, 600],
-      [300, 225, 300]],
-     [150, 400, 300]),
-
+    ([[400, 150, 400], [400, 450, 600], [300, 225, 300]], [150, 400, 300]),
     # Rectangular variant
-    ([[400, 150, 400, 1],
-      [400, 450, 600, 2],
-      [300, 225, 300, 3]],
-     [150, 2, 300]),
-
-    ([[10, 10, 8],
-      [9, 8, 1],
-      [9, 7, 4]],
-     [10, 1, 7]),
-
+    ([[400, 150, 400, 1], [400, 450, 600, 2], [300, 225, 300, 3]], [150, 2, 300]),
+    ([[10, 10, 8], [9, 8, 1], [9, 7, 4]], [10, 1, 7]),
     # Square
-    ([[10, 10, 8, 11],
-      [9, 8, 1, 1],
-      [9, 7, 4, 10]],
-     [10, 1, 4]),
-
+    ([[10, 10, 8, 11], [9, 8, 1, 1], [9, 7, 4, 10]], [10, 1, 4]),
     # Rectangular variant
-    ([[10, np.inf, np.inf],
-      [np.inf, np.inf, 1],
-      [np.inf, 7, np.inf]],
-     [10, 1, 7]),
+    ([[10, np.inf, np.inf], [np.inf, np.inf, 1], [np.inf, 7, np.inf]], [10, 1, 7]),
 ]
 
 
-@pytest.mark.parametrize("sign,test_case",
-                         list(product([-1, 1], SMALL_TEST_CASES)))
+@pytest.mark.parametrize("sign,test_case", list(product([-1, 1], SMALL_TEST_CASES)))
 def test_linear_sum_assignment_small_inputs(sign, test_case):
     cost_matrix, expected_cost = test_case
     maximize = sign == -1
@@ -139,8 +116,7 @@ def test_linear_sum_assignment_small_inputs(sign, test_case):
     cost_matrix = cost_matrix.T
     row_ind, col_ind = linear_sum_assignment(cost_matrix, maximize=maximize)
     assert_array_equal(row_ind, np.sort(row_ind))
-    assert_array_equal(np.sort(expected_cost),
-                       np.sort(cost_matrix[row_ind, col_ind]))
+    assert_array_equal(np.sort(expected_cost), np.sort(cost_matrix[row_ind, col_ind]))
 
 
 @pytest.mark.parametrize("shape", [(1, 1), (5, 5), (7, 3), (3, 7), (60, 60)])
@@ -176,8 +152,7 @@ def assert_optimal(cost_matrix, result, expected):
     assert len(set(row_ind)) == len(row_ind)
     assert len(set(col_ind)) == len(col_ind)
     assert_array_equal(row_ind, np.sort(row_ind))
-    assert_allclose(cost_matrix[row_ind, col_ind].sum(),
-                    cost_matrix[expected].sum(), rtol=1e-12)
+    assert_allclose(cost_matrix[row_ind, col_ind].sum(), cost_matrix[expected].sum(), rtol=1e-12)
 
 
 @pytest.mark.parametrize("seed", range(20))
@@ -218,8 +193,22 @@ def _cost_matrix(kind, shape, rng):
 
 
 # Sizes around multiples of the SIMD width exercise the padded columns.
-@pytest.mark.parametrize("shape", [(1, 1), (1, 9), (9, 1), (7, 7), (8, 8), (9, 9),
-                                   (15, 40), (40, 15), (64, 64), (65, 65), (120, 200)])
+@pytest.mark.parametrize(
+    "shape",
+    [
+        (1, 1),
+        (1, 9),
+        (9, 1),
+        (7, 7),
+        (8, 8),
+        (9, 9),
+        (15, 40),
+        (40, 15),
+        (64, 64),
+        (65, 65),
+        (120, 200),
+    ],
+)
 @pytest.mark.parametrize("kind", ["uniform", "ties", "forbidden", "spatial", "logarithmic"])
 @pytest.mark.parametrize("maximize", [False, True])
 def test_matches_scipy_cost_types(shape, kind, maximize):

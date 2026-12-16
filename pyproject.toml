@@ -27,7 +27,7 @@ classifiers = [
     "Topic :: Scientific/Engineering :: Mathematics",
 ]
 dependencies = [
-    "numpy>=2.0",
+    "numpy>=2.1",
 ]
 
 [project.urls]
@@ -54,9 +54,26 @@ bench = [
 [tool.uv]
 no-build-isolation-package = ["assignite"]
 
+[tool.meson-python.args]
+setup = ["--vsenv"]
+
 [tool.cibuildwheel]
 build-frontend = "build[uv]"
 skip = ["*-win32", "*_i686"]
+# Every wheel is tested before release. Tests that compare against scipy are skipped here;
+# the CI workflow runs them.
+test-requires = ["pytest"]
+test-command = "pytest --pyargs assignite -q"
+
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B", "NPY"]
+
+[tool.ruff.lint.per-file-ignores]
+# Tests ported from SciPy keep its variable names (e.g. `I` for an identity matrix).
+"assignite/tests/test_lap.py" = ["E741"]
 
 [tool.pytest.ini_options]
 testpaths = ["assignite/tests"]

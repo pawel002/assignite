@@ -88,11 +88,7 @@ def linear_sum_assignment(cost_matrix, maximize=False):
     """
     cost_matrix = np.asarray(cost_matrix)
     if cost_matrix.ndim != 2:
-        raise ValueError(
-            f"expected a matrix (2-D array), got a {cost_matrix.ndim} array"
-        )
+        raise ValueError(f"expected a matrix (2-D array), got a {cost_matrix.ndim} array")
     dtype = np.float32 if cost_matrix.dtype == np.float32 else np.float64
-    cost_matrix = np.ascontiguousarray(
-        cost_matrix.astype(dtype, casting="safe", copy=False)
-    )
+    cost_matrix = np.ascontiguousarray(cost_matrix.astype(dtype, casting="safe", copy=False))
     return _lap_cpp.linear_sum_assignment(cost_matrix, bool(maximize))
