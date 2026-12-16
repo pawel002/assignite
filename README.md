@@ -1,70 +1,47 @@
-# Assignite
+# assignite
 
-Assignment problem solvers implemented in C++, exposed to Python.
-Built with [Meson](https://mesonbuild.com) via
-[meson-python](https://mesonpy.readthedocs.io).
+Fast solvers for assignment problems, implemented in C++ with a SciPy-compatible
+Python API.
 
-## Development
+- **Linear assignment** (`linear_sum_assignment`): a vectorized Jonker-Volgenant
+  solver, a drop-in replacement for SciPy's that is 4.5–9 times faster on large
+  matrices.
+- **Quadratic assignment** (`quadratic_assignment`): FAQ (same results as
+  SciPy's, 2–20 times faster), an alternating algorithm, and exact brute force
+  and branch and bound.
 
-Requires a C++17 compiler and [uv](https://docs.astral.sh/uv/).
+**Documentation:** https://pawel002.github.io/assignite/
 
-```bash
-# First time: install build tools, then the project (editable, no build isolation)
-uv sync --no-install-project
-uv sync
-
-uv run pytest
-```
-
-The editable install rebuilds the C++ extension automatically on
-`import assignite` whenever sources change.
-
-Formatting and lint checks (ruff, clang-format, workflow security) run with
-[pre-commit](https://pre-commit.com):
+## Installation
 
 ```bash
-uvx pre-commit install          # run the checks on every commit
-uvx pre-commit run --all-files  # or run them once
+pip install assignite
 ```
 
-## Continuous integration and releases
+Wheels are available for Python 3.13 and newer, including the free-threaded
+builds, on Linux, macOS and Windows.
 
-- **CI** (`.github/workflows/ci.yml`) runs the checks above and the tests on
-  Linux, macOS and Windows with Python 3.13, 3.14 and free-threaded 3.14t,
-  plus once with the oldest supported NumPy.
-- **Build and publish** (`.github/workflows/publish.yml`) builds the sdist and
-  wheels for every pull request and tests each wheel.
-- **Releasing:** set the same version in `pyproject.toml` and `meson.build`,
-  merge to `main`, then push a tag:
+## Example
 
-  ```bash
-  git tag v0.1.0 && git push origin v0.1.0
-  ```
+```python
+import numpy as np
+from assignite import linear_sum_assignment, quadratic_assignment
 
-  The workflow checks that the tag matches the version, publishes to PyPI
-  after approval in the `pypi` environment, and creates a GitHub release with
-  generated notes.
+cost = np.array([[4, 1, 3], [2, 0, 5], [3, 2, 2]])
+row_ind, col_ind = linear_sum_assignment(cost)  # col_ind = [1, 0, 2], cost 5
 
-To build a wheel: `uv build --wheel`.
-
-## Benchmarks
-
-Benchmarks use [asv](https://asv.readthedocs.io) and time assignite side by
-side with `scipy.optimize.linear_sum_assignment` as a baseline.
-
-```bash
-uv sync --group bench
-cd benchmarks
-uv run asv machine --yes                     # once per machine
-
-# Quick run against the current dev environment (no rebuild)
-uv run asv run --python=same --quick
-
-# Compare two commits (each is built in a clean virtualenv)
-uv run asv continuous main HEAD
-
-# Only a subset of benchmarks (regex on the name)
-uv run asv run --python=same -b "LinearAssignment.time_evaluation"
+rng = np.random.default_rng(0)
+A, B = rng.random((10, 10)), rng.random((10, 10))
+res = quadratic_assignment(A, B, method="bb")  # proven optimum
+res.col_ind, res.fun
 ```
 
-Set `ASSIGNITE_XSLOW=1` to add 1000 and 2000 sizes.
+## Contributing
+
+See [CONTRIBUTING.md](https://github.com/pawel002/assignite/blob/main/CONTRIBUTING.md)
+for the development setup, tests, benchmarks and the release process.
+
+## License
+
+MIT. Some tests are adapted from SciPy (BSD-3-Clause); see
+[LICENSES_bundled.txt](https://github.com/pawel002/assignite/blob/main/LICENSES_bundled.txt).
