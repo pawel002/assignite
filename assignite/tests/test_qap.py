@@ -354,6 +354,43 @@ def test_exact_integer_unit_gap(method, maximize, base):
 
 
 @pytest.mark.parametrize("method", ["bf", "bb"])
+@pytest.mark.parametrize("maximize", [False, True])
+@pytest.mark.parametrize("swap_inputs", [False, True])
+def test_python_integer_unit_gap(method, maximize, swap_inputs):
+    base = 2**63
+    a, b = (base, base + 1) if maximize else (base + 1, base)
+    A = [[1, 0], [0, 0]]
+    B = [[a, 0], [0, b]]
+    if swap_inputs:
+        A, B = B, A
+    options = {"maximize": maximize}
+    if method == "bb":
+        options["P0"] = [0, 1]
+    res = quadratic_assignment(A, B, method, options)
+    assert_array_equal(res.col_ind, [1, 0])
+    assert int(res.fun) == b
+
+
+@pytest.mark.parametrize("method", ["faq", "aa", "bf", "bb"])
+def test_integer_sequence_score(method):
+    B = ((2**64 - 1, 0), (0, 2**63))
+    result = quadratic_assignment([[1, 0], [0, 1]], B, method)
+    assert isinstance(result.fun, (int, np.integer))
+    assert int(result.fun) == 2**64 - 1 + 2**63
+
+
+@pytest.mark.parametrize("low, high", [(-1, 2**63), (0, 2**64), (-(2**63) - 1, 0)])
+def test_integer_sequence_out_of_range(low, high):
+    with pytest.raises(OverflowError, match="`B`"):
+        quadratic_assignment([[1, 0], [0, 1]], [[low, 0], [0, high]])
+
+
+def test_mixed_float_sequence():
+    result = quadratic_assignment([[1, 0], [0, 1]], [[1, 0], [0, 0.5]])
+    assert result.fun == 1.5
+
+
+@pytest.mark.parametrize("method", ["bf", "bb"])
 def test_exact_integer_seed_interactions(method):
     A = np.zeros((3, 3), dtype=np.int64)
     A[0, 1] = 2**60

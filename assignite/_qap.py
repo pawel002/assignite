@@ -42,7 +42,8 @@ def quadratic_assignment(A, B, method="faq", options=None):
     ----------
     A, B : array_like, shape (n, n)
         Square matrices of the same size with real numeric or boolean dtypes.
-        Entries must be finite and within the range of ``float64``.
+        Entries must be finite and within the range of ``float64``. Each
+        integer-only list or tuple must fit in ``int64`` or ``uint64``.
     method : {"faq", "aa", "bf", "bb"}, optional
         ``"faq"``
             Fast Approximate QAP [1]_ (default). This heuristic can return
@@ -123,8 +124,9 @@ def quadratic_assignment(A, B, method="faq", options=None):
         If the shapes, numerical values, fixed pairs or initial solution
         are invalid, or the method is unknown.
     OverflowError
-        If the objective overflows, the search cannot safely rescale the
-        inputs, or an integer problem exceeds the range of ``"bf"`` or ``"bb"``.
+        If an integer sequence or objective overflows, the search cannot
+        safely rescale the inputs, or an integer problem exceeds the range
+        of ``"bf"`` or ``"bb"``.
 
     Notes
     -----
@@ -243,9 +245,30 @@ def _validate_permutation(P0, m):
     return perm
 
 
+def _as_matrix(values, name):
+    matrix = np.atleast_2d(values)
+    if matrix.dtype.kind not in "fO" or not isinstance(values, (list, tuple)):
+        return matrix
+
+    # NumPy can promote a mix of signed and unsigned integers to float64.
+    # Recover the original scalars before any rounded values enter the search.
+    original = np.asarray(values, dtype=object)
+    if not original.size or not all(isinstance(x, (int, np.integer)) for x in original.flat):
+        return matrix
+    low = min(map(int, original.flat))
+    high = max(map(int, original.flat))
+    if -(2**63) <= low and high < 2**63:
+        dtype = np.int64
+    elif 0 <= low and high < 2**64:
+        dtype = np.uint64
+    else:
+        raise OverflowError(f"`{name}` integers must fit together in int64 or uint64")
+    return np.atleast_2d(original.astype(dtype))
+
+
 def _common_input_validation(A, B, partial_match):
-    A = np.atleast_2d(A)
-    B = np.atleast_2d(B)
+    A = _as_matrix(A, "A")
+    B = _as_matrix(B, "B")
     if partial_match is None:
         partial_match = np.empty((0, 2), dtype=np.int64)
     else:
