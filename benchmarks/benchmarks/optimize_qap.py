@@ -1,7 +1,7 @@
 """Benchmarks for quadratic_assignment.
 
-Timed with assignite's methods and scipy's FAQ as the baseline; `track_objective` records
-the solution quality relative to scipy's FAQ (in percent, positive = worse).
+Compare heuristic scores with SciPy's FAQ or a known graph matching optimum.
+Measure exact search time and the number of nodes explored by branch and bound.
 """
 
 import numpy as np
@@ -43,17 +43,21 @@ SOLVERS = {
 }
 
 
+def get_solver(name):
+    if name == "scipy-faq" and globals().get("scipy_qap") is None:
+        raise NotImplementedError("scipy is not installed")
+    return SOLVERS[name]
+
+
 class QuadraticAssignment(Benchmark):
     param_names = ["solver", "n", "kind"]
     params = [list(SOLVERS), [50, 100, 300, 1000], ["uniform", "qaplib-like", "graph"]]
     timeout = 120
 
     def setup(self, solver, n, kind):
-        if solver.startswith("scipy") and globals().get("scipy_qap") is None:
-            raise NotImplementedError("scipy is not installed")
+        self.solve = get_solver(solver)
         self.A, self.B, maximize = make_instance(kind, n)
         self.options = {"maximize": maximize}
-        self.solve = SOLVERS[solver]
 
     def time_solve(self, *args):
         self.solve(self.A, self.B, self.options)
@@ -61,7 +65,7 @@ class QuadraticAssignment(Benchmark):
     def track_objective(self, solver, n, kind):
         """Objective relative to scipy's FAQ, in percent (positive = worse)."""
         value = self.solve(self.A, self.B, self.options).fun
-        reference = SOLVERS["scipy-faq"](self.A, self.B, self.options).fun
+        reference = get_solver("scipy-faq")(self.A, self.B, self.options).fun
         sign = -1 if self.options["maximize"] else 1
         return 100 * sign * (value - reference) / abs(reference)
 
@@ -83,3 +87,85 @@ class QuadraticAssignmentExact(Benchmark):
 
     def time_solve(self, *args):
         assignite_qap(self.A, self.B, method=self.method)
+
+
+class QapGraphMatching(Benchmark):
+    """Relabeled graphs with a known optimum, with and without fixed matches."""
+
+    param_names = ["solver", "directed", "fixed", "start"]
+    params = [list(SOLVERS), [False, True], [0, 25], ["barycenter", "randomized"]]
+
+    def setup(self, solver, directed, fixed, start):
+        self.solve = get_solver(solver)
+        n = 100
+        rng = np.random.default_rng(1234)
+        edges = rng.random((n, n)) < 0.1
+        np.fill_diagonal(edges, False)
+        if not directed:
+            edges = np.triu(edges)
+            edges |= edges.T
+        self.A = edges.astype(np.float64)
+        perm = rng.permutation(n)
+        self.B = np.empty_like(self.A)
+        self.B[np.ix_(perm, perm)] = self.A
+        # The planted mapping matches every edge and respects all fixed pairs.
+        self.optimum = self.A.sum()
+        # An integer seed restarts the RNG on every timed call.
+        self.options = {"maximize": True, "P0": start, "rng": 42}
+        if fixed:
+            self.options["partial_match"] = np.column_stack((np.arange(fixed), perm[:fixed]))
+
+    def time_solve(self, *args):
+        self.solve(self.A, self.B, self.options)
+
+    def track_gap(self, *args):
+        """Percentage of the optimal edge overlap missed by the solver."""
+        score = self.solve(self.A, self.B, self.options).fun
+        return 100 * (self.optimum - score) / self.optimum
+
+    track_gap.unit = "%"
+
+
+class QapExactSearch(Benchmark):
+    """Compare exact solvers on the same integer problems and worker budgets."""
+
+    param_names = ["method", "kind", "fixed", "workers"]
+    params = [["bf", "bb"], ["dense", "grid"], [0, 2], [1, 4]]
+
+    def setup(self, method, kind, fixed, workers):
+        self.method = method
+        n = 10
+        if kind == "dense":
+            self.A, self.B = np.random.default_rng(1234).integers(-20, 21, size=(2, n, n))
+        else:
+            flow, distance, _ = make_instance("qaplib-like", n)
+            self.A, self.B = flow.astype(np.int64), distance.astype(np.int64)
+        self.options = {"workers": workers}
+        if fixed:
+            self.options["partial_match"] = np.column_stack((np.arange(fixed), np.arange(fixed)))
+
+    def time_solve(self, *args):
+        assignite_qap(self.A, self.B, method=self.method, options=self.options)
+
+
+class QapBranchBound(Benchmark):
+    """Compare the default heuristic start with a supplied identity permutation."""
+
+    param_names = ["kind", "start"]
+    params = [["uniform", "qaplib-like"], ["default", "identity"]]
+
+    def setup(self, kind, start):
+        n = 11
+        self.A, self.B, _ = make_instance(kind, n)
+        # Parallel search can visit different nodes depending on thread scheduling.
+        self.options = {"workers": 1}
+        if start == "identity":
+            self.options["P0"] = np.arange(n)
+
+    def time_solve(self, *args):
+        assignite_qap(self.A, self.B, method="bb", options=self.options)
+
+    def track_nodes(self, *args):
+        return assignite_qap(self.A, self.B, method="bb", options=self.options).nit
+
+    track_nodes.unit = "nodes"

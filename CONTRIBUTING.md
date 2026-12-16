@@ -60,7 +60,7 @@ uv run asv machine --yes                      # once per machine
 
 uv run asv run --python=same --quick          # quick run against the dev environment
 uv run asv continuous main HEAD               # compare two commits, each built from scratch
-uv run asv run --python=same -b "Quadratic"   # only benchmarks matching a pattern
+uv run asv run --python=same -b optimize_qap  # all quadratic assignment benchmarks
 uv run asv publish && uv run asv preview      # browse the results
 ```
 
@@ -79,6 +79,14 @@ uv run asv run --python=same --quick -b LapScaling
 
 Set `ASSIGNITE_XSLOW=1` to include sizes 2048, 4096 and 8192 in `LapScaling`
 and 1000 and 2000 in `LinearAssignment`. The 8192 × 8192 input alone uses 512 MiB.
+
+For quadratic assignment, use the same `-b` filter with these groups.
+
+| Group | Workload |
+|---|---|
+| `QapGraphMatching` | Runtime and percentage of unmatched edges on relabeled graphs. Zero means optimal overlap. |
+| `QapExactSearch` | Brute force and branch and bound on dense and grid problems with one or four workers |
+| `QapBranchBound` | Runtime and nodes visited with the default or identity start, using one worker |
 
 ## Pull requests
 
