@@ -7,7 +7,7 @@ requires = [
 
 [project]
 name = "assignite"
-version = "0.0.3"  # keep in sync with meson.build
+version = "0.1.0"  # keep in sync with meson.build
 description = "Assignment problem solvers implemented in C++"
 readme = "README.md"
 requires-python = ">=3.13"
