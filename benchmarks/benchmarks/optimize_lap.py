@@ -136,3 +136,70 @@ class LinearAssignmentFloat32(Benchmark):
 
     def time_evaluation(self, *args):
         self.solve(self.cost_matrix)
+
+
+class _SingleSolve(Benchmark):
+    """Keep matrix generation and input layout changes outside the timed call."""
+
+    def time_evaluation(self, *args):
+        self.solve(self.cost_matrix)
+
+
+class LapScaling(_SingleSolve):
+    """End-to-end cost from tiny calls to large dense square problems."""
+
+    sizes = [2, 4, 8, 16, 32, 64, 128, 256, 512, 1024]
+    if is_xslow():
+        sizes += [2048, 4096, 8192]
+    param_names = ["solver", "size"]
+    params = [SOLVER_NAMES, sizes]
+
+    def setup(self, solver, size):
+        self.solve = get_solver(solver)
+        self.cost_matrix = random_uniform(np.random.default_rng(1234), (size, size))
+
+
+class LapPadding(_SingleSolve):
+    """Compare widths around the eight-lane boundary with the same row count."""
+
+    param_names = ["solver", "width", "dtype"]
+    params = [SOLVER_NAMES, [7, 8, 9, 15, 16, 17, 255, 256, 257], ["float32", "float64"]]
+
+    def setup(self, solver, width, dtype):
+        self.solve = get_solver(solver)
+        # Each trio shares the same costs. Extra columns are too expensive to use.
+        # Keep all three shapes wide so none uses square-only column reduction.
+        rows = (width + 1) // 8 * 8 - 2
+        self.cost_matrix = np.full((rows, width), 100, dtype=dtype)
+        self.cost_matrix[:, :rows] = random_uniform(np.random.default_rng(1234), (rows, rows))
+
+
+class LapRectangular(Benchmark):
+    """Highly rectangular problems and their transposes, both in C order."""
+
+    param_names = ["solver", "shape", "maximize"]
+    params = [SOLVER_NAMES, [(16, 10000), (10000, 16), (100, 10000), (10000, 100)], [False, True]]
+
+    def setup(self, solver, shape, maximize):
+        self.solve = get_solver(solver)
+        costs = random_uniform(np.random.default_rng(1234), sorted(shape))
+        self.cost_matrix = costs if shape[0] < shape[1] else costs.T.copy()
+
+    def time_evaluation(self, solver, shape, maximize):
+        self.solve(self.cost_matrix, maximize=maximize)
+
+
+class LapInput(_SingleSolve):
+    """Measure dtype and layout conversion with identical, exactly representable costs."""
+
+    param_names = ["solver", "dtype", "layout"]
+    params = [SOLVER_NAMES, ["float32", "float64", "int32", "int64"], ["C", "F", "sliced"]]
+
+    def setup(self, solver, dtype, layout):
+        self.solve = get_solver(solver)
+        costs = np.random.default_rng(1234).integers(-1000, 1000, (256, 256))
+        if layout == "sliced":
+            self.cost_matrix = np.empty((256, 512), dtype=dtype)[:, ::2]
+            self.cost_matrix[:] = costs
+        else:
+            self.cost_matrix = costs.astype(dtype, order=layout)

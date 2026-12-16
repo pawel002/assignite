@@ -64,7 +64,21 @@ uv run asv run --python=same -b "Quadratic"   # only benchmarks matching a patte
 uv run asv publish && uv run asv preview      # browse the results
 ```
 
-Set `ASSIGNITE_XSLOW=1` to add the 1000 and 2000 sizes.
+To run a focused linear assignment benchmark, filter by group name.
+
+```bash
+uv run asv run --python=same --quick -b LapScaling
+```
+
+| Group | Workload |
+|---|---|
+| `LapScaling` | Square matrices from 2 × 2 through 1024 × 1024 |
+| `LapPadding` | Widths around multiples of eight, in single and double precision |
+| `LapRectangular` | Tall and wide matrices with 10,000 rows or columns, minimizing and maximizing |
+| `LapInput` | Four input dtypes with C-order, Fortran-order and sliced arrays |
+
+Set `ASSIGNITE_XSLOW=1` to include sizes 2048, 4096 and 8192 in `LapScaling`
+and 1000 and 2000 in `LinearAssignment`. The 8192 × 8192 input alone uses 512 MiB.
 
 ## Pull requests
 
