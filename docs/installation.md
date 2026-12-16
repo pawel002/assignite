@@ -19,19 +19,6 @@ pip install git+https://github.com/pawel002/assignite
 
 ## For development
 
-With [uv](https://docs.astral.sh/uv/):
-
-```bash
-git clone https://github.com/pawel002/assignite
-cd assignite
-uv sync --no-install-project   # build tools first
-uv sync                        # then assignite itself, as an editable install
-uv run pytest
-```
-
-The editable install rebuilds the C++ extensions on `import assignite`
-whenever their sources change. To build this documentation:
-
-```bash
-uv run --group docs sphinx-build -W -b html docs docs/_build/html
-```
+See the
+[contributing guide](https://github.com/pawel002/assignite/blob/main/CONTRIBUTING.md)
+for the development setup, tests, benchmarks and building this documentation.

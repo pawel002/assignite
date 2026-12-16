@@ -95,8 +95,9 @@ change, or pull requests will wait for checks that never run.
    ```
 
 3. Approve the deployment in the Actions tab. The workflow checks that the tag
-   matches the version, publishes to PyPI, creates a GitHub release with
-   generated notes, and publishes the docs as `0.1.0/` and `stable/`.
+   matches the version, publishes to PyPI and creates a GitHub release with
+   generated notes. The docs for the tag are published as `0.1.0/` and
+   `stable/` right away, without waiting for the approval.
 
 To build the distributions locally, use `pypa/build` (not `uv build`, which
 skips build isolation for this project):

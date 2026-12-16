@@ -14,7 +14,13 @@ requires-python = ">=3.13"
 license = "MIT"
 license-files = ["LICENSE", "LICENSES_bundled.txt"]
 authors = [{ name = "Paweł Jarosz" }]
-keywords = ["assignment problem", "linear assignment", "hungarian algorithm", "optimization"]
+keywords = [
+    "assignment problem",
+    "linear assignment",
+    "quadratic assignment",
+    "graph matching",
+    "optimization",
+]
 classifiers = [
     "Development Status :: 3 - Alpha",
     "Intended Audience :: Science/Research",

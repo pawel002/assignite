@@ -237,5 +237,4 @@ benchmarks/html/
 .asv/
 
 # Sphinx
-docs/_build/
 docs/generated/
