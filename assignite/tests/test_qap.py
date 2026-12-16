@@ -168,6 +168,53 @@ def test_faq_input_validation(bad, msg):
         quadratic_assignment(args["A"], args["B"], options=args["options"])
 
 
+@pytest.mark.parametrize("method", ["faq", "aa", "bf", "bb"])
+@pytest.mark.parametrize("name", ["A", "B"])
+@pytest.mark.parametrize("value", [np.nan, np.inf, -np.inf])
+def test_nonfinite_matrix(method, name, value):
+    matrices = {"A": np.eye(2), "B": np.eye(2)}
+    matrices[name][0, 1] = value
+    with pytest.raises(ValueError, match=f"`{name}` must contain only finite"):
+        quadratic_assignment(**matrices, method=method)
+
+
+@pytest.mark.parametrize("dtype", [complex, object, str])
+@pytest.mark.parametrize("name", ["A", "B", "P0"])
+def test_unsupported_matrix_dtype(name, dtype):
+    matrices = {"A": np.eye(2), "B": np.eye(2), "P0": np.eye(2)}
+    matrices[name] = matrices[name].astype(dtype)
+    with pytest.raises(TypeError, match=f"`{name}` must have a real numeric"):
+        quadratic_assignment(matrices["A"], matrices["B"], options={"P0": matrices["P0"]})
+
+
+def test_extended_precision_outside_float64_range():
+    largest = np.finfo(np.longdouble).max
+    if largest <= np.finfo(np.float64).max:
+        pytest.skip("longdouble has no extra range on this platform")
+    for value in (largest, -largest):
+        with pytest.raises(ValueError, match="`A` contains values outside the float64 range"):
+            quadratic_assignment([[value]], [[1]])
+
+
+def test_boolean_graph_inputs():
+    graph = np.array([[False, True], [True, False]])
+    assert quadratic_assignment(graph, graph, options={"maximize": True}).fun == 2
+
+
+def test_fully_matched_still_validates_matrices():
+    with pytest.raises(ValueError, match="`B` must contain only finite"):
+        quadratic_assignment([[1]], [[np.nan]], method="bf", options={"partial_match": [[0, 0]]})
+
+
+@pytest.mark.parametrize("value", [np.nan, np.inf, -np.inf])
+def test_nonfinite_faq_options(value):
+    A = np.eye(2)
+    with pytest.raises(ValueError, match="tol"):
+        quadratic_assignment(A, A, options={"tol": value})
+    with pytest.raises(ValueError, match="`P0` must contain only finite"):
+        quadratic_assignment(A, A, options={"P0": [[1, value], [0, 1]]})
+
+
 def test_unknown_method_and_option():
     A = np.eye(3)
     with pytest.raises(ValueError, match="method"):

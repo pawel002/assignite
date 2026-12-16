@@ -150,6 +150,20 @@ def quadratic_assignment(A, B, method="faq", options=None):
 # ---------------------------------------------------------------------------------------------
 
 
+def _validate_matrix_values(matrix, name):
+    if matrix.dtype.kind in "biu":
+        return  # Boolean and integer arrays are always finite.
+    if matrix.dtype.kind != "f":
+        raise TypeError(f"`{name}` must have a real numeric or boolean dtype")
+    if not np.isfinite(matrix).all():
+        raise ValueError(f"`{name}` must contain only finite values")
+    # Extended-precision values can overflow when converted for the native solvers.
+    if matrix.dtype.itemsize > np.dtype(np.float64).itemsize:
+        limit = np.finfo(np.float64).max
+        if matrix.min(initial=0) < -limit or matrix.max(initial=0) > limit:
+            raise ValueError(f"`{name}` contains values outside the float64 range")
+
+
 def _common_input_validation(A, B, partial_match):
     A = np.atleast_2d(A)
     B = np.atleast_2d(B)
@@ -182,6 +196,8 @@ def _common_input_validation(A, B, partial_match):
         msg = "`partial_match` column entries must be unique"
     if msg is not None:
         raise ValueError(msg)
+    _validate_matrix_values(A, "A")
+    _validate_matrix_values(B, "B")
     return A, B, partial_match
 
 
@@ -332,7 +348,7 @@ def _faq(
         msg = "Invalid 'P0' parameter string"
     elif maxiter <= 0:
         msg = "'maxiter' must be a positive integer"
-    elif tol <= 0:
+    elif not math.isfinite(tol) or tol <= 0:
         msg = "'tol' must be a positive float"
     if msg is not None:
         raise ValueError(msg)
@@ -343,15 +359,14 @@ def _faq(
     if not isinstance(P0, str):
         P0 = np.atleast_2d(P0)
         if P0.shape != (m, m):
-            msg = "`P0` matrix must have shape m' x m', where m'=n-m"
-        elif (
+            raise ValueError("`P0` matrix must have shape m' x m', where m'=n-m")
+        _validate_matrix_values(P0, "P0")
+        if (
             (P0 < 0).any()
             or not np.allclose(P0.sum(axis=0), 1)
             or not np.allclose(P0.sum(axis=1), 1)
         ):
-            msg = "`P0` matrix must be doubly stochastic"
-        if msg is not None:
-            raise ValueError(msg)
+            raise ValueError("`P0` matrix must be doubly stochastic")
 
     order = rng.permutation(m) if shuffle_input else None
     problem = _Problem(A, B, partial_match, maximize, order)
