@@ -38,7 +38,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../_static/documentation_options.js?v=01f34227"></script>
+    <script src="../_static/documentation_options.js?v=a58bc63e"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -465,8 +465,10 @@ sorted; in the case of a square cost matrix they will be equal to
 </dd>
 <dt class="field-odd">Raises<span class="colon">:</span></dt>
 <dd class="field-odd"><dl class="simple">
-<dt><a class="reference external" href="https://docs.python.org/3/builtins/exceptions.html#ValueError" title="(in Python v3.15)"><code class="xref py py-obj docutils literal notranslate"><span class="pre">ValueError</span></code></a></dt><dd><p>If <cite>cost_matrix</cite> is not 2-D, contains NaN or -inf entries, or admits
-no feasible assignment (e.g. a row or column of only +inf).</p>
+<dt><a class="reference external" href="https://docs.python.org/3/builtins/exceptions.html#ValueError" title="(in Python v3.15)"><code class="xref py py-obj docutils literal notranslate"><span class="pre">ValueError</span></code></a></dt><dd><p>If the matrix is not 2-D, contains NaN, or has no feasible matching
+covering the smaller side. For minimization, +inf forbids a pair
+and -inf is invalid. For maximization, -inf forbids a pair and
++inf is invalid.</p>
 </dd>
 <dt><a class="reference external" href="https://docs.python.org/3/builtins/exceptions.html#TypeError" title="(in Python v3.15)"><code class="xref py py-obj docutils literal notranslate"><span class="pre">TypeError</span></code></a></dt><dd><p>If <cite>cost_matrix</cite> cannot be safely cast to float64.</p>
 </dd>
@@ -493,9 +495,11 @@ versa.</p>
 (square matrices only) and augmenting row reduction assign most rows
 cheaply, and the remaining rows are assigned along shortest augmenting
 paths, as in <a class="reference internal" href="#r4ebd621f98ae-3" id="id3">[3]</a>. The shortest path search is vectorized with SIMD.</p>
-<p><code class="docutils literal notranslate"><span class="pre">float32</span></code> input is solved in single precision, which is faster; the
-result is then optimal up to <code class="docutils literal notranslate"><span class="pre">float32</span></code> rounding. Other inputs are
-converted to <code class="docutils literal notranslate"><span class="pre">float64</span></code>.</p>
+<p>The solver uses single precision for <code class="docutils literal notranslate"><span class="pre">float32</span></code> input and converts
+other supported inputs to <code class="docutils literal notranslate"><span class="pre">float64</span></code>. Rounding during the search can
+change the selected assignment, especially for costs of very different
+magnitudes. Cast to <code class="docutils literal notranslate"><span class="pre">float64</span></code> before solving to reduce this risk.
+When several assignments tie, their indices may differ from SciPy’s.</p>
 <p class="rubric">References</p>
 <div role="list" class="citation-list">
 <div class="citation" id="r4ebd621f98ae-1" role="doc-biblioentry">

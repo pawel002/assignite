@@ -38,7 +38,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../_static/documentation_options.js?v=01f34227"></script>
+    <script src="../_static/documentation_options.js?v=a58bc63e"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -443,7 +443,7 @@
 <dt class="sig sig-object py" id="assignite.quadratic_assignment">
 <span class="sig-prename descclassname"><span class="pre">assignite.</span></span><span class="sig-name descname"><span class="pre">quadratic_assignment</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">A</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">B</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">method</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'faq'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">options</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#assignite.quadratic_assignment" title="Link to this definition">#</a></dt>
 <dd><p>Solve the quadratic assignment problem and the graph matching problem.</p>
-<p>Finds a permutation <code class="docutils literal notranslate"><span class="pre">perm</span></code> that minimizes (or maximizes)</p>
+<p>Search for a permutation <code class="docutils literal notranslate"><span class="pre">perm</span></code> that minimizes (or maximizes)</p>
 <div class="math notranslate nohighlight">
 \[f(\text{perm}) = \sum_{i,j} A_{ij} B_{\text{perm}(i), \text{perm}(j)}
                = \operatorname{trace}(A^T P B P^T),\]</div>
@@ -453,38 +453,42 @@ the maximization problem.</p>
 <dl class="field-list">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><dl>
-<dt><strong>A, B</strong><span class="classifier"><a class="reference external" href="https://numpy.org/doc/stable/glossary.html#term-array_like" title="(in NumPy v2.5)"><span>array_like</span></a>, shape (<code class="xref py py-obj docutils literal notranslate"><span class="pre">n</span></code>, <code class="xref py py-obj docutils literal notranslate"><span class="pre">n</span></code>)</span></dt><dd><p>Square matrices of the same size.</p>
+<dt><strong>A, B</strong><span class="classifier"><a class="reference external" href="https://numpy.org/doc/stable/glossary.html#term-array_like" title="(in NumPy v2.5)"><span>array_like</span></a>, shape (<code class="xref py py-obj docutils literal notranslate"><span class="pre">n</span></code>, <code class="xref py py-obj docutils literal notranslate"><span class="pre">n</span></code>)</span></dt><dd><p>Square matrices of the same size with real numeric or boolean dtypes.
+Entries must be finite and within the range of <code class="docutils literal notranslate"><span class="pre">float64</span></code>. Each
+integer-only list or tuple must fit in <code class="docutils literal notranslate"><span class="pre">int64</span></code> or <code class="docutils literal notranslate"><span class="pre">uint64</span></code>.</p>
 </dd>
 <dt><strong>method</strong><span class="classifier">{“faq”, “aa”, “bf”, “bb”}, optional</span></dt><dd><dl class="simple">
-<dt><code class="docutils literal notranslate"><span class="pre">&quot;faq&quot;</span></code></dt><dd><p>Fast Approximate QAP <a class="reference internal" href="#r09344cd2507f-1" id="id1">[1]</a> (default). Same options and results as
-<code class="docutils literal notranslate"><span class="pre">scipy.optimize.quadratic_assignment(method=&quot;faq&quot;)</span></code>.</p>
+<dt><code class="docutils literal notranslate"><span class="pre">&quot;faq&quot;</span></code></dt><dd><p>Fast Approximate QAP <a class="reference internal" href="#r09344cd2507f-1" id="id1">[1]</a> (default). This heuristic can return
+a different permutation and objective from SciPy’s FAQ.</p>
 </dd>
 <dt><code class="docutils literal notranslate"><span class="pre">&quot;aa&quot;</span></code></dt><dd><p>Alternating algorithm: alternately solves the two linear
 assignment problems of the bilinear relaxation, then improves the
 result with a 2-exchange local search.</p>
 </dd>
-<dt><code class="docutils literal notranslate"><span class="pre">&quot;bf&quot;</span></code></dt><dd><p>Brute force: exact optimum over all <code class="docutils literal notranslate"><span class="pre">n!</span></code> permutations, in
-constant time per permutation and in parallel. Practical up to
-<code class="docutils literal notranslate"><span class="pre">n</span></code> of about 12.</p>
+<dt><code class="docutils literal notranslate"><span class="pre">&quot;bf&quot;</span></code></dt><dd><p>Brute force enumerates all permutations of the unmatched nodes.
+See Notes for the numerical limits of both exact search methods.</p>
 </dd>
-<dt><code class="docutils literal notranslate"><span class="pre">&quot;bb&quot;</span></code></dt><dd><p>Branch and bound: exact optimum, pruning with the Gilmore-Lawler
-bound. Starts from the FAQ solution improved by local search, and
-usually reaches much larger <code class="docutils literal notranslate"><span class="pre">n</span></code> than <code class="docutils literal notranslate"><span class="pre">&quot;bf&quot;</span></code>; how much larger
-depends on the instance.</p>
+<dt><code class="docutils literal notranslate"><span class="pre">&quot;bb&quot;</span></code></dt><dd><p>Branch and bound prunes with the Gilmore-Lawler bound. By default
+it starts from the FAQ solution improved by local search.</p>
 </dd>
 </dl>
 </dd>
-<dt><strong>options</strong><span class="classifier"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><code class="docutils literal notranslate"><span class="pre">dict</span></code></a>, optional</span></dt><dd><p>Common options:</p>
-<dl>
+<dt><strong>options</strong><span class="classifier"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><code class="docutils literal notranslate"><span class="pre">dict</span></code></a>, optional</span></dt><dd><p>Options for all methods</p>
+<dl class="simple">
 <dt>maximize<span class="classifier">bool (default: False)</span></dt><dd><p>Maximize the objective instead of minimizing it.</p>
 </dd>
 <dt>partial_match<span class="classifier">array_like of int, shape (m, 2) (default: None)</span></dt><dd><p>Fixed pairs: <code class="docutils literal notranslate"><span class="pre">A</span></code>’s node <code class="docutils literal notranslate"><span class="pre">partial_match[k,</span> <span class="pre">0]</span></code> is matched to
-<code class="docutils literal notranslate"><span class="pre">B</span></code>’s node <code class="docutils literal notranslate"><span class="pre">partial_match[k,</span> <span class="pre">1]</span></code>.</p>
+<code class="docutils literal notranslate"><span class="pre">B</span></code>’s node <code class="docutils literal notranslate"><span class="pre">partial_match[k,</span> <span class="pre">1]</span></code>. Indices are zero-based and
+must be unique within each column. Fixed pairs and permutation
+starts accept integer arrays or finite, integer-valued floats.</p>
 </dd>
+</dl>
+<p>Options for <code class="docutils literal notranslate"><span class="pre">&quot;faq&quot;</span></code> and <code class="docutils literal notranslate"><span class="pre">&quot;aa&quot;</span></code></p>
+<dl>
 <dt>rng<span class="classifier">int or <cite>numpy.random.Generator</cite>, optional</span></dt><dd><p>Source of randomness for randomized initializations.</p>
 </dd>
 </dl>
-<p><code class="docutils literal notranslate"><span class="pre">&quot;faq&quot;</span></code> options (as in SciPy):</p>
+<p>Options for <code class="docutils literal notranslate"><span class="pre">&quot;faq&quot;</span></code></p>
 <dl class="simple">
 <dt>P0<span class="classifier">“barycenter”, “randomized” or array of shape (m’, m’)</span></dt><dd><p>Initial doubly stochastic matrix, where <code class="docutils literal notranslate"><span class="pre">m'</span> <span class="pre">=</span> <span class="pre">n</span> <span class="pre">-</span> <span class="pre">m</span></code>.</p>
 </dd>
@@ -492,12 +496,13 @@ depends on the instance.</p>
 </dd>
 <dt>maxiter<span class="classifier">int (default: 30)</span></dt><dd><p>Maximum number of Frank-Wolfe iterations.</p>
 </dd>
-<dt>tol<span class="classifier">float (default: 0.03)</span></dt><dd><p>Stop when <code class="docutils literal notranslate"><span class="pre">||P_i</span> <span class="pre">-</span> <span class="pre">P_{i+1}||_F</span> <span class="pre">/</span> <span class="pre">sqrt(m')</span> <span class="pre">&lt;</span> <span class="pre">tol</span></code>.</p>
+<dt>tol<span class="classifier">float (default: 0.03)</span></dt><dd><p>Positive finite threshold. Stop when <code class="docutils literal notranslate"><span class="pre">||P_i</span> <span class="pre">-</span> <span class="pre">P_{i+1}||_F</span> <span class="pre">/</span> <span class="pre">sqrt(m')</span> <span class="pre">&lt;</span> <span class="pre">tol</span></code>.</p>
 </dd>
 </dl>
-<p><code class="docutils literal notranslate"><span class="pre">&quot;aa&quot;</span></code> options:</p>
+<p>Options for <code class="docutils literal notranslate"><span class="pre">&quot;aa&quot;</span></code></p>
 <dl class="simple">
-<dt>P0<span class="classifier">“barycenter”, “randomized” or array of shape (m’,)</span></dt><dd><p>Initial permutation of the unmatched nodes. <code class="docutils literal notranslate"><span class="pre">&quot;barycenter&quot;</span></code>
+<dt>P0<span class="classifier">“barycenter”, “randomized” or array of shape (m’,)</span></dt><dd><p>Initial permutation of <code class="docutils literal notranslate"><span class="pre">0,</span> <span class="pre">...,</span> <span class="pre">m'</span> <span class="pre">-</span> <span class="pre">1</span></code> in the sorted order of
+the unmatched nodes. <code class="docutils literal notranslate"><span class="pre">&quot;barycenter&quot;</span></code>
 (default) takes the first FAQ direction from the barycenter.</p>
 </dd>
 <dt>maxiter<span class="classifier">int (default: 100)</span></dt><dd><p>Maximum number of alternations.</p>
@@ -505,15 +510,15 @@ depends on the instance.</p>
 <dt>local_search<span class="classifier">bool (default: True)</span></dt><dd><p>Improve the result with a 2-exchange local search.</p>
 </dd>
 </dl>
-<p><code class="docutils literal notranslate"><span class="pre">&quot;bf&quot;</span></code> and <code class="docutils literal notranslate"><span class="pre">&quot;bb&quot;</span></code> options:</p>
+<p>Options for <code class="docutils literal notranslate"><span class="pre">&quot;bf&quot;</span></code> and <code class="docutils literal notranslate"><span class="pre">&quot;bb&quot;</span></code></p>
 <dl class="simple">
 <dt>workers<span class="classifier">int (default: number of CPUs)</span></dt><dd><p>Number of threads.</p>
 </dd>
 </dl>
-<p><code class="docutils literal notranslate"><span class="pre">&quot;bb&quot;</span></code> options:</p>
+<p>Options for <code class="docutils literal notranslate"><span class="pre">&quot;bb&quot;</span></code></p>
 <dl class="simple">
-<dt>P0<span class="classifier">array of shape (m’,), optional</span></dt><dd><p>Initial solution (a permutation of the unmatched nodes) instead
-of the FAQ one.</p>
+<dt>P0<span class="classifier">array of shape (m’,), optional</span></dt><dd><p>Initial permutation of <code class="docutils literal notranslate"><span class="pre">0,</span> <span class="pre">...,</span> <span class="pre">m'</span> <span class="pre">-</span> <span class="pre">1</span></code> in the sorted order of
+the unmatched nodes, instead of the FAQ solution.</p>
 </dd>
 </dl>
 </dd>
@@ -521,21 +526,47 @@ of the FAQ one.</p>
 </dd>
 <dt class="field-even">Returns<span class="colon">:</span></dt>
 <dd class="field-even"><dl>
-<dt><strong>res</strong><span class="classifier"><code class="xref py py-obj docutils literal notranslate"><span class="pre">OptimizeResult</span></code></span></dt><dd><p><code class="docutils literal notranslate"><span class="pre">col_ind</span></code> (the permutation), <code class="docutils literal notranslate"><span class="pre">fun</span></code> (its objective value) and
-<code class="docutils literal notranslate"><span class="pre">nit</span></code> (iterations; number of permutations for <code class="docutils literal notranslate"><span class="pre">&quot;bf&quot;</span></code>, of
-branching nodes for <code class="docutils literal notranslate"><span class="pre">&quot;bb&quot;</span></code>).</p>
+<dt><strong>res</strong><span class="classifier"><code class="xref py py-obj docutils literal notranslate"><span class="pre">OptimizeResult</span></code></span></dt><dd><p><code class="docutils literal notranslate"><span class="pre">col_ind[i]</span></code> gives the node in B matched to node i in A.
+<code class="docutils literal notranslate"><span class="pre">fun</span></code> is the score of that permutation on the original inputs.
+<code class="docutils literal notranslate"><span class="pre">nit</span></code> counts heuristic iterations, permutations evaluated by
+<code class="docutils literal notranslate"><span class="pre">&quot;bf&quot;</span></code>, or search nodes visited by <code class="docutils literal notranslate"><span class="pre">&quot;bb&quot;</span></code>, including enumeration
+within subtrees. It is zero when all nodes are fixed.</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-odd">Raises<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><a class="reference external" href="https://docs.python.org/3/builtins/exceptions.html#TypeError" title="(in Python v3.15)"><code class="xref py py-obj docutils literal notranslate"><span class="pre">TypeError</span></code></a></dt><dd><p>If an input dtype or solver option is unsupported.</p>
+</dd>
+<dt><a class="reference external" href="https://docs.python.org/3/builtins/exceptions.html#ValueError" title="(in Python v3.15)"><code class="xref py py-obj docutils literal notranslate"><span class="pre">ValueError</span></code></a></dt><dd><p>If the shapes, numerical values, fixed pairs or initial solution
+are invalid, or the method is unknown.</p>
+</dd>
+<dt><a class="reference external" href="https://docs.python.org/3/builtins/exceptions.html#OverflowError" title="(in Python v3.15)"><code class="xref py py-obj docutils literal notranslate"><span class="pre">OverflowError</span></code></a></dt><dd><p>If an integer sequence or objective overflows, the search cannot
+safely rescale the inputs, or an integer problem exceeds the range
+of <code class="docutils literal notranslate"><span class="pre">&quot;bf&quot;</span></code> or <code class="docutils literal notranslate"><span class="pre">&quot;bb&quot;</span></code>.</p>
 </dd>
 </dl>
 </dd>
 </dl>
 <p class="rubric">Notes</p>
-<p><code class="docutils literal notranslate"><span class="pre">&quot;faq&quot;</span></code> takes the same iterates as SciPy (up to how ties between
-equally good linear assignments are broken) but does far less work per
-iteration: the gradient is linear in <code class="docutils literal notranslate"><span class="pre">P</span></code>, so it is updated from the
-gradient at the new vertex <code class="docutils literal notranslate"><span class="pre">Q</span></code> alone; <code class="docutils literal notranslate"><span class="pre">Q</span></code> is a permutation, so that
-gradient costs one matrix product per term, and when <code class="docutils literal notranslate"><span class="pre">Q</span></code> changes in
-<code class="docutils literal notranslate"><span class="pre">k</span></code> positions it is updated in <code class="docutils literal notranslate"><span class="pre">O(k</span> <span class="pre">n^2)</span></code>; the step size follows from
-the two gradients; and the linear assignment problems are warm-started.</p>
+<p>All methods search in <code class="docutils literal notranslate"><span class="pre">float64</span></code>. Rounding and overflow can affect
+objective comparisons and pruning. For floating-point inputs, including
+mixed integer and floating-point inputs, the reported score uses at least
+double precision. For two integer or boolean inputs, it uses integer
+arithmetic with a Python integer fallback for large scores.</p>
+<p>For two integer or boolean inputs with at least two unmatched nodes,
+<code class="docutils literal notranslate"><span class="pre">&quot;bf&quot;</span></code> and <code class="docutils literal notranslate"><span class="pre">&quot;bb&quot;</span></code>
+require <code class="docutils literal notranslate"><span class="pre">n**2</span> <span class="pre">*</span> <span class="pre">max(abs(A))</span> <span class="pre">*</span> <span class="pre">max(abs(B))</span> <span class="pre">&lt;=</span> <span class="pre">2**49</span></code> (entrywise maxima).
+If necessary, they first subtract separate diagonal and off-diagonal
+offsets and divide each matrix by its common factor. These operations
+preserve the ordering of all permutations. The bound is conservative
+and uses the full matrix size, including fixed nodes. The reported
+objective always uses the original matrices.</p>
+<p>FAQ updates its gradient from the new permutation matrix <code class="docutils literal notranslate"><span class="pre">Q</span></code>. When
+only <code class="docutils literal notranslate"><span class="pre">k</span></code> positions change, the update costs <code class="docutils literal notranslate"><span class="pre">O(k</span> <span class="pre">n^2)</span></code>. The two
+gradients determine the step size. Successive linear assignment
+subproblems reuse column prices. Tie-breaking and rounding can change
+the sequence of iterations compared with SciPy.</p>
 <p class="rubric">References</p>
 <div role="list" class="citation-list">
 <div class="citation" id="r09344cd2507f-1" role="doc-biblioentry">
