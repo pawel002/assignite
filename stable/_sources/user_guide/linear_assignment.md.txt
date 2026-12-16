@@ -1,63 +1,75 @@
 # Linear assignment
 
-Given a cost matrix $C$, {func}`~assignite.linear_sum_assignment` matches rows
-to columns, each at most once, so that the total cost $\sum C_{i, \sigma(i)}$
-is minimal. It is a drop-in replacement for
-{func}`scipy.optimize.linear_sum_assignment`: same arguments, same results and
-same errors.
+Given an $m \times n$ cost matrix, {func}`~assignite.linear_sum_assignment`
+selects $\min(m,n)$ pairs with minimum total cost. Each row and column
+appears at most once. The function accepts the same arguments as
+{func}`scipy.optimize.linear_sum_assignment`. Ties and numerical precision
+can affect which pairs the solvers choose.
 
 ```python
 import numpy as np
 from assignite import linear_sum_assignment
 
 cost = np.array([[4, 1, 3], [2, 0, 5], [3, 2, 2]])
-row_ind, col_ind = linear_sum_assignment(cost)
-# row_ind = [0, 1, 2], col_ind = [1, 0, 2], total cost 5
+rows, cols = linear_sum_assignment(cost)
+assert cost[rows, cols].sum() == 5
 ```
 
 ## Rectangular matrices
 
-Every row of a wide matrix is assigned, and every column of a tall one; the
-rest stay unmatched. The pairs always come sorted by row.
+Every row of a wide matrix is assigned, and every column of a tall one.
+The pairs always come sorted by row. An entire column can be unavailable
+in a wide matrix if the remaining columns can cover every row.
 
 ```python
-cost = np.array([[10, 3, 7, 2], [6, 4, 9, 8]])  # 2 workers, 4 jobs
-linear_sum_assignment(cost)  # rows [0, 1], columns [3, 1]
+cost = np.array([[10, 3, np.inf, 2], [6, 4, np.inf, 8]])
+rows, cols = linear_sum_assignment(cost)
+assert rows.tolist() == [0, 1]
+assert cols.tolist() == [3, 1]
 ```
 
 ## Forbidden pairs and maximization
 
-`np.inf` marks a pair that may not be used. If no assignment avoids all of
-them, a `ValueError` is raised. `NaN` and `-inf` are invalid.
+| Mode | Forbidden pair | Invalid entries |
+|---|---|---|
+| Minimize (default) | `np.inf` | `-np.inf`, `np.nan` |
+| Maximize | `-np.inf` | `np.inf`, `np.nan` |
+
+Invalid entries raise `ValueError`. The solver also raises `ValueError` if
+no matching covers the smaller side using only allowed pairs. For example,
+two required rows might both have access to just the same one column.
 
 ```python
-cost = np.array([[1.0, np.inf], [np.inf, 2.0]])
-linear_sum_assignment(cost)  # the diagonal: rows [0, 1], columns [0, 1]
-linear_sum_assignment(cost, maximize=True)  # ValueError: +inf becomes unbounded
+scores = np.array([[1, -np.inf], [3, 2]])
+rows, cols = linear_sum_assignment(scores, maximize=True)
+assert scores[rows, cols].sum() == 3
 ```
 
-With `maximize=True` the roles flip: `-inf` marks a forbidden pair and `+inf`
-is invalid, as in SciPy.
+## Precision and ties
 
-## Data types
+The solver uses single precision for `float32` input. It converts other
+supported inputs to `float64` using NumPy's safe casting rule. Even if each
+input is representable, rounding during the search can change the selected
+assignment. For costs with very different magnitudes, convert to `float64`
+before solving. Increasing the precision of the final sum alone cannot
+change the selected pairs.
 
-`float32` input is solved in single precision, which is faster: the result is
-then optimal up to `float32` rounding. Any other input is converted to
-`float64`, which is exact for integers up to $2^{53}$.
+```python
+cost = np.array([[2, 0, 3], [0, 1e9, 1e9], [-1e9, 1e9, 2]], dtype=np.float32)
+wide_cost = cost.astype(np.float64)
+rows, cols = linear_sum_assignment(wide_cost)
+assert wide_cost[rows, cols].sum() == 0
+```
 
-## Ties
+Integers beyond $2^{53}$ in magnitude can lose precision on conversion to
+`float64`. When several assignments tie, compare their total costs.
+Different solvers may return different column indices.
 
-When several assignments have the same optimal cost, assignite may return a
-different one than SciPy; the total cost is the same. A constant matrix gives
-the identity assignment, as in SciPy.
+## Performance
 
-## How it works and how fast it is
-
-The solver follows Jonker and Volgenant: a cheap initialization assigns most
-rows, and the remaining ones are assigned along shortest augmenting paths. The
-shortest path search is branch-free and vectorized with SIMD, and the
-initialization is extended to rectangular matrices.
-
-Measured on an Apple M4 against SciPy 1.18, it is 4.5–8 times faster on
-1000 × 1000 matrices and up to 9 times on wide ones; the larger the matrix, the
-larger the gain. `float32` input adds up to another 1.6 times.
+The Jonker–Volgenant solver uses column reduction for square matrices and
+augmenting row reduction for both square and rectangular matrices. It
+vectorizes the search for shortest augmenting paths. Performance depends
+on matrix shape, dtype, cost distribution and hardware. The
+[benchmark instructions](https://github.com/pawel002/assignite/blob/main/CONTRIBUTING.md#benchmarks)
+show how to compare with SciPy on your machine.

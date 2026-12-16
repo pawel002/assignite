@@ -38,7 +38,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../_static/documentation_options.js?v=01f34227"></script>
+    <script src="../_static/documentation_options.js?v=a58bc63e"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -49,7 +49,7 @@
     <script>
         DOCUMENTATION_OPTIONS.theme_version = '0.25.0';
         DOCUMENTATION_OPTIONS.theme_switcher_json_url = 'https://pawel002.github.io/assignite/switcher.json';
-        DOCUMENTATION_OPTIONS.theme_switcher_version_match = '0.1.0';
+        DOCUMENTATION_OPTIONS.theme_switcher_version_match = '0.1.1';
         DOCUMENTATION_OPTIONS.show_version_warning_banner =
             true;
         </script>
@@ -61,7 +61,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.0" />
+  <meta name="docsearch:version" content="0.1.1" />
   
     
     <script src="../_static/searchtools.js"></script>
@@ -440,98 +440,122 @@
                   
   <section class="tex2jax_ignore mathjax_ignore" id="quadratic-assignment">
 <h1>Quadratic assignment<a class="headerlink" href="#quadratic-assignment" title="Link to this heading">#</a></h1>
-<p><a class="reference internal" href="../generated/assignite.quadratic_assignment.html#assignite.quadratic_assignment" title="assignite.quadratic_assignment"><code class="xref py py-func docutils literal notranslate"><span class="pre">quadratic_assignment()</span></code></a> finds a permutation <span class="math notranslate nohighlight">\(\sigma\)</span> that
-minimizes (or maximizes)</p>
+<p><a class="reference internal" href="../generated/assignite.quadratic_assignment.html#assignite.quadratic_assignment" title="assignite.quadratic_assignment"><code class="xref py py-func docutils literal notranslate"><span class="pre">quadratic_assignment()</span></code></a> searches for a permutation <span class="math notranslate nohighlight">\(\sigma\)</span>
+that minimizes or maximizes</p>
 <div class="math notranslate nohighlight">
-\[f(\sigma) = \sum_{i,j} A_{ij} \, B_{\sigma(i), \sigma(j)},\]</div>
-<p>the Koopmans-Beckmann form used by <a class="reference external" href="https://docs.scipy.org/doc/scipy/reference/generated/scipy.optimize.quadratic_assignment.html#scipy.optimize.quadratic_assignment" title="(in SciPy v1.18.0)"><code class="xref py py-func docutils literal notranslate"><span class="pre">scipy.optimize.quadratic_assignment()</span></code></a>.
-Two classic instances: placing facilities (<span class="math notranslate nohighlight">\(A\)</span> holds the flows between them,
-<span class="math notranslate nohighlight">\(B\)</span> the distances between locations), and graph matching (<span class="math notranslate nohighlight">\(A\)</span> and <span class="math notranslate nohighlight">\(B\)</span> are
-adjacency matrices, and maximizing <span class="math notranslate nohighlight">\(f\)</span> maximizes the number of shared edges).</p>
-<p>The problem is NP-hard, so there are two kinds of methods: fast heuristics
-that usually find a good solution, and exact methods for small problems.</p>
+\[f(\sigma) = \sum_{i,j} A_{ij} B_{\sigma(i),\sigma(j)}.\]</div>
+<p>For facility layout, <span class="math notranslate nohighlight">\(A\)</span> can represent flows between facilities and <span class="math notranslate nohighlight">\(B\)</span>
+the distances between locations. Minimizing the objective places facilities
+that exchange large flows closer together. For graph matching, maximize
+the overlap of two adjacency matrices.</p>
 <section id="choosing-a-method">
 <h2>Choosing a method<a class="headerlink" href="#choosing-a-method" title="Link to this heading">#</a></h2>
 <div class="pst-scrollable-table-container"><table class="table">
 <thead>
-<tr class="row-odd"><th class="head"><p>method</p></th>
-<th class="head"><p>kind</p></th>
-<th class="head"><p>use it for</p></th>
+<tr class="row-odd"><th class="head"><p>Method</p></th>
+<th class="head"><p>Strategy</p></th>
+<th class="head"><p>When to use it</p></th>
 </tr>
 </thead>
 <tbody>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">&quot;faq&quot;</span></code> (default)</p></td>
-<td><p>heuristic</p></td>
-<td><p>most problems, any size. Same results as SciPy’s FAQ, 2–20 times faster</p></td>
+<td><p>Frank–Wolfe heuristic</p></td>
+<td><p>Start here for a quick candidate solution.</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">&quot;aa&quot;</span></code></p></td>
-<td><p>heuristic</p></td>
-<td><p>a different heuristic, e.g. as a second opinion or for restarts</p></td>
+<td><p>Alternating heuristic</p></td>
+<td><p>Try a second approach with optional pairwise swap refinement.</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">&quot;bb&quot;</span></code></p></td>
-<td><p>exact</p></td>
-<td><p>the proven optimum when it is within reach: about 16 nodes for dense random matrices, larger for structured ones</p></td>
+<td><p>Branch and bound</p></td>
+<td><p>Search for the optimum when the number of unmatched nodes is small.</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">&quot;bf&quot;</span></code></p></td>
-<td><p>exact</p></td>
-<td><p>tiny problems (up to about 12 nodes) and checking other methods</p></td>
+<td><p>Brute force</p></td>
+<td><p>Check small instances by evaluating every feasible permutation.</p></td>
 </tr>
 </tbody>
 </table>
 </div>
+<p>Neither heuristic guarantees a global optimum. Both exact search algorithms
+can take factorial time. Their numerical limits are described below.</p>
 <div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">assignite</span><span class="w"> </span><span class="kn">import</span> <span class="n">quadratic_assignment</span>
 
 <span class="n">rng</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">random</span><span class="o">.</span><span class="n">default_rng</span><span class="p">(</span><span class="mi">0</span><span class="p">)</span>
-<span class="n">A</span><span class="p">,</span> <span class="n">B</span> <span class="o">=</span> <span class="n">rng</span><span class="o">.</span><span class="n">random</span><span class="p">((</span><span class="mi">10</span><span class="p">,</span> <span class="mi">10</span><span class="p">)),</span> <span class="n">rng</span><span class="o">.</span><span class="n">random</span><span class="p">((</span><span class="mi">10</span><span class="p">,</span> <span class="mi">10</span><span class="p">))</span>
-
-<span class="n">heuristic</span> <span class="o">=</span> <span class="n">quadratic_assignment</span><span class="p">(</span><span class="n">A</span><span class="p">,</span> <span class="n">B</span><span class="p">)</span>  <span class="c1"># FAQ</span>
-<span class="n">exact</span> <span class="o">=</span> <span class="n">quadratic_assignment</span><span class="p">(</span><span class="n">A</span><span class="p">,</span> <span class="n">B</span><span class="p">,</span> <span class="n">method</span><span class="o">=</span><span class="s2">"bb"</span><span class="p">)</span>  <span class="c1"># proven optimum</span>
-<span class="n">heuristic</span><span class="o">.</span><span class="n">fun</span> <span class="o">&gt;=</span> <span class="n">exact</span><span class="o">.</span><span class="n">fun</span>  <span class="c1"># True</span>
+<span class="n">flows</span><span class="p">,</span> <span class="n">distances</span> <span class="o">=</span> <span class="n">rng</span><span class="o">.</span><span class="n">integers</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">10</span><span class="p">,</span> <span class="n">size</span><span class="o">=</span><span class="p">(</span><span class="mi">2</span><span class="p">,</span> <span class="mi">8</span><span class="p">,</span> <span class="mi">8</span><span class="p">))</span>
+<span class="n">candidate</span> <span class="o">=</span> <span class="n">quadratic_assignment</span><span class="p">(</span><span class="n">flows</span><span class="p">,</span> <span class="n">distances</span><span class="p">)</span>
+<span class="n">search</span> <span class="o">=</span> <span class="n">quadratic_assignment</span><span class="p">(</span><span class="n">flows</span><span class="p">,</span> <span class="n">distances</span><span class="p">,</span> <span class="n">method</span><span class="o">=</span><span class="s2">"bb"</span><span class="p">)</span>
+<span class="k">assert</span> <span class="n">search</span><span class="o">.</span><span class="n">fun</span> <span class="o">&lt;=</span> <span class="n">candidate</span><span class="o">.</span><span class="n">fun</span>
 </pre></div>
 </div>
-<p>Every method returns an <code class="docutils literal notranslate"><span class="pre">OptimizeResult</span></code> with the permutation <code class="docutils literal notranslate"><span class="pre">col_ind</span></code>, its
-value <code class="docutils literal notranslate"><span class="pre">fun</span></code>, and <code class="docutils literal notranslate"><span class="pre">nit</span></code>: iterations, or the number of permutations (<code class="docutils literal notranslate"><span class="pre">&quot;bf&quot;</span></code>) or
-branching nodes (<code class="docutils literal notranslate"><span class="pre">&quot;bb&quot;</span></code>) examined.</p>
+<p>The result maps node <code class="docutils literal notranslate"><span class="pre">i</span></code> in A to <code class="docutils literal notranslate"><span class="pre">col_ind[i]</span></code> in B. Its <code class="docutils literal notranslate"><span class="pre">fun</span></code> is the score
+of that mapping, including all fixed pairs. For the heuristics, <code class="docutils literal notranslate"><span class="pre">nit</span></code>
+counts iterations. For brute force it counts permutations evaluated.
+For branch and bound it counts visited search nodes, including nodes
+within enumerated subtrees. It can be zero if all prefixes are pruned.
+All methods report zero when every node is fixed.</p>
+</section>
+<section id="inputs-and-precision">
+<h2>Inputs and precision<a class="headerlink" href="#inputs-and-precision" title="Link to this heading">#</a></h2>
+<p>Use equally sized square matrices of finite real numbers or booleans.
+The solvers search in <code class="docutils literal notranslate"><span class="pre">float64</span></code>, so rounding can affect close decisions.
+They scale very large values for the search and compute <code class="docutils literal notranslate"><span class="pre">fun</span></code> on the
+original inputs. If the score overflows, rescale the matrices before solving.</p>
+<p>For integer and boolean matrices, <code class="docutils literal notranslate"><span class="pre">fun</span></code> uses integer arithmetic. Brute force
+and branch and bound also check that the search fits their supported
+integer range. See the <a class="reference internal" href="../generated/assignite.quadratic_assignment.html#assignite.quadratic_assignment" title="assignite.quadratic_assignment"><code class="xref py py-func docutils literal notranslate"><span class="pre">API</span> <span class="pre">reference</span></code></a>
+for the bound.</p>
+</section>
+<section id="fixed-pairs-and-initial-permutations">
+<h2>Fixed pairs and initial permutations<a class="headerlink" href="#fixed-pairs-and-initial-permutations" title="Link to this heading">#</a></h2>
+<p>Every method accepts zero-based <code class="docutils literal notranslate"><span class="pre">partial_match</span></code> pairs. Each column must
+contain unique indices. Use integer arrays or finite, integer-valued
+floats. Fractional indices raise <code class="docutils literal notranslate"><span class="pre">ValueError</span></code>.</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">options</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"partial_match"</span><span class="p">:</span> <span class="p">[[</span><span class="mi">0</span><span class="p">,</span> <span class="mi">2</span><span class="p">]],</span> <span class="s2">"P0"</span><span class="p">:</span> <span class="p">[</span><span class="mi">1</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">2</span><span class="p">]}</span>
+<span class="n">res</span> <span class="o">=</span> <span class="n">quadratic_assignment</span><span class="p">(</span><span class="n">flows</span><span class="p">[:</span><span class="mi">4</span><span class="p">,</span> <span class="p">:</span><span class="mi">4</span><span class="p">],</span> <span class="n">distances</span><span class="p">[:</span><span class="mi">4</span><span class="p">,</span> <span class="p">:</span><span class="mi">4</span><span class="p">],</span> <span class="n">method</span><span class="o">=</span><span class="s2">"bb"</span><span class="p">,</span> <span class="n">options</span><span class="o">=</span><span class="n">options</span><span class="p">)</span>
+<span class="k">assert</span> <span class="n">res</span><span class="o">.</span><span class="n">col_ind</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">==</span> <span class="mi">2</span>
+</pre></div>
+</div>
+<p>Here the remaining A nodes are <code class="docutils literal notranslate"><span class="pre">[1,</span> <span class="pre">2,</span> <span class="pre">3]</span></code> and the remaining B nodes are
+<code class="docutils literal notranslate"><span class="pre">[0,</span> <span class="pre">1,</span> <span class="pre">3]</span></code>. For <code class="docutils literal notranslate"><span class="pre">&quot;bb&quot;</span></code> and <code class="docutils literal notranslate"><span class="pre">&quot;aa&quot;</span></code>, the entries of <code class="docutils literal notranslate"><span class="pre">P0</span></code> index that sorted
+list of B nodes. The example starts with the full mapping <code class="docutils literal notranslate"><span class="pre">[2,</span> <span class="pre">1,</span> <span class="pre">0,</span> <span class="pre">3]</span></code>.
+Only the fixed pair must survive the search. FAQ accepts a doubly
+stochastic matrix as its array-valued <code class="docutils literal notranslate"><span class="pre">P0</span></code>.</p>
 </section>
 <section id="graph-matching">
 <h2>Graph matching<a class="headerlink" href="#graph-matching" title="Link to this heading">#</a></h2>
-<p>Pass <code class="docutils literal notranslate"><span class="pre">maximize=True</span></code>. FAQ from its default starting point depends heavily on
-how ties are broken in graph problems, so run a few randomized restarts and
-keep the best:</p>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">results</span> <span class="o">=</span> <span class="p">[</span>
+<p>FAQ follows the same algorithm as <a class="reference external" href="https://docs.scipy.org/doc/scipy/reference/generated/scipy.optimize.quadratic_assignment.html#scipy.optimize.quadratic_assignment" title="(in SciPy v1.18.0)"><code class="xref py py-func docutils literal notranslate"><span class="pre">scipy.optimize.quadratic_assignment()</span></code></a>
+with <code class="docutils literal notranslate"><span class="pre">method=&quot;faq&quot;</span></code>. Tie-breaking and rounding can change the final
+objective. For graphs with many ties, try several randomized starts and
+keep the highest score.</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">edges</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">triu</span><span class="p">(</span><span class="n">rng</span><span class="o">.</span><span class="n">random</span><span class="p">((</span><span class="mi">10</span><span class="p">,</span> <span class="mi">10</span><span class="p">))</span> <span class="o">&lt;</span> <span class="mf">0.3</span><span class="p">,</span> <span class="n">k</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
+<span class="n">A</span> <span class="o">=</span> <span class="n">edges</span> <span class="o">|</span> <span class="n">edges</span><span class="o">.</span><span class="n">T</span>
+<span class="n">order</span> <span class="o">=</span> <span class="n">rng</span><span class="o">.</span><span class="n">permutation</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">A</span><span class="p">))</span>
+<span class="n">B</span> <span class="o">=</span> <span class="n">A</span><span class="p">[</span><span class="n">np</span><span class="o">.</span><span class="n">ix_</span><span class="p">(</span><span class="n">order</span><span class="p">,</span> <span class="n">order</span><span class="p">)]</span>
+<span class="n">results</span> <span class="o">=</span> <span class="p">[</span>
     <span class="n">quadratic_assignment</span><span class="p">(</span><span class="n">A</span><span class="p">,</span> <span class="n">B</span><span class="p">,</span> <span class="n">options</span><span class="o">=</span><span class="p">{</span><span class="s2">"maximize"</span><span class="p">:</span> <span class="kc">True</span><span class="p">,</span> <span class="s2">"P0"</span><span class="p">:</span> <span class="s2">"randomized"</span><span class="p">,</span> <span class="s2">"rng"</span><span class="p">:</span> <span class="n">seed</span><span class="p">})</span>
     <span class="k">for</span> <span class="n">seed</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="mi">10</span><span class="p">)</span>
 <span class="p">]</span>
 <span class="n">best</span> <span class="o">=</span> <span class="nb">max</span><span class="p">(</span><span class="n">results</span><span class="p">,</span> <span class="n">key</span><span class="o">=</span><span class="k">lambda</span> <span class="n">res</span><span class="p">:</span> <span class="n">res</span><span class="o">.</span><span class="n">fun</span><span class="p">)</span>
+<span class="n">shared_edges</span> <span class="o">=</span> <span class="n">best</span><span class="o">.</span><span class="n">fun</span> <span class="o">//</span> <span class="mi">2</span>  <span class="c1"># Each undirected edge contributes twice.</span>
 </pre></div>
 </div>
 </section>
-<section id="fixed-pairs">
-<h2>Fixed pairs<a class="headerlink" href="#fixed-pairs" title="Link to this heading">#</a></h2>
-<p><code class="docutils literal notranslate"><span class="pre">partial_match</span></code> fixes some of the matches, given as rows of
-<code class="docutils literal notranslate"><span class="pre">(node</span> <span class="pre">in</span> <span class="pre">A,</span> <span class="pre">node</span> <span class="pre">in</span> <span class="pre">B)</span></code>. Every method supports it.</p>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">seeds</span> <span class="o">=</span> <span class="p">[[</span><span class="mi">0</span><span class="p">,</span> <span class="mi">3</span><span class="p">],</span> <span class="p">[</span><span class="mi">5</span><span class="p">,</span> <span class="mi">1</span><span class="p">]]</span>  <span class="c1"># A's node 0 goes to B's node 3, A's node 5 to B's node 1</span>
-<span class="n">quadratic_assignment</span><span class="p">(</span><span class="n">A</span><span class="p">,</span> <span class="n">B</span><span class="p">,</span> <span class="n">method</span><span class="o">=</span><span class="s2">"bb"</span><span class="p">,</span> <span class="n">options</span><span class="o">=</span><span class="p">{</span><span class="s2">"partial_match"</span><span class="p">:</span> <span class="n">seeds</span><span class="p">})</span>
-</pre></div>
-</div>
-</section>
-<section id="methods-in-detail">
-<h2>Methods in detail<a class="headerlink" href="#methods-in-detail" title="Link to this heading">#</a></h2>
-<p><strong>FAQ</strong> (Fast Approximate QAP, Vogelstein et al. 2015) relaxes the permutation
-to a doubly stochastic matrix and runs Frank-Wolfe on it. assignite takes the
-same steps as SciPy but each costs far less: the gradient is updated
-incrementally instead of recomputed (2 matrix products per step instead of 6,
-and fewer when the step changes little), the step size comes for free from
-those gradients, and every linear assignment subproblem is warm-started.</p>
-<p><strong>Alternating algorithm</strong> fixes one side of the bilinear relaxation and solves
-for the other, alternating until nothing improves, then polishes the result
-with a 2-exchange local search that updates all swap gains in <span class="math notranslate nohighlight">\(O(n^2)\)</span> per move.</p>
-<p><strong>Branch and bound</strong> searches over partial assignments, pruning with the
-Gilmore-Lawler bound computed with assignite’s own linear assignment solver,
-in parallel, starting from the FAQ solution.</p>
-<p><strong>Brute force</strong> enumerates all <span class="math notranslate nohighlight">\(n!\)</span> permutations in constant time per
-permutation, in parallel.</p>
+<section id="how-the-methods-work">
+<h2>How the methods work<a class="headerlink" href="#how-the-methods-work" title="Link to this heading">#</a></h2>
+<p><strong>FAQ</strong> relaxes the permutation to a doubly stochastic matrix. It updates
+the gradient incrementally and reuses column prices across successive
+linear assignment problems. The gradients determine the step size.</p>
+<p><strong>The alternating algorithm</strong> fixes one side of a bilinear relaxation and
+solves for the other. By default, a local search then tries pairwise swaps
+and updates the swap gains in <span class="math notranslate nohighlight">\(O(n^2)\)</span> per move.</p>
+<p><strong>Branch and bound</strong> uses a Gilmore–Lawler lower bound computed with the
+linear assignment solver. By default, FAQ and local search supply the
+initial solution. Passing <code class="docutils literal notranslate"><span class="pre">P0</span></code> replaces that initialization.</p>
+<p><strong>Brute force</strong> enumerates all <span class="math notranslate nohighlight">\(k!\)</span> permutations of the <span class="math notranslate nohighlight">\(k\)</span> unmatched
+nodes. Both search methods accept a positive <code class="docutils literal notranslate"><span class="pre">workers</span></code> count to control
+parallelism.</p>
 </section>
 </section>
 
@@ -583,9 +607,10 @@ permutation, in parallel.</p>
   <nav id="pst-page-toc-nav" class="page-toc" aria-labelledby="pst-page-navigation-heading-2">
     <ul class="pst-show_toc_level nav section-nav flex-column">
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#choosing-a-method">Choosing a method</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#inputs-and-precision">Inputs and precision</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#fixed-pairs-and-initial-permutations">Fixed pairs and initial permutations</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#graph-matching">Graph matching</a></li>
-<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#fixed-pairs">Fixed pairs</a></li>
-<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#methods-in-detail">Methods in detail</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#how-the-methods-work">How the methods work</a></li>
 </ul>
   </nav></div>
 

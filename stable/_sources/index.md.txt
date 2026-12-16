@@ -1,10 +1,10 @@
 # assignite
 
-Fast solvers for assignment problems, with a SciPy-compatible API.
+Assignment solvers with C++ kernels and a SciPy-style Python API.
 
-- **Linear assignment** ({func}`~assignite.linear_sum_assignment`): a vectorized
-  Jonker-Volgenant solver, several times faster than SciPy's.
-- **Quadratic assignment** ({func}`~assignite.quadratic_assignment`): FAQ, an
+- **Linear assignment** ({func}`~assignite.linear_sum_assignment`) uses a vectorized
+  Jonker-Volgenant solver for square and rectangular matrices.
+- **Quadratic assignment** ({func}`~assignite.quadratic_assignment`) offers FAQ, an
   alternating algorithm, brute force and branch and bound.
 
 ```python
