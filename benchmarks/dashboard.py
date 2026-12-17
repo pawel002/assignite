@@ -3,11 +3,13 @@
 import argparse
 import json
 import math
+from collections import defaultdict
 from html import escape
 from pathlib import Path
 from statistics import median
 
 from benchmarks._datasets import LAP, QAPLIB, ROOT
+from packaging.version import InvalidVersion, Version
 from suite import SAMPLES, SCHEMA, cases
 
 SUBMISSIONS = ROOT / "submissions"
@@ -53,9 +55,7 @@ def render(name, report):
     meta = report.get("environment", {})
     revision = str(meta.get("revision") or "unknown")[:8]
     title = f"{name} · {meta.get('cpu', '?')} · {meta.get('os', '?')} · {revision}"
-    versions = " · ".join(
-        f"{k} {meta[k]}" for k in ("python", "assignite", "numpy", "scipy") if k in meta
-    )
+    versions = " · ".join(f"{k} {meta[k]}" for k in ("python", "numpy", "scipy") if k in meta)
     html = [
         f"<details><summary>{escape(title)}</summary><p>{escape(versions)}</p>",
         '<div style="overflow-x:auto"><table class="table"><thead><tr>',
@@ -88,12 +88,25 @@ def add_results(app, pagename, templatename, context, doctree):
     if pagename != "benchmarks":
         return
 
-    # Historical reports describe their own inputs and sampling protocol.
-    paths = sorted(SUBMISSIONS.glob("*.json"))
-    if not paths:
-        context["body"] += "<p>No community results yet.</p>"
-    for path in paths:
-        context["body"] += render(path.stem, json.loads(path.read_text(encoding="utf-8")))
+    current = Version(app.config.release)
+    groups = defaultdict(list)
+    for path in sorted(SUBMISSIONS.glob("*.json")):
+        report = json.loads(path.read_text(encoding="utf-8"))
+        try:
+            version = Version(report.get("environment", {}).get("assignite", ""))
+        except (InvalidVersion, TypeError):
+            version = None
+        groups[version].append(render(path.stem, report))
+
+    unknown = groups.pop(None, [])
+    for version in sorted(set(groups) | {current}, reverse=True):
+        label = "Current version" if version == current else "Historical"
+        if version > current:
+            label = "Newer than this documentation"
+        context["body"] += f"<h2>assignite {version} · {label}</h2>"
+        context["body"] += "".join(groups[version]) or "<p>No reports for this version yet.</p>"
+    if unknown:
+        context["body"] += "<h2>Unknown version</h2>" + "".join(unknown)
 
 
 if __name__ == "__main__":

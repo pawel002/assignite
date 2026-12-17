@@ -2,6 +2,7 @@
 
 import json
 import subprocess
+from types import SimpleNamespace
 
 import pytest
 from benchmarks._datasets import LAP, QAPLIB
@@ -57,9 +58,30 @@ def test_reports(tmp_path):
     assert "MiB" not in html
     assert not (tmp_path / "summary.csv").exists()
     markdown = (tmp_path / "summary.md").read_text(encoding="utf-8")
+    assert f"assignite {data['environment']['assignite']}" in markdown
     assert "Failed cases: 0" in markdown
     assert "Median µs" in markdown and "MiB" not in markdown
     assert markdown.count("1000.000") == len(data["results"])
+
+
+def dashboard_html(release):
+    app = SimpleNamespace(config=SimpleNamespace(release=release))
+    context = {"body": ""}
+    add_results(app, "benchmarks", None, context, None)
+    return context["body"]
+
+
+def test_version_groups(tmp_path, monkeypatch):
+    monkeypatch.setattr("dashboard.SUBMISSIONS", tmp_path)
+    for name, version in [("a", "0.9.0"), ("b", "0.10.0"), ("c", "0.10.0"), ("d", None)]:
+        data = report()
+        data["environment"].update(assignite=version, revision=name * 40)
+        (tmp_path / f"{name}.json").write_text(json.dumps(data))
+
+    html = dashboard_html("0.10.0")
+    assert html.count("0.10.0 · Current version") == 1
+    assert html.index("0.10.0") < html.index("0.9.0 · Historical") < html.index("Unknown version")
+    assert "bbbbbbbb</summary>" in html and "cccccccc</summary>" in html
 
 
 def test_historical_report_renders_without_current_validation(tmp_path, monkeypatch):
@@ -69,9 +91,10 @@ def test_historical_report_renders_without_current_validation(tmp_path, monkeypa
     old["results"] = [dict(old["results"][0], instance="retired", samples=[0.002])]
     (tmp_path / "historic.json").write_text(json.dumps(old))
 
-    context = {"body": ""}
-    add_results(None, "benchmarks", None, context, None)
-    assert "retired" in context["body"] and "2000.00" in context["body"]
+    html = dashboard_html("2.0.0")
+    assert "2.0.0 · Current version</h2><p>No reports" in html
+    assert "1 · Historical" in html
+    assert "retired" in html and "2000.00" in html
     with pytest.raises(ValueError, match="schema"):
         validate(old)
 

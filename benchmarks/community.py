@@ -20,7 +20,7 @@ def write_reports(output, report):
     (output / "report.json").write_text(json.dumps(report, indent=2, allow_nan=False) + "\n")
     meta = report["environment"]
     lines = [
-        "# Assignment benchmarks",
+        f"# assignite {meta['assignite']} benchmarks",
         "",
         f"{meta['cpu']} · {meta['os']} · {meta['ram_gib']} GiB · {meta['revision']}",
         "",
