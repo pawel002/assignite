@@ -4,12 +4,12 @@ Every benchmark is parametrized by `solver`, so assignite is timed side by
 side with scipy.optimize.linear_sum_assignment as a baseline.
 """
 
-from concurrent.futures import ThreadPoolExecutor, wait
+from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
 
 from ._datasets import LAP, load_lap
-from .common import Benchmark, is_xslow, safe_import
+from .common import SEEDS, WORKERS, Benchmark, is_xslow, safe_import
 
 SOLVERS = {}
 
@@ -161,7 +161,7 @@ class LinearAssignmentMaximize(Benchmark):
 class ParallelLinearAssignment(Benchmark):
     shape = (100, 100)
     param_names = ["solver", "threads"]
-    params = [SOLVER_NAMES, [1, 2, 4]]
+    params = [SOLVER_NAMES, WORKERS]
 
     def setup(self, solver, threads):
         self.solve = get_solver(solver)
@@ -170,7 +170,7 @@ class ParallelLinearAssignment(Benchmark):
 
     def time_evaluation(self, solver, threads):
         with ThreadPoolExecutor(max_workers=threads) as pool:
-            wait({pool.submit(self.solve, cost_matrix) for cost_matrix in self.cost_matrices})
+            list(pool.map(self.solve, self.cost_matrices))
 
 
 class LinearAssignmentFloat32(Benchmark):
@@ -368,3 +368,14 @@ class LapMemoryLayout(Benchmark):
 
     def peakmem_solve(self, solver, layout, maximize):
         self.solve(self.cost_matrix, maximize=maximize)
+
+
+class LapSeeded(_SingleSolve):
+    """Compare solvers on independent samples of the same distribution."""
+
+    param_names = ["solver", "kind", "seed"]
+    params = [SOLVER_NAMES, ["uniform", "spatial"], SEEDS]
+
+    def setup(self, solver, kind, seed):
+        self.solve = get_solver(solver)
+        self.cost_matrix = COST_FUNCS[kind](np.random.default_rng(seed), (256, 256))

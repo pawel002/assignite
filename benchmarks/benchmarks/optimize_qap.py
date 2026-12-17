@@ -7,7 +7,7 @@ Measure exact search time and the number of nodes explored by branch and bound.
 import numpy as np
 
 from ._datasets import QAPLIB, load_qaplib
-from .common import Benchmark, safe_import
+from .common import SEEDS, WORKERS, Benchmark, safe_import
 
 with safe_import():
     from assignite import quadratic_assignment as assignite_qap
@@ -16,8 +16,8 @@ with safe_import():
     from scipy.optimize import quadratic_assignment as scipy_qap
 
 
-def make_instance(kind, n):
-    rng = np.random.default_rng(n)
+def make_instance(kind, n, seed=None):
+    rng = np.random.default_rng(n if seed is None else seed)
     if kind == "uniform":
         return rng.uniform(0, 1, (n, n)), rng.uniform(0, 1, (n, n)), False
     if kind == "qaplib-like":  # flows between facilities on a grid
@@ -159,7 +159,7 @@ class QapExactSearch(Benchmark):
     """Compare exact solvers on the same integer problems and worker budgets."""
 
     param_names = ["method", "kind", "fixed", "workers"]
-    params = [["bf", "bb"], ["dense", "grid"], [0, 2], [1, 4]]
+    params = [["bf", "bb"], ["dense", "grid"], [0, 2], WORKERS]
 
     def setup(self, method, kind, fixed, workers):
         self.method = method
@@ -270,3 +270,21 @@ class QapLibBranchBound(Benchmark):
         return result.nit
 
     track_nodes.unit = "nodes"
+
+
+class QapSeeded(Benchmark):
+    """Vary the input while keeping the solver start fixed."""
+
+    param_names = ["solver", "kind", "seed"]
+    params = [list(SOLVERS), ["uniform", "qaplib-like"], SEEDS]
+
+    def setup(self, solver, kind, seed):
+        self.solve = get_solver(solver)
+        self.A, self.B, _ = make_instance(kind, 64, seed)
+        self.options = {"rng": 42}
+
+    def time_solve(self, *args):
+        self.solve(self.A, self.B, self.options)
+
+    def track_score(self, *args):
+        return self.solve(self.A, self.B, self.options).fun
