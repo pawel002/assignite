@@ -2,6 +2,8 @@
 
 import os
 
+WORKERS = [1, 2, 4]
+
 
 class Benchmark:
     """Base class with sensible options."""

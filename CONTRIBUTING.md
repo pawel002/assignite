@@ -26,7 +26,7 @@ uvx pre-commit run --all-files  # or run them once
 
 ## Documentation
 
-The docs are written in Markdown under `docs/`; the API reference is generated
+The docs are written in Markdown under `docs/`. The API reference is generated
 from the docstrings. Build them with warnings as errors, as CI does:
 
 ```bash
@@ -49,22 +49,48 @@ uv run pytest --doctest-modules --pyargs assignite._lap assignite._qap
 
 ## Benchmarks
 
-Benchmarks use [asv](https://asv.readthedocs.io) and time assignite side by
-side with SciPy's `linear_sum_assignment` and `quadratic_assignment` as
-baselines.
+### Community benchmarks
+
+Anyone can contribute a benchmark report without changing the library.
+Start from a clean checkout with uv and a C++17 compiler installed.
+Close other workloads and run from the repository root.
 
 ```bash
-uv sync --group bench
-cd benchmarks
-uv run asv machine --yes                      # once per machine
-
-uv run asv run --python=same --quick          # quick run against the dev environment
-uv run asv continuous main HEAD               # compare two commits, each built from scratch
-uv run asv run --python=same -b "Quadratic"   # only benchmarks matching a pattern
-uv run asv publish && uv run asv preview      # browse the results
+uv run --locked --group bench benchmarks/community.py
 ```
 
-Set `ASSIGNITE_XSLOW=1` to add the 1000 and 2000 sizes.
+The runner downloads and verifies [LAP and QAPLIB inputs](benchmarks/datasets/manifest.toml)
+and caches them in `benchmarks/data/`. Open
+`benchmarks/results/community/summary.md` to compare runtime and scores
+with SciPy. Keep `errors.log` private because it may contain local paths.
+
+#### Share your results
+
+1. After a successful run, review the hardware and software details in
+   `benchmarks/results/community/report.json`. These details will be public.
+2. Copy the file to `benchmarks/submissions/` with a unique name such as
+   `<github-handle>-<cpu>-<short-commit>.json`.
+3. Validate the new file with
+   `uv run --group bench benchmarks/dashboard.py benchmarks/submissions/<filename>.json`.
+4. Commit only your JSON file on a branch and open a pull request. Mention
+   your hardware, power settings and any custom compiler flags.
+
+Accepted reports appear on the community benchmark dashboard.
+
+### ASV suite
+
+From `benchmarks/`, use [ASV](https://asv.readthedocs.io) for focused runs.
+Use `-b` to filter benchmarks and `ASSIGNITE_XSLOW=1` for larger inputs.
+Use `-b peakmem` to measure peak process memory. ASV skips uncached datasets
+and unavailable optional solvers.
+
+```bash
+uv run --group bench asv machine --yes
+uv run python download.py
+uv run --group bench asv run --python=same --quick -b LapScaling
+uv run --group bench --with lap --with ortools asv run --python=same --quick -b 'Lap.*Solvers'
+uv run --group bench asv continuous main HEAD
+```
 
 ## Pull requests
 

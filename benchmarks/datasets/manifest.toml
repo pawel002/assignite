@@ -1,0 +1,97 @@
+# QAPLIB by R. E. Burkard, E. Çela, S. E. Karisch and F. Rendl.
+# https://qaplib.mgi.polymtl.ca/
+[qaplib]
+revision = "9045465b65c25230d3235f81aced5cb090a03c62"
+sources = [
+    "https://raw.githubusercontent.com/0816keisuke/qaplib/{revision}/instance",
+    "https://cdn.jsdelivr.net/gh/0816keisuke/qaplib@{revision}/instance",
+]
+
+[qaplib.instances.chr12a]
+size = 12
+optimum = 9552
+data_sha256 = "2dfb8b92a112150f9ad543e7839011fe7edb776f5bee0e341c7ce7c2facfb39b"
+
+[qaplib.instances.nug12]
+size = 12
+optimum = 578
+data_sha256 = "968bc950f443c56f2ee698c56c7424eae114e5c1c5493f3629e67a978732d305"
+
+[qaplib.instances.tai12a]
+size = 12
+optimum = 224416
+data_sha256 = "a09c05a5781c5da6ba5f2243d5c9e87f163449b153e3b6d43ee9cab8253918e5"
+
+[qaplib.instances.tai12b]
+size = 12
+optimum = 39464925
+data_sha256 = "f3cc6cbc63eee01b52319682004b847e631db12a7a0cf01e3b8997fb973e2119"
+
+[qaplib.instances.tai20a]
+size = 20
+optimum = 703482
+data_sha256 = "f10601ac426cf4fa8468cb5b06c356f3d71bbc89e11659cd4ed4cbb81e8207bd"
+
+[qaplib.instances.nug30]
+size = 30
+optimum = 6124
+data_sha256 = "7c9028290a115f3f0db541a483d8be33df10c07306ae00aca740bd2c8c85d6a4"
+
+# vOptLib 3AP: first cost matrix, minimized independently.
+# Reference costs are the minima of column one in 3AP/Y/resE{size}.txt.
+[lap.sources.vopt]
+revision = "958c079f2ef630d0cf4a8c19ca0930e0a76fcaac"
+sources = [
+    "https://raw.githubusercontent.com/vOptSolver/vOptLib/{revision}/LAP%20(working%20on%20it)/3AP/instances",
+    "https://cdn.jsdelivr.net/gh/vOptSolver/vOptLib@{revision}/LAP%20(working%20on%20it)/3AP/instances",
+]
+
+# gatagat/lap: floating-point regression case, reference in lap/tests/test_utils.py.
+[lap.sources.eps]
+revision = "1eb651b14b94a426e5c6db834b4b657c7aaea7f8"
+sources = [
+    "https://raw.githubusercontent.com/gatagat/lap/{revision}/lap/tests",
+    "https://cdn.jsdelivr.net/gh/gatagat/lap@{revision}/lap/tests",
+]
+
+[lap.instances.vopt10]
+source = "vopt"
+file = "3AP10-1A20.dat"
+size = 10
+optimum = 9
+data_sha256 = "d9725d77dc271c8015be0348f1efde8b5ec512a23ee5836fdf7d8a688f9e64b7"
+
+[lap.instances.vopt20]
+source = "vopt"
+file = "3AP20-1A20.dat"
+size = 20
+optimum = 18
+data_sha256 = "d9efd4bb0f9db3d9f0a25361032febc1f6ce21266548f737c4d3be2089ea6077"
+
+[lap.instances.vopt30]
+source = "vopt"
+file = "3AP30-1A20.dat"
+size = 30
+optimum = 20
+data_sha256 = "1b324ded8aee21966fd2cb63ad523d13b1bba24048762d64defd2221ab5bf550"
+
+[lap.instances.vopt40]
+source = "vopt"
+file = "3AP40-1A20.dat"
+size = 40
+optimum = 15
+data_sha256 = "d07016015ed8828d639f4a47389607eeb05c1939592a04aaddb6d0a375784b9a"
+
+[lap.instances.vopt50]
+source = "vopt"
+file = "3AP50-1A20.dat"
+size = 50
+optimum = 9
+data_sha256 = "9894baff8c9c11365d0905d5571c22eaac7d53239e62069f79291edc43078ab1"
+
+[lap.instances.eps368]
+source = "eps"
+file = "cost_eps.csv.gz"
+size = 368
+optimum = 224.8899507294651
+data_sha256 = "1b691b1995f646d0742d5a00e3036dfa01aaa8f0e02854b63356196791826610"

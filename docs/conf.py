@@ -64,3 +64,13 @@ html_context = {
     "github_version": "main",
     "doc_path": "docs",
 }
+
+
+def setup(app):
+    import sys
+    from pathlib import Path
+
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "benchmarks"))
+    from dashboard import add_results
+
+    app.connect("html-page-context", add_results)

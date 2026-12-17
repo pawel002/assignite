@@ -231,6 +231,7 @@ build-install/
 .vscode/
 
 # asv benchmarks
+benchmarks/data/
 benchmarks/env/
 benchmarks/results/
 benchmarks/html/
