@@ -56,16 +56,12 @@ Failed cases: {report["failures"]}
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--synthetic", action="store_true")
-    args = parser.parse_args()
-
     OUTPUT.mkdir(parents=True, exist_ok=True)
     print(f"Writing results to {OUTPUT}", flush=True)
     log = OUTPUT / "errors.log"
 
     with log.open("w", encoding="utf-8") as errors, redirect_stderr(errors):
-        failures = run(args.synthetic)
+        failures = run()
 
     if failures:
         print(log.read_text(encoding="utf-8"), file=sys.stderr)
@@ -73,14 +69,14 @@ def main():
     return int(bool(failures))
 
 
-def run(synthetic):
+def run():
     for prefix in ("OPENBLAS", "MKL", "OMP", "BLIS", "NUMEXPR"):
         os.environ[prefix + "_NUM_THREADS"] = "1"
 
     os.environ["VECLIB_MAXIMUM_THREADS"] = "1"
     report = dict(schema=1, environment=collect_environment(), failures=0, results=[])
-    missing = set() if synthetic else download_all()
-    for family, instance, solver in cases(synthetic):
+    missing = download_all()
+    for family, instance, solver in cases():
         if instance in missing:
             report["failures"] += 1
             continue
@@ -103,4 +99,5 @@ def run(synthetic):
 
 
 if __name__ == "__main__":
+    argparse.ArgumentParser(description=__doc__).parse_args()
     sys.exit(main())

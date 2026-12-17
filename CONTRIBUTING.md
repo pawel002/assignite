@@ -72,9 +72,7 @@ To contribute, copy only a successful full `report.json` to
 with the JSON and mention the hardware, power mode and any custom build flags.
 The docs dashboard includes accepted submissions after deployment.
 
-Pull requests run the seeded cases on the base and proposed merge using
-one environment. CI warns when the median of the three per-seed runtime
-ratios shows a slowdown of at least 20%. Recheck warnings on a quiet machine.
+CI checks the benchmark tools and submitted reports without timing solvers.
 Run the offline tool tests with `uv run --group bench pytest benchmarks/tests`.
 
 ### ASV suite

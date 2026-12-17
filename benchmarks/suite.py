@@ -1,4 +1,4 @@
-"""Fixed community workload shared by the runner, CI and submission checks."""
+"""Fixed community workload shared by the runner and submission checks."""
 
 from benchmarks._datasets import LAP, QAPLIB
 from benchmarks.common import SEEDS
@@ -6,18 +6,14 @@ from benchmarks.common import SEEDS
 SAMPLES = 7
 
 
-def cases(synthetic=False):
+def cases():
     for family, group, solvers in [
         ("lap", LAP, ["assignite", "scipy"]),
         ("qap", QAPLIB, ["assignite-faq", "assignite-aa", "scipy-faq"]),
     ]:
-        for seed in SEEDS:
+        for instance in [*SEEDS, *group["instances"]]:
             for solver in solvers:
-                yield family, str(seed), solver
-        if not synthetic:
-            for name in group["instances"]:
-                for solver in solvers:
-                    yield family, name, solver
+                yield family, str(instance), solver
 
 
 def check_permutation(indices, n):

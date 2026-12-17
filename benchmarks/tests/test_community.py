@@ -1,10 +1,8 @@
-"""Offline checks for community reports and the regression job."""
+"""Offline checks for community reports."""
 
 import csv
 import json
 import subprocess
-import sys
-from copy import deepcopy
 
 import numpy as np
 import pytest
@@ -13,12 +11,11 @@ from benchmarks.common import SEEDS
 from benchmarks.optimize_lap import LapSeeded
 from benchmarks.optimize_qap import QapSeeded
 from community import main, write_reports
-from compare import compare
 from dashboard import render, validate
 from suite import SAMPLES, cases
 
 
-def report(synthetic=False):
+def report():
     meta = dict(
         cpu="<cpu>",
         os="OS",
@@ -33,7 +30,7 @@ def report(synthetic=False):
         ram_gib=16,
     )
     results = []
-    for family, instance, solver in cases(synthetic):
+    for family, instance, solver in cases():
         score = 1
         gap = None
         if not instance.isdecimal():
@@ -109,38 +106,19 @@ def test_missing_duplicate_and_dirty():
         validate(data)
 
 
-def test_regression_uses_paired_medians():
-    base = report(True)
-    candidate = deepcopy(base)
-    candidate["results"][0]["samples"] = [0.01] * SAMPLES
-    assert compare(base, candidate)["assignite"] == 1
-    candidate["results"][2]["samples"] = [0.0015] * SAMPLES
-    assert compare(base, candidate)["assignite"] == pytest.approx(1.5)
-    candidate["results"].pop()
-    with pytest.raises(ValueError):
-        compare(base, candidate)
-
-
 def test_failed_case_preserves_other_results(tmp_path, monkeypatch, capsys):
     def worker(command, **kwargs):
-        if command[-1] == "assignite":
+        if command[-2:] == ["42", "assignite"]:
             raise subprocess.TimeoutExpired(command, 120)
-        row = report(True)["results"][1]
-        return json.dumps(
-            {
-                key: value
-                for key, value in row.items()
-                if key not in ("family", "instance", "solver")
-            }
-        )
+        return json.dumps(dict(samples=[0.001] * SAMPLES, peak_bytes=1024, score=1, gap_pct=None))
 
+    monkeypatch.setattr("community.download_all", set)
     monkeypatch.setattr("community.collect_environment", lambda: report()["environment"])
     monkeypatch.setattr("community.subprocess.check_output", worker)
     monkeypatch.setattr("community.OUTPUT", tmp_path)
-    monkeypatch.setattr(sys, "argv", ["community.py", "--synthetic"])
     assert main() == 1
     assert "Failed lap 42 assignite" in capsys.readouterr().err
     assert "Failed lap 42 assignite" in (tmp_path / "errors.log").read_text()
     result = json.loads((tmp_path / "report.json").read_text())
-    assert result["failures"] == len(SEEDS)
-    assert len(result["results"]) == len(list(cases(True))) - len(SEEDS)
+    assert result["failures"] == 1
+    assert len(result["results"]) == len(list(cases())) - 1
