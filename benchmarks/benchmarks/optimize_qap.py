@@ -6,6 +6,7 @@ Measure exact search time and the number of nodes explored by branch and bound.
 
 import numpy as np
 
+from ._qaplib import INSTANCES, load_instance
 from .common import Benchmark, safe_import
 
 with safe_import():
@@ -195,5 +196,59 @@ class QapBranchBound(Benchmark):
 
     def track_nodes(self, *args):
         return assignite_qap(self.A, self.B, method="bb", options=self.options).nit
+
+    track_nodes.unit = "nodes"
+
+
+def load_qaplib(name):
+    try:
+        n, costs, optimum = load_instance(name)
+    except FileNotFoundError as exc:
+        raise NotImplementedError(f"Missing {name}. Run python benchmarks/download.py") from exc
+    except ValueError as exc:
+        raise ValueError(f"Invalid {name} cache. Run python benchmarks/download.py") from exc
+    A, B = np.asarray(costs, dtype=np.int64).reshape(2, n, n)
+    return A, B, optimum
+
+
+class QapLibHeuristics(Benchmark):
+    """Minimization gap relative to a published optimum."""
+
+    param_names = ["solver", "instance"]
+    params = [[*SOLVERS, "scipy-2opt"], list(INSTANCES)]
+
+    def setup(self, solver, instance):
+        self.solve = get_solver(solver)
+        self.A, self.B, self.optimum = load_qaplib(instance)
+        self.options = {"rng": 42}
+
+    def time_solve(self, *args):
+        self.solve(self.A, self.B, self.options)
+
+    def track_gap(self, *args):
+        score = self.solve(self.A, self.B, self.options).fun
+        return 100 * (score - self.optimum) / self.optimum
+
+    track_gap.unit = "%"
+
+
+class QapLibBranchBound(Benchmark):
+    """Single-worker exact search on the 12-node instances."""
+
+    param_names = ["instance"]
+    params = [name for name, spec in INSTANCES.items() if spec["size"] == 12]
+
+    def setup(self, instance):
+        self.A, self.B, self.optimum = load_qaplib(instance)
+        self.options = {"workers": 1}
+
+    def time_solve(self, *args):
+        assignite_qap(self.A, self.B, method="bb", options=self.options)
+
+    def track_nodes(self, instance):
+        result = assignite_qap(self.A, self.B, method="bb", options=self.options)
+        if result.fun != self.optimum:
+            raise ValueError(f"Branch and bound missed the optimum for {instance}")
+        return result.nit
 
     track_nodes.unit = "nodes"

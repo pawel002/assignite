@@ -88,6 +88,18 @@ For quadratic assignment, use the same `-b` filter with these groups.
 | `QapExactSearch` | Brute force and branch and bound on dense and grid problems with one or four workers |
 | `QapBranchBound` | Runtime and nodes visited with the default or identity start, using one worker |
 | `QapLocalSearch` | Assignite AA with local search and SciPy 2-opt from the same starting permutation |
+| `QapLibHeuristics` | Runtime and percentage gap to the published optimum on six QAPLIB instances |
+| `QapLibBranchBound` | Single-worker runtime and visited nodes on four 12-node QAPLIB instances |
+
+From `benchmarks/`, download the optional [QAPLIB](https://qaplib.mgi.polymtl.ca/)
+instances once. The downloader checks the [manifest](benchmarks/datasets/manifest.toml)
+and reuses verified files in `benchmarks/data/`. ASV skips missing instances
+and never downloads data during a run.
+
+```bash
+uv run python download.py
+uv run asv run --python=same --quick -b QapLib
+```
 
 To include the optional LAP solvers in the current environment, run
 
