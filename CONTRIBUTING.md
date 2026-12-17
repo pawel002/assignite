@@ -60,8 +60,8 @@ uv run --locked --group bench benchmarks/community.py
 ```
 
 The runner downloads and verifies [LAP and QAPLIB inputs](benchmarks/datasets/manifest.toml)
-and caches them in `benchmarks/data/`. Open `summary.md` or `summary.csv` in
-`benchmarks/results/community/` to compare runtime, peak memory and scores
+and caches them in `benchmarks/data/`. Open
+`benchmarks/results/community/summary.md` to compare runtime and scores
 with SciPy. Keep `errors.log` private because it may contain local paths.
 
 #### Share your results
@@ -70,9 +70,8 @@ with SciPy. Keep `errors.log` private because it may contain local paths.
    `benchmarks/results/community/report.json`. These details will be public.
 2. Copy the file to `benchmarks/submissions/` with a unique name such as
    `<github-handle>-<cpu>-<short-commit>.json`.
-3. Run `uv run --group bench benchmarks/dashboard.py` to validate your report
-   and compare it with other submissions. The table shows median solve times
-   in microseconds across three fixed seeds for each solver.
+3. Validate the new file with
+   `uv run --group bench benchmarks/dashboard.py benchmarks/submissions/<filename>.json`.
 4. Commit only your JSON file on a branch and open a pull request. Mention
    your hardware, power settings and any custom compiler flags.
 
@@ -82,7 +81,8 @@ Accepted reports appear on the community benchmark dashboard.
 
 From `benchmarks/`, use [ASV](https://asv.readthedocs.io) for focused runs.
 Use `-b` to filter benchmarks and `ASSIGNITE_XSLOW=1` for larger inputs.
-ASV skips uncached datasets and unavailable optional solvers.
+Use `-b peakmem` to measure peak process memory. ASV skips uncached datasets
+and unavailable optional solvers.
 
 ```bash
 uv run --group bench asv machine --yes

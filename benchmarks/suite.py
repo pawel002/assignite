@@ -1,9 +1,18 @@
 """Fixed community workload shared by the runner and submission checks."""
 
+import json
+import sys
+from timeit import Timer
+
+import numpy as np
 from benchmarks._datasets import LAP, QAPLIB, load_lap, load_qaplib
 
-SEEDS = [42, 1234, 2026]
+from benchmarks import optimize_lap as lap
+from benchmarks import optimize_qap as qap
 
+# Bump when the cases, sampling protocol or report format changes.
+SCHEMA = 2
+SEEDS = [42, 1234, 2026]
 SAMPLES = 7
 
 
@@ -18,21 +27,11 @@ def cases():
 
 
 def check_permutation(indices, n):
-    import numpy as np
-
     np.testing.assert_array_equal(np.sort(indices), np.arange(n))
 
 
 def measure(family, instance, solver):
     """Run one case in a fresh process. Keep setup and validation outside timing."""
-    from timeit import Timer
-
-    import numpy as np
-    from asv_runner.benchmarks.peakmem import get_maxrss
-
-    from benchmarks import optimize_lap as lap
-    from benchmarks import optimize_qap as qap
-
     seeded = instance.isdecimal()
     if family == "lap":
         solve = lap.get_solver(solver)
@@ -53,7 +52,6 @@ def measure(family, instance, solver):
     timer = Timer(lambda: solve(*args))
     number = max(1, int(0.03 / max(timer.timeit(1), 1e-7)))
     samples = [elapsed / number for elapsed in timer.repeat(SAMPLES, number)]
-    peak = get_maxrss()
     gap = None
     if family == "lap":
         rows, cols = result
@@ -74,11 +72,8 @@ def measure(family, instance, solver):
             gap = 100 * (score - optimum) / optimum
             if gap < 0:
                 raise ValueError("Score below verified optimum")
-    return dict(samples=samples, iterations=number, peak_bytes=peak, score=score, gap_pct=gap)
+    return dict(samples=samples, iterations=number, score=score, gap_pct=gap)
 
 
 if __name__ == "__main__":
-    import json
-    import sys
-
     print(json.dumps(measure(*sys.argv[1:]), allow_nan=False))

@@ -6,11 +6,11 @@ to help others compare performance across systems.
 
 Expand a report to compare solvers on the same inputs. **Speedup** divides
 SciPy's median time by the solver's median time. Values above 1× mean a faster
-solve. QAP uses SciPy FAQ as its baseline. Check the score too, since a faster
-heuristic may give a worse assignment.
+solve. QAP uses SciPy FAQ as its baseline. Even with the same FAQ algorithm,
+tie-breaking and rounding can lead to different final scores.
 
-Times are medians of seven batches in microseconds per solve. Memory is the
-peak resident size of a fresh process, including imports and inputs. Numeric
-case names identify random seeds. Named cases come from verified datasets.
+Times are median microseconds per solve across the batches in each report.
+Compare matching cases across reports, since the suite can change over time.
+Numeric case names identify random seeds. Named cases come from verified datasets.
 Lower scores are better. The QAPLIB gap measures the percentage above the
 known optimum.

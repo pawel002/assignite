@@ -38,7 +38,8 @@ res.col_ind, res.fun
 
 Linear assignment uses single precision for `float32` input. Use `float64`
 when small cost differences matter. Ties can produce different assignments
-from SciPy, and FAQ can converge to a different objective.
+from SciPy. Both libraries use the same FAQ algorithm, but tie-breaking
+and rounding can lead to different final scores.
 
 For quadratic assignment, start with FAQ for speed. Use branch and bound
 for small problems where you need to search for the optimum. Both search

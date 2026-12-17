@@ -1,74 +1,65 @@
 """Validate community submissions and render them on the Sphinx benchmarks page."""
 
+import argparse
 import json
 import math
-import re
 from html import escape
+from pathlib import Path
 from statistics import median
 
 from benchmarks._datasets import LAP, QAPLIB, ROOT
-from suite import SAMPLES, cases
+from suite import SAMPLES, SCHEMA, cases
 
 SUBMISSIONS = ROOT / "submissions"
 
 
 def validate(report):
-    if report["schema"] != 1 or report["failures"] != 0:
-        raise ValueError("Expected a complete schema 1 run")
-    meta = report["environment"]
-    if meta["clean"] is not True or not re.fullmatch("[0-9a-f]{40}", meta["revision"]):
-        raise ValueError("Run from a clean checkout before submitting")
-    for field in ("cpu", "os", "architecture", "python", "assignite", "numpy", "scipy", "utc"):
-        if not isinstance(meta[field], str) or not meta[field].strip():
-            raise ValueError(f"Missing {field}")
-    if not math.isfinite(meta["ram_gib"]) or meta["ram_gib"] <= 0:
-        raise ValueError("Invalid memory size")
+    """Check a new submission against the current benchmark suite."""
+    if report["schema"] != SCHEMA or report["failures"]:
+        raise ValueError(f"Expected a complete schema {SCHEMA} run")
 
-    remaining = set(cases())
+    results = report["results"]
+    keys = [(r["family"], r["instance"], r["solver"]) for r in results]
+    if sorted(keys) != sorted(cases()):
+        raise ValueError("Missing, duplicate or unexpected benchmark cases")
+
     scores = {}
-    for row in report["results"]:
-        key = family, instance, solver = row["family"], row["instance"], row["solver"]
-        if key not in remaining:
-            raise ValueError(f"Unexpected or duplicate case {key}")
-        remaining.remove(key)
+    for row in results:
+        family, instance = row["family"], row["instance"]
         samples = row["samples"]
         if len(samples) != SAMPLES or any(not math.isfinite(x) or x <= 0 for x in samples):
-            raise ValueError(f"Invalid timing for {key}")
-        for field in ("iterations", "peak_bytes"):
-            if type(row[field]) is not int or row[field] <= 0:
-                raise ValueError(f"Invalid {field} for {key}")
-        score = row["score"]
+            raise ValueError(f"Invalid timing for {instance}")
+
+        score, gap = row["score"], row["gap_pct"]
         if not math.isfinite(score):
-            raise ValueError(f"Invalid score for {key}")
-        gap = row["gap_pct"]
+            raise ValueError(f"Invalid score for {instance}")
         if family == "lap":
-            reference = (
-                scores.setdefault(instance, score)
-                if instance.isdecimal()
-                else LAP["instances"][instance]["optimum"]
-            )
+            reference = scores.setdefault(instance, score)
+            if instance in LAP["instances"]:
+                reference = LAP["instances"][instance]["optimum"]
             if not math.isclose(score, reference, rel_tol=1e-12):
-                raise ValueError(f"Wrong LAP score for {key}")
-        if family == "qap" and not instance.isdecimal():
+                raise ValueError(f"Wrong LAP score for {instance}")
+
+        if family == "qap" and instance in QAPLIB["instances"]:
             optimum = QAPLIB["instances"][instance]["optimum"]
-            if score < optimum or not math.isclose(gap, 100 * (score - optimum) / optimum):
-                raise ValueError(f"Invalid gap for {key}")
+            expected = 100 * (score - optimum) / optimum
+            if gap is None or expected < 0 or not math.isclose(gap, expected):
+                raise ValueError(f"Invalid gap for {instance}")
         elif gap is not None:
-            raise ValueError(f"Unexpected gap for {key}")
-    if remaining:
-        raise ValueError(f"Missing {len(remaining)} cases")
+            raise ValueError(f"Unexpected gap for {instance}")
 
 
 def render(name, report):
-    meta = report["environment"]
-    title = (
-        f"{name} · {meta['cpu']} · {meta['os']} · {meta['ram_gib']} GiB · {meta['revision'][:8]}"
+    meta = report.get("environment", {})
+    revision = str(meta.get("revision") or "unknown")[:8]
+    title = f"{name} · {meta.get('cpu', '?')} · {meta.get('os', '?')} · {revision}"
+    versions = " · ".join(
+        f"{k} {meta[k]}" for k in ("python", "assignite", "numpy", "scipy") if k in meta
     )
-    versions = " · ".join(f"{key} {meta[key]}" for key in ("python", "assignite", "numpy", "scipy"))
     html = [
         f"<details><summary>{escape(title)}</summary><p>{escape(versions)}</p>",
         '<div style="overflow-x:auto"><table class="table"><thead><tr>',
-        "<th>Case</th><th>Solver</th><th>µs</th><th>Speedup</th><th>MiB</th>",
+        "<th>Case</th><th>Solver</th><th>µs</th><th>Speedup</th>",
         "<th>Score</th><th>Gap</th></tr></thead><tbody>",
     ]
     baselines = {
@@ -79,14 +70,13 @@ def render(name, report):
     for row in report["results"]:
         family, instance = row["family"], row["instance"]
         seconds = median(row["samples"])
-        ratio = baselines[family, instance] / seconds
+        baseline = baselines.get((family, instance))
         gap = row["gap_pct"]
         cells = [
             f"{family.upper()} {instance}",
             row["solver"],
             f"{seconds * 1e6:.2f}",
-            f"{ratio:.2f}×",
-            f"{row['peak_bytes'] / 2**20:.1f}",
+            "—" if baseline is None else f"{baseline / seconds:.2f}×",
             f"{row['score']:.8g}",
             "—" if gap is None else f"{gap:.2f}%",
         ]
@@ -94,41 +84,24 @@ def render(name, report):
     return "".join(html) + "</tbody></table></div></details>"
 
 
-def submissions():
-    for path in sorted(SUBMISSIONS.glob("*.json")):
-        try:
-            report = json.loads(path.read_text(encoding="utf-8"))
-            validate(report)
-        except (ValueError, KeyError, TypeError, OverflowError) as exc:
-            raise ValueError(f"Invalid submission {path.name}: {exc}") from exc
-        yield path.stem, report
-
-
 def add_results(app, pagename, templatename, context, doctree):
-    if pagename == "benchmarks":
-        tables = "".join(render(name, report) for name, report in submissions())
-        context["body"] += tables or "<p>No community results yet.</p>"
+    if pagename != "benchmarks":
+        return
 
-
-def comparison():
-    """Compare median solver times across community submissions."""
-    from tabulate import tabulate
-
-    rows = []
-    for name, report in submissions():
-        meta = report["environment"]
-        row = [name, meta["cpu"], meta["revision"][:8]]
-        for solver in ("assignite", "assignite-faq", "assignite-aa"):
-            timings = [
-                median(r["samples"])
-                for r in report["results"]
-                if r["instance"].isdecimal() and r["solver"] == solver
-            ]
-            row.append(median(timings) * 1e6)
-        rows.append(row)
-    headers = ["Submission", "CPU", "Commit", "LAP µs", "FAQ µs", "AA µs"]
-    return tabulate(rows, headers=headers, floatfmt=".2f") if rows else "No community results yet."
+    # Historical reports describe their own inputs and sampling protocol.
+    paths = sorted(SUBMISSIONS.glob("*.json"))
+    if not paths:
+        context["body"] += "<p>No community results yet.</p>"
+    for path in paths:
+        context["body"] += render(path.stem, json.loads(path.read_text(encoding="utf-8")))
 
 
 if __name__ == "__main__":
-    print(comparison())
+    parser = argparse.ArgumentParser(description="Validate new community reports.")
+    parser.add_argument("reports", nargs="+", type=Path)
+    for path in parser.parse_args().reports:
+        try:
+            validate(json.loads(path.read_text(encoding="utf-8")))
+        except (ValueError, KeyError, TypeError, OverflowError) as exc:
+            parser.error(f"{path}: {exc}")
+        print(f"Validated {path}")

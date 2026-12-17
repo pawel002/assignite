@@ -1,7 +1,6 @@
 """Orchestrate independent benchmark processes and write local reports."""
 
 import argparse
-import csv
 import json
 import os
 import subprocess
@@ -13,46 +12,31 @@ from statistics import median
 from benchmarks._datasets import ROOT
 from download import download_all
 from environment import collect_environment
-from suite import cases
-from tabulate import tabulate
 
 OUTPUT = ROOT / "results" / "community"
 
 
 def write_reports(output, report):
     (output / "report.json").write_text(json.dumps(report, indent=2, allow_nan=False) + "\n")
-    rows = [
-        (
-            row["family"],
-            row["instance"],
-            row["solver"],
-            f"{median(row['samples']) * 1e6:.3f}",
-            f"{row['peak_bytes'] / 2**20:.2f}",
-            row["score"],
-            "" if row["gap_pct"] is None else f"{row['gap_pct']:.3f}",
-        )
-        for row in report["results"]
-    ]
-
-    with (output / "summary.csv").open("w", newline="") as stream:
-        writer = csv.writer(stream)
-        writer.writerow(
-            ["family", "instance_or_seed", "solver", "median_us", "peak_mib", "score", "gap_pct"]
-        )
-        writer.writerows(rows)
-
-    headers = ["Family", "Instance or seed", "Solver", "Median µs", "Peak MiB", "Score", "Gap %"]
-    table = tabulate(rows, headers=headers, tablefmt="github", disable_numparse=True)
     meta = report["environment"]
-    summary = f"""# Assignment benchmarks
-
-{meta["cpu"]} · {meta["os"]} · {meta["ram_gib"]} GiB · {meta["revision"]}
-
-Failed cases: {report["failures"]}
-
-{table}
-"""
-    (output / "summary.md").write_text(summary, encoding="utf-8")
+    lines = [
+        "# Assignment benchmarks",
+        "",
+        f"{meta['cpu']} · {meta['os']} · {meta['ram_gib']} GiB · {meta['revision']}",
+        "",
+        f"Failed cases: {report['failures']}",
+        "",
+        "| Family | Instance or seed | Solver | Median µs | Score | Gap % |",
+        "|---|---|---|---:|---:|---:|",
+    ]
+    for row in report["results"]:
+        micros = median(row["samples"]) * 1e6
+        gap = "" if row["gap_pct"] is None else f"{row['gap_pct']:.3f}"
+        lines.append(
+            f"| {row['family']} | {row['instance']} | {row['solver']} "
+            f"| {micros:.3f} | {row['score']} | {gap} |"
+        )
+    (output / "summary.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
 def main():
@@ -74,7 +58,10 @@ def run():
         os.environ[prefix + "_NUM_THREADS"] = "1"
 
     os.environ["VECLIB_MAXIMUM_THREADS"] = "1"
-    report = dict(schema=1, environment=collect_environment(), failures=0, results=[])
+    # Set thread limits before the suite imports NumPy and SciPy.
+    from suite import SCHEMA, cases
+
+    report = dict(schema=SCHEMA, environment=collect_environment(), failures=0, results=[])
     missing = download_all()
     for family, instance, solver in cases():
         if instance in missing:

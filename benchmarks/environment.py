@@ -53,7 +53,6 @@ def blas_info():
 
 
 def collect_environment():
-    compiler = command(os.environ.get("CXX", "c++"), "--version")
     return {
         "revision": command("git", "rev-parse", "HEAD"),
         "clean": command("git", "status", "--porcelain") == "",
@@ -68,6 +67,5 @@ def collect_environment():
         "assignite": version("assignite"),
         "numpy": version("numpy"),
         "scipy": version("scipy"),
-        "compiler_hint": compiler.splitlines()[0] if compiler else None,
         **blas_info(),
     }
