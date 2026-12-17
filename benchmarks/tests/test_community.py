@@ -134,9 +134,10 @@ def test_failed_case_preserves_other_results(tmp_path, monkeypatch, capsys):
             }
         )
 
-    monkeypatch.setattr("community.environment", lambda source: report()["environment"])
+    monkeypatch.setattr("community.collect_environment", lambda: report()["environment"])
     monkeypatch.setattr("community.subprocess.check_output", worker)
-    monkeypatch.setattr(sys, "argv", ["community.py", "--synthetic", "--output", str(tmp_path)])
+    monkeypatch.setattr("community.OUTPUT", tmp_path)
+    monkeypatch.setattr(sys, "argv", ["community.py", "--synthetic"])
     assert main() == 1
     assert "Failed lap 42 assignite" in capsys.readouterr().err
     assert "Failed lap 42 assignite" in (tmp_path / "errors.log").read_text()

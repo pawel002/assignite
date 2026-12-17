@@ -113,7 +113,10 @@ jobs:
           source .venv/bin/activate
           for revision in baseline candidate; do
             uv pip install --no-build-isolation --no-deps --reinstall "../$revision"
-            python benchmarks/community.py --synthetic --source "../$revision" --output "$RUNNER_TEMP/$revision"
+            # Record the installed revision while running the candidate's benchmark code.
+            GIT_DIR="$GITHUB_WORKSPACE/$revision/.git" GIT_WORK_TREE="$GITHUB_WORKSPACE/$revision" \
+              python benchmarks/community.py --synthetic
+            mv benchmarks/results/community "$RUNNER_TEMP/$revision"
           done
           python benchmarks/compare.py "$RUNNER_TEMP/baseline/report.json" "$RUNNER_TEMP/candidate/report.json"
 
