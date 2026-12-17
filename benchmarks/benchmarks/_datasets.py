@@ -3,11 +3,12 @@
 import gzip
 import hashlib
 import math
+import os
 import tomllib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-CACHE = ROOT / "data"
+CACHE = Path(os.environ.get("ASSIGNITE_DATA_DIR", ROOT / "data"))
 with (ROOT / "datasets" / "manifest.toml").open("rb") as f:
     MANIFEST = tomllib.load(f)
 QAPLIB = MANIFEST["qaplib"]
