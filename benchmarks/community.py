@@ -8,6 +8,7 @@ import platform
 import subprocess
 import sys
 import traceback
+from contextlib import redirect_stderr
 from datetime import UTC, datetime
 from importlib.metadata import version
 from pathlib import Path
@@ -112,6 +113,16 @@ def main():
     parser.add_argument("--output", type=Path, default=ROOT / "results" / "community")
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=True)
+    print(f"Writing results to {args.output}", flush=True)
+    log = args.output / "errors.log"
+    with log.open("w", encoding="utf-8") as errors, redirect_stderr(errors):
+        failures = run(args)
+    if failures:
+        print(log.read_text(encoding="utf-8"), file=sys.stderr)
+    return int(bool(failures))
+
+
+def run(args):
     for prefix in ("OPENBLAS", "MKL", "OMP", "BLIS", "NUMEXPR"):
         os.environ[prefix + "_NUM_THREADS"] = "1"
     os.environ["VECLIB_MAXIMUM_THREADS"] = "1"
@@ -124,7 +135,9 @@ def main():
         print(family, instance, solver, flush=True)
         try:
             raw = subprocess.check_output(
-                [sys.executable, ROOT / "suite.py", family, instance, solver], timeout=120
+                [sys.executable, ROOT / "suite.py", family, instance, solver],
+                stderr=sys.stderr,
+                timeout=120,
             )
             report["results"].append(
                 dict(family=family, instance=instance, solver=solver, **json.loads(raw))
@@ -134,7 +147,7 @@ def main():
             traceback.print_exc()
             report["failures"] += 1
     write_reports(args.output, report)
-    return int(bool(report["failures"]))
+    return report["failures"]
 
 
 if __name__ == "__main__":

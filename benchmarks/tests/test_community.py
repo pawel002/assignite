@@ -139,6 +139,7 @@ def test_failed_case_preserves_other_results(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(sys, "argv", ["community.py", "--synthetic", "--output", str(tmp_path)])
     assert main() == 1
     assert "Failed lap 42 assignite" in capsys.readouterr().err
+    assert "Failed lap 42 assignite" in (tmp_path / "errors.log").read_text()
     result = json.loads((tmp_path / "report.json").read_text())
     assert result["failures"] == len(SEEDS)
     assert len(result["results"]) == len(list(cases(True))) - len(SEEDS)

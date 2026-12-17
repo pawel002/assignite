@@ -26,7 +26,7 @@ uvx pre-commit run --all-files  # or run them once
 
 ## Documentation
 
-The docs are written in Markdown under `docs/`; the API reference is generated
+The docs are written in Markdown under `docs/`. The API reference is generated
 from the docstrings. Build them with warnings as errors, as CI does:
 
 ```bash
@@ -51,15 +51,15 @@ uv run pytest --doctest-modules --pyargs assignite._lap assignite._qap
 
 ### Community benchmarks
 
-Start from a clean branch with Python 3, uv and a C++17 compiler installed.
-Close other workloads, plug in your laptop and run from the repository root.
+Start from a clean branch with uv and a C++17 compiler installed.
+Close other workloads and run from the repository root. Make sure that your computer doesn't run in power-saving mode.
 
 ```bash
-python3 benchmarks/run.py
+uv run --locked --group bench benchmarks/community.py
 ```
 
-The runner builds the checkout in `benchmarks/.venv` with locked dependencies,
-downloads verified instances and compares assignite with SciPy. Set
+uv builds the checkout in the project environment with locked dependencies.
+The benchmark downloads verified instances and compares assignite with SciPy. Set
 `ASSIGNITE_DATA_DIR` to an external cache directory or use `--synthetic` to
 skip downloads. Each run replaces the local files in `benchmarks/results/community/`.
 
@@ -107,27 +107,27 @@ To run a focused linear assignment benchmark, filter by group name.
 uv run asv run --python=same --quick -b LapScaling
 ```
 
-| Group | Workload |
-|---|---|
-| `LapScaling` | Square matrices from 2 × 2 through 1024 × 1024 |
-| `LapPadding` | Widths around multiples of eight, in single and double precision |
-| `LapRectangular` | Tall and wide matrices with 10,000 rows or columns, minimizing and maximizing |
-| `LapInput` | Four input dtypes with C-order, Fortran-order and sliced arrays |
-| `LapInstances` | Fixed LAP matrices from vOptLib and the floating-point regression case from `lap` |
+| Group            | Workload                                                                          |
+| ---------------- | --------------------------------------------------------------------------------- |
+| `LapScaling`     | Square matrices from 2 × 2 through 1024 × 1024                                    |
+| `LapPadding`     | Widths around multiples of eight, in single and double precision                  |
+| `LapRectangular` | Tall and wide matrices with 10,000 rows or columns, minimizing and maximizing     |
+| `LapInput`       | Four input dtypes with C-order, Fortran-order and sliced arrays                   |
+| `LapInstances`   | Fixed LAP matrices from vOptLib and the floating-point regression case from `lap` |
 
 Set `ASSIGNITE_XSLOW=1` to include sizes 2048, 4096 and 8192 in `LapScaling`
 and 1000 and 2000 in `LinearAssignment`. The 8192 × 8192 input alone uses 512 MiB.
 
 For quadratic assignment, use the same `-b` filter with these groups.
 
-| Group | Workload |
-|---|---|
-| `QapGraphMatching` | Runtime and percentage of unmatched edges on relabeled graphs. Zero means optimal overlap. |
-| `QapExactSearch` | Brute force and branch and bound on dense and grid problems with 1, 2, 4 and 8 workers |
-| `QapBranchBound` | Runtime and nodes visited with the default or identity start, using one worker |
-| `QapLocalSearch` | Assignite AA with local search and SciPy 2-opt from the same starting permutation |
-| `QapLibHeuristics` | Runtime and percentage gap to the published optimum on six QAPLIB instances |
-| `QapLibBranchBound` | Single-worker runtime and visited nodes on four 12-node QAPLIB instances |
+| Group               | Workload                                                                                   |
+| ------------------- | ------------------------------------------------------------------------------------------ |
+| `QapGraphMatching`  | Runtime and percentage of unmatched edges on relabeled graphs. Zero means optimal overlap. |
+| `QapExactSearch`    | Brute force and branch and bound on dense and grid problems with 1, 2, 4 and 8 workers     |
+| `QapBranchBound`    | Runtime and nodes visited with the default or identity start, using one worker             |
+| `QapLocalSearch`    | Assignite AA with local search and SciPy 2-opt from the same starting permutation          |
+| `QapLibHeuristics`  | Runtime and percentage gap to the published optimum on six QAPLIB instances                |
+| `QapLibBranchBound` | Single-worker runtime and visited nodes on four 12-node QAPLIB instances                   |
 
 From `benchmarks/`, download the optional instances once. Use `--problem lap`
 or `--problem qap` to select one family. The downloader checks the
@@ -161,13 +161,13 @@ solvers are skipped.
 From `benchmarks/`, run `uv run asv run --python=same --quick -b peakmem`.
 Add `--with lap --with ortools` before `asv` for the optional solvers.
 
-| Group | Comparison |
-|---|---|
-| `LapMemory` | Square inputs in float32 and float64 at 512 and 2048, plus 4096 with `ASSIGNITE_XSLOW=1` |
-| `LapMemoryLayout` | Minimization and maximization with 32 MiB square, tall and wide inputs |
-| `LapIntegerSolvers` | Dense integer inputs including graph construction for OR-Tools |
-| `QapMemory` | FAQ and AA on dense matrices at 256 and 768 |
-| `QapExactSearch` | Brute force and branch and bound with 1, 2, 4 and 8 workers |
+| Group               | Comparison                                                                               |
+| ------------------- | ---------------------------------------------------------------------------------------- |
+| `LapMemory`         | Square inputs in float32 and float64 at 512 and 2048, plus 4096 with `ASSIGNITE_XSLOW=1` |
+| `LapMemoryLayout`   | Minimization and maximization with 32 MiB square, tall and wide inputs                   |
+| `LapIntegerSolvers` | Dense integer inputs including graph construction for OR-Tools                           |
+| `QapMemory`         | FAQ and AA on dense matrices at 256 and 768                                              |
+| `QapExactSearch`    | Brute force and branch and bound with 1, 2, 4 and 8 workers                              |
 
 ASV reports peak resident memory for the whole process, including imports,
 inputs, NumPy and C++ allocations. Use the `input-only` cases as a baseline
