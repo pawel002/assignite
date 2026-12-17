@@ -49,6 +49,32 @@ uv run pytest --doctest-modules --pyargs assignite._lap assignite._qap
 
 ## Benchmarks
 
+### Community benchmarks
+
+Start from a clean branch with Python 3, uv and a C++17 compiler installed.
+Close other workloads, plug in your laptop and run from the repository root.
+
+```bash
+python3 benchmarks/run.py
+```
+
+The runner builds the checkout in `benchmarks/.venv` with locked dependencies,
+downloads verified instances and compares assignite with SciPy. Set
+`ASSIGNITE_DATA_DIR` to an external cache directory or use `--synthetic` to
+skip downloads. Each run replaces the local files in `benchmarks/results/community/`.
+
+- Open `summary.md` or `summary.csv` for timings, peak process memory and scores.
+- Review `report.json` for samples, revision, hardware and software details.
+- Check `errors.log` if a case fails. Keep this log private as it may contain local paths.
+
+To contribute, copy only a successful full `report.json` to
+`benchmarks/submissions/<cpu>-<short-commit>.json`. Run
+`uv run python benchmarks/dashboard.py` to validate submissions. Open a PR
+with the JSON and mention the hardware, power mode and any custom build flags.
+The docs dashboard includes accepted submissions after deployment.
+
+### ASV suite
+
 Benchmarks use [asv](https://asv.readthedocs.io) and time assignite side by
 side with SciPy's `linear_sum_assignment` and `quadratic_assignment` as
 baselines.
@@ -63,6 +89,12 @@ uv run asv continuous main HEAD               # compare two commits, each built 
 uv run asv run --python=same -b optimize_qap  # all quadratic assignment benchmarks
 uv run asv publish && uv run asv preview      # browse the results
 ```
+
+`LapSeeded` and `QapSeeded` use seeds 42, 1234 and 2026. The community run
+uses their uniform 256 × 256 LAP and grid-based 64 × 64 QAP cases. It requests
+one BLAS thread and measures seven batches after warmup. `ParallelLinearAssignment`
+times a batch of 20 independent solves including thread pool creation.
+`QapExactSearch` varies the native worker count for one solve.
 
 To run a focused linear assignment benchmark, filter by group name.
 
@@ -86,7 +118,7 @@ For quadratic assignment, use the same `-b` filter with these groups.
 | Group | Workload |
 |---|---|
 | `QapGraphMatching` | Runtime and percentage of unmatched edges on relabeled graphs. Zero means optimal overlap. |
-| `QapExactSearch` | Brute force and branch and bound on dense and grid problems with one or four workers |
+| `QapExactSearch` | Brute force and branch and bound on dense and grid problems with 1, 2, 4 and 8 workers |
 | `QapBranchBound` | Runtime and nodes visited with the default or identity start, using one worker |
 | `QapLocalSearch` | Assignite AA with local search and SciPy 2-opt from the same starting permutation |
 | `QapLibHeuristics` | Runtime and percentage gap to the published optimum on six QAPLIB instances |
@@ -130,7 +162,7 @@ Add `--with lap --with ortools` before `asv` for the optional solvers.
 | `LapMemoryLayout` | Minimization and maximization with 32 MiB square, tall and wide inputs |
 | `LapIntegerSolvers` | Dense integer inputs including graph construction for OR-Tools |
 | `QapMemory` | FAQ and AA on dense matrices at 256 and 768 |
-| `QapExactSearch` | Brute force and branch and bound with one or four workers |
+| `QapExactSearch` | Brute force and branch and bound with 1, 2, 4 and 8 workers |
 
 ASV reports peak resident memory for the whole process, including imports,
 inputs, NumPy and C++ allocations. Use the `input-only` cases as a baseline
