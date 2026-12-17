@@ -76,7 +76,7 @@ The docs dashboard includes accepted submissions after deployment.
 Pull requests run the seeded cases on the base and proposed merge using
 one environment. CI warns when the median of the three per-seed runtime
 ratios shows a slowdown of at least 20%. Recheck warnings on a quiet machine.
-Run the offline tool tests with `uv run pytest benchmarks/tests`.
+Run the offline tool tests with `uv run --group bench pytest benchmarks/tests`.
 
 ### ASV suite
 

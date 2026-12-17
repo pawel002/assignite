@@ -1,86 +1,75 @@
-"""Download missing assignment benchmarks and repair invalid cache entries."""
+"""Download missing or damaged benchmark datasets."""
 
 import argparse
 import sys
-import time
 from http.client import HTTPException
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from urllib.request import urlopen
 
-from benchmarks._datasets import CACHE, LAP, QAPLIB, parse_lap, parse_qaplib, verify
+from benchmarks import _datasets as datasets
 
 
-def fetch(path, source, relative_url, checksum):
-    if path.exists():
-        content = path.read_bytes()
+def fetch(source, filename, checksum):
+    for mirror in source["sources"]:
+        url = mirror.format(revision=source["revision"]) + "/" + filename
         try:
-            verify(content, checksum)
-        except ValueError:
-            print(f"{path.name}: checksum mismatch, downloading again", file=sys.stderr)
-        else:
-            return content, False
-
-    for attempt in range(2):
-        if attempt:
-            time.sleep(1)
-        for base in source["sources"]:
-            url = base.format(revision=source["revision"]) + "/" + relative_url
-            try:
-                with urlopen(url, timeout=15) as response:
-                    content = response.read()
-                verify(content, checksum)
-                return content, True
-            except (OSError, HTTPException, ValueError) as exc:
-                print(f"{url}: {exc}", file=sys.stderr)
-    raise OSError(f"Could not download a verified copy of {path.name}")
+            with urlopen(url, timeout=15) as response:
+                data = response.read()
+            datasets.verify(data, checksum)
+            return data
+        except (OSError, HTTPException, ValueError) as error:
+            print(f"{url}: {error}", file=sys.stderr)
+    raise OSError(f"Could not download a verified copy of {filename}")
 
 
 def download(problem, name, spec):
-    if problem == "lap":
-        source = LAP["sources"][spec["source"]]
-        path = CACHE / "lap" / spec["file"]
-        data, changed = fetch(path, source, spec["file"], spec["data_sha256"])
-        parse_lap(name, data)
-        files = [(path, data, changed)]
-    else:
-        dat = CACHE / "qaplib" / f"{name}.dat"
-        sln = CACHE / "qaplib" / f"{name}.sln"
-        data, new_data = fetch(dat, QAPLIB, f"{name}/{name}.txt", spec["data_sha256"])
-        solution, new_solution = fetch(sln, QAPLIB, f"{name}/solution.txt", spec["solution_sha256"])
-        parse_qaplib(name, data, solution)
-        files = [(dat, data, new_data), (sln, solution, new_solution)]
-
-    if not any(changed for _, _, changed in files):
+    load = datasets.load_lap if problem == "lap" else datasets.load_qaplib
+    try:
+        load(name)
         return "cached"
-    # Validate the whole instance before replacing any cached files.
-    with TemporaryDirectory(dir=CACHE) as tmp:
-        for path, content, changed in files:
-            if changed:
-                path.parent.mkdir(exist_ok=True)
-                temp = Path(tmp) / path.name
-                temp.write_bytes(content)
-                temp.replace(path)
+    except FileNotFoundError:
+        pass
+    except ValueError as error:
+        print(f"{name}: {error}, downloading again", file=sys.stderr)
+
+    if problem == "lap":
+        folder = datasets.CACHE / "lap"
+        source = datasets.LAP["sources"][spec["source"]]
+        data = fetch(source, spec["file"], spec["data_sha256"])
+        datasets.parse_lap(name, data)
+        files = {spec["file"]: data}
+    else:
+        folder = datasets.CACHE / "qaplib"
+        data = fetch(datasets.QAPLIB, f"{name}/{name}.txt", spec["data_sha256"])
+        solution = fetch(datasets.QAPLIB, f"{name}/solution.txt", spec["solution_sha256"])
+        datasets.parse_qaplib(name, data, solution)
+        files = {f"{name}.dat": data, f"{name}.sln": solution}
+
+    folder.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(dir=folder) as tmp:
+        for filename, content in files.items():
+            path = Path(tmp) / filename
+            path.write_bytes(content)
+            path.replace(folder / filename)
     return "downloaded"
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--problem", choices=["lap", "qap"], help="Download only this family")
-    args = parser.parse_args()
-    CACHE.mkdir(parents=True, exist_ok=True)
-    failed = False
-    for problem, group in [("lap", LAP), ("qap", QAPLIB)]:
-        if args.problem and problem != args.problem:
+def download_all(problem=None):
+    failed = set()
+    for family, group in [("lap", datasets.LAP), ("qap", datasets.QAPLIB)]:
+        if problem and family != problem:
             continue
         for name, spec in group["instances"].items():
             try:
-                print(f"{name}: {download(problem, name, spec)}")
-            except (OSError, ValueError) as exc:
-                print(f"{name}: {exc}", file=sys.stderr)
-                failed = True
-    return int(failed)
+                print(f"{name}: {download(family, name, spec)}", flush=True)
+            except (OSError, ValueError) as error:
+                print(f"{name}: {error}", file=sys.stderr)
+                failed.add(name)
+    return failed
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--problem", choices=["lap", "qap"])
+    sys.exit(bool(download_all(parser.parse_args().problem)))

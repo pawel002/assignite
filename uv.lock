@@ -52,6 +52,7 @@ dependencies = [
 bench = [
     { name = "asv" },
     { name = "psutil" },
+    { name = "tabulate" },
     { name = "threadpoolctl" },
     { name = "virtualenv" },
 ]
@@ -79,6 +80,7 @@ requires-dist = [{ name = "numpy", specifier = ">=2.1" }]
 bench = [
     { name = "asv", specifier = ">=0.6" },
     { name = "psutil", specifier = ">=7.2.2" },
+    { name = "tabulate", specifier = ">=0.10" },
     { name = "threadpoolctl", specifier = ">=3.8.0" },
     { name = "virtualenv" },
 ]

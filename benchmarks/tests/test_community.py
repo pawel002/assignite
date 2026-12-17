@@ -78,7 +78,10 @@ def test_reports(tmp_path):
     assert "1.00×" in html
     with (tmp_path / "summary.csv").open() as stream:
         assert len(list(csv.DictReader(stream))) == len(data["results"])
-    assert "Failed cases: 0" in (tmp_path / "summary.md").read_text(encoding="utf-8")
+    markdown = (tmp_path / "summary.md").read_text(encoding="utf-8")
+    assert "Failed cases: 0" in markdown
+    assert "Median µs" in markdown
+    assert markdown.count("1000.000") == len(data["results"])
 
 
 @pytest.mark.parametrize(
