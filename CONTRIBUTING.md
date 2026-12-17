@@ -137,6 +137,26 @@ inputs, NumPy and C++ allocations. Use the `input-only` cases as a baseline
 for the same size and dtype. Small allocations can fall below the peak
 already reached during setup, especially for exact QAP solvers.
 
+### Python and C++ overhead
+
+`LapOverhead` and `QapOverhead` report median seconds per solve across five
+batches. The public API includes validation, conversion and result handling.
+The binding receives prepared arrays. The optional native timer measures
+the C++ solver with preallocated outputs. Branch and bound starts from the
+identity permutation on every call, with the reset included in the timing.
+
+To enable all three layers, start at the repository root after installing
+the development tools.
+
+```bash
+uv sync --group bench --reinstall-package assignite -Csetup-args=-Dbenchmark_kernels=true
+cd benchmarks
+uv run --no-sync asv run --python=same -b Overhead
+```
+
+Use the same sync command with `benchmark_kernels=false` to restore the
+default build. Without the extension, ASV skips only the native timings.
+
 ## Pull requests
 
 `main` is protected: every change goes through a pull request from a branch, and
