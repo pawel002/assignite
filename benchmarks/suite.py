@@ -1,7 +1,8 @@
 """Fixed community workload shared by the runner and submission checks."""
 
-from benchmarks._datasets import LAP, QAPLIB
-from benchmarks.common import SEEDS
+from benchmarks._datasets import LAP, QAPLIB, load_lap, load_qaplib
+
+SEEDS = [42, 1234, 2026]
 
 SAMPLES = 7
 
@@ -34,27 +35,22 @@ def measure(family, instance, solver):
 
     seeded = instance.isdecimal()
     if family == "lap":
-        bench = lap.LapSeeded() if seeded else lap.LapInstances()
+        solve = lap.get_solver(solver)
         if seeded:
-            bench.setup(solver, "uniform", int(instance))
+            matrix = lap.random_uniform(np.random.default_rng(int(instance)), (256, 256))
         else:
-            bench.setup(solver, instance)
-        matrix = bench.cost_matrix
-
-        def solve():
-            return bench.solve(matrix)
+            matrix = load_lap(instance)
+        args = (matrix,)
     else:
-        bench = qap.QapSeeded() if seeded else qap.QapLibHeuristics()
+        solve = qap.get_solver(solver)
         if seeded:
-            bench.setup(solver, "qaplib-like", int(instance))
+            a, b, _ = qap.make_instance("qaplib-like", 64, int(instance))
         else:
-            bench.setup(solver, instance)
+            a, b, optimum = load_qaplib(instance)
+        args = (a, b, {"rng": 42})
 
-        def solve():
-            return bench.solve(bench.A, bench.B, bench.options)
-
-    result = solve()
-    timer = Timer(solve)
+    result = solve(*args)
+    timer = Timer(lambda: solve(*args))
     number = max(1, int(0.03 / max(timer.timeit(1), 1e-7)))
     samples = [elapsed / number for elapsed in timer.repeat(SAMPLES, number)]
     peak = get_maxrss()
@@ -71,11 +67,11 @@ def measure(family, instance, solver):
         np.testing.assert_allclose(score, reference, rtol=1e-12)
     else:
         perm = result.col_ind
-        check_permutation(perm, len(bench.A))
-        score = float((bench.A * bench.B[np.ix_(perm, perm)]).sum())
+        check_permutation(perm, len(a))
+        score = float((a * b[np.ix_(perm, perm)]).sum())
         np.testing.assert_equal(score, result.fun)
         if not seeded:
-            gap = 100 * (score - bench.optimum) / bench.optimum
+            gap = 100 * (score - optimum) / optimum
             if gap < 0:
                 raise ValueError("Score below verified optimum")
     return dict(samples=samples, iterations=number, peak_bytes=peak, score=score, gap_pct=gap)

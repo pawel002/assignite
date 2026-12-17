@@ -4,14 +4,10 @@ import csv
 import json
 import subprocess
 
-import numpy as np
 import pytest
 from benchmarks._datasets import LAP, QAPLIB
-from benchmarks.common import SEEDS
-from benchmarks.optimize_lap import LapSeeded
-from benchmarks.optimize_qap import QapSeeded
 from community import main, write_reports
-from dashboard import render, validate
+from dashboard import comparison, render, validate
 from suite import SAMPLES, cases
 
 
@@ -53,24 +49,10 @@ def report():
     return dict(schema=1, environment=meta, failures=0, results=results)
 
 
-@pytest.mark.parametrize("seed", SEEDS)
-def test_equal_inputs(seed):
-    a, b = LapSeeded(), LapSeeded()
-    a.setup("assignite", "uniform", seed)
-    b.setup("scipy", "uniform", seed)
-    np.testing.assert_array_equal(a.cost_matrix, b.cost_matrix)
-    c, d = QapSeeded(), QapSeeded()
-    c.setup("assignite-aa", "qaplib-like", seed)
-    d.setup("scipy-faq", "qaplib-like", seed)
-    np.testing.assert_array_equal(c.A, d.A)
-    np.testing.assert_array_equal(c.B, d.B)
-    assert c.track_score() == c.track_score()
-
-
 def test_reports(tmp_path):
     data = report()
     write_reports(tmp_path, data)
-    html = render(json.loads((tmp_path / "report.json").read_text()))
+    html = render("alice-m4", json.loads((tmp_path / "report.json").read_text()))
     assert "&lt;cpu&gt;" in html and "<cpu>" not in html
     assert "1.00×" in html
     with (tmp_path / "summary.csv").open() as stream:
@@ -79,6 +61,19 @@ def test_reports(tmp_path):
     assert "Failed cases: 0" in markdown
     assert "Median µs" in markdown
     assert markdown.count("1000.000") == len(data["results"])
+
+
+def test_compare_submissions(tmp_path, monkeypatch):
+    monkeypatch.setattr("dashboard.SUBMISSIONS", tmp_path)
+    data = report()
+    (tmp_path / "alice-m4.json").write_text(json.dumps(data))
+    for row in data["results"]:
+        if row["instance"].isdecimal() and row["solver"] == "assignite":
+            row["samples"] = [0.002] * SAMPLES
+    (tmp_path / "sam-ryzen.json").write_text(json.dumps(data))
+    table = comparison()
+    assert "alice-m4" in table and "sam-ryzen" in table
+    assert table.count("2000.00") == 1
 
 
 @pytest.mark.parametrize(

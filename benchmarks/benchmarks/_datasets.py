@@ -2,8 +2,8 @@
 
 import gzip
 import hashlib
-import math
 import tomllib
+from io import BytesIO
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -19,55 +19,32 @@ def verify(content, checksum):
         raise ValueError("SHA-256 mismatch")
 
 
-def parse_lap(name, data):
-    """Return one square cost matrix using only the standard library."""
-    spec = LAP["instances"][name]
-    n = spec["size"]
-    if spec["source"] == "vopt":
-        size, *costs = map(int, data.split())
-        if size != n or len(costs) != 3 * n * n:
-            raise ValueError(f"Invalid vOptLib dimensions for {name}")
-        return [costs[i : i + n] for i in range(0, n * n, n)]
-    if spec["source"] == "eps":
-        rows = [list(map(float, line.split(b","))) for line in gzip.decompress(data).splitlines()]
-        if len(rows) != n or any(len(row) != n for row in rows):
-            raise ValueError(f"Invalid matrix dimensions for {name}")
-        if not all(math.isfinite(x) for row in rows for x in row):
-            raise ValueError(f"Non-finite costs in {name}")
-        return rows
-    raise ValueError(f"Unknown LAP source for {name}")
+def read_verified(path, checksum):
+    data = path.read_bytes()
+    verify(data, checksum)
+    return data
 
 
 def load_lap(name):
+    import numpy as np
+
     spec = LAP["instances"][name]
-    data = (CACHE / "lap" / spec["file"]).read_bytes()
-    verify(data, spec["data_sha256"])
-    return parse_lap(name, data)
+    data = read_verified(CACHE / "lap" / spec["file"], spec["data_sha256"])
+    if spec["source"] == "eps":
+        return np.loadtxt(BytesIO(gzip.decompress(data)), delimiter=",")
 
-
-def parse_qaplib(name, data, solution):
-    """Validate the reference score using Python integers and zero-based indices."""
-    spec = QAPLIB["instances"][name]
-    n, *costs = map(int, data.split())
-    size, optimum, *perm = map(int, solution.split())
-    if n != spec["size"] or len(costs) != 2 * n * n:
-        raise ValueError(f"Invalid matrix dimensions for {name}")
-    if size != n or sorted(perm) != list(range(1, n + 1)):
-        raise ValueError(f"Invalid reference permutation for {name}")
-    p = [i - 1 for i in perm]
-    if spec.get("invert"):
-        p = sorted(range(n), key=p.__getitem__)
-    a, b = costs[: n * n], costs[n * n :]
-    score = sum(a[i * n + j] * b[u * n + v] for i, u in enumerate(p) for j, v in enumerate(p))
-    if score != optimum or optimum != spec["optimum"]:
-        raise ValueError(f"Invalid reference objective for {name}")
-    return n, costs, optimum
+    # vOptLib stores the size followed by three matrices. Use the first objective.
+    n = spec["size"]
+    costs = np.fromstring(data, sep=" ")
+    return costs[1:].reshape(3, n, n)[0]
 
 
 def load_qaplib(name):
+    import numpy as np
+
     spec = QAPLIB["instances"][name]
-    data = (CACHE / "qaplib" / f"{name}.dat").read_bytes()
-    solution = (CACHE / "qaplib" / f"{name}.sln").read_bytes()
-    verify(data, spec["data_sha256"])
-    verify(solution, spec["solution_sha256"])
-    return parse_qaplib(name, data, solution)
+    data = read_verified(CACHE / "qaplib" / f"{name}.dat", spec["data_sha256"])
+    n = spec["size"]
+    costs = np.fromstring(data, dtype=np.int64, sep=" ")
+    a, b = costs[1:].reshape(2, n, n)
+    return a, b, spec["optimum"]

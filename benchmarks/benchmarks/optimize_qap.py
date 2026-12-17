@@ -1,13 +1,13 @@
 """Benchmarks for quadratic_assignment.
 
 Compare heuristic scores with SciPy's FAQ or a known graph matching optimum.
-Measure exact search time and the number of nodes explored by branch and bound.
+Measure exact search time with different worker counts.
 """
 
 import numpy as np
 
 from ._datasets import QAPLIB, load_qaplib
-from .common import SEEDS, WORKERS, Benchmark, safe_import
+from .common import WORKERS, Benchmark, safe_import
 
 with safe_import():
     from assignite import quadratic_assignment as assignite_qap
@@ -176,9 +176,6 @@ class QapExactSearch(Benchmark):
     def time_solve(self, *args):
         assignite_qap(self.A, self.B, method=self.method, options=self.options)
 
-    def peakmem_solve(self, *args):
-        self.time_solve()
-
 
 class QapMemory(Benchmark):
     """Peak process memory for dense heuristic solves and the input-only baseline."""
@@ -195,40 +192,6 @@ class QapMemory(Benchmark):
             self.solve(self.A, self.B, {})
 
 
-class QapBranchBound(Benchmark):
-    """Compare the default heuristic start with a supplied identity permutation."""
-
-    param_names = ["kind", "start"]
-    params = [["uniform", "qaplib-like"], ["default", "identity"]]
-
-    def setup(self, kind, start):
-        n = 11
-        self.A, self.B, _ = make_instance(kind, n)
-        # Parallel search can visit different nodes depending on thread scheduling.
-        self.options = {"workers": 1}
-        if start == "identity":
-            self.options["P0"] = np.arange(n)
-
-    def time_solve(self, *args):
-        assignite_qap(self.A, self.B, method="bb", options=self.options)
-
-    def track_nodes(self, *args):
-        return assignite_qap(self.A, self.B, method="bb", options=self.options).nit
-
-    track_nodes.unit = "nodes"
-
-
-def qaplib_matrices(name):
-    try:
-        n, costs, optimum = load_qaplib(name)
-    except FileNotFoundError as exc:
-        raise NotImplementedError(f"Missing {name}. Run python benchmarks/download.py") from exc
-    except ValueError as exc:
-        raise ValueError(f"Invalid {name} cache. Run python benchmarks/download.py") from exc
-    A, B = np.asarray(costs, dtype=np.int64).reshape(2, n, n)
-    return A, B, optimum
-
-
 class QapLibHeuristics(Benchmark):
     """Minimization gap relative to a published optimum."""
 
@@ -237,7 +200,12 @@ class QapLibHeuristics(Benchmark):
 
     def setup(self, solver, instance):
         self.solve = get_solver(solver)
-        self.A, self.B, self.optimum = qaplib_matrices(instance)
+        try:
+            self.A, self.B, self.optimum = load_qaplib(instance)
+        except FileNotFoundError as exc:
+            raise NotImplementedError(
+                f"Missing {instance}. Run python benchmarks/download.py"
+            ) from exc
         self.options = {"rng": 42}
 
     def time_solve(self, *args):
@@ -248,43 +216,3 @@ class QapLibHeuristics(Benchmark):
         return 100 * (score - self.optimum) / self.optimum
 
     track_gap.unit = "%"
-
-
-class QapLibBranchBound(Benchmark):
-    """Single-worker exact search on the 12-node instances."""
-
-    param_names = ["instance"]
-    params = [name for name, spec in QAPLIB["instances"].items() if spec["size"] == 12]
-
-    def setup(self, instance):
-        self.A, self.B, self.optimum = qaplib_matrices(instance)
-        self.options = {"workers": 1}
-
-    def time_solve(self, *args):
-        assignite_qap(self.A, self.B, method="bb", options=self.options)
-
-    def track_nodes(self, instance):
-        result = assignite_qap(self.A, self.B, method="bb", options=self.options)
-        if result.fun != self.optimum:
-            raise ValueError(f"Branch and bound missed the optimum for {instance}")
-        return result.nit
-
-    track_nodes.unit = "nodes"
-
-
-class QapSeeded(Benchmark):
-    """Vary the input while keeping the solver start fixed."""
-
-    param_names = ["solver", "kind", "seed"]
-    params = [list(SOLVERS), ["uniform", "qaplib-like"], SEEDS]
-
-    def setup(self, solver, kind, seed):
-        self.solve = get_solver(solver)
-        self.A, self.B, _ = make_instance(kind, 64, seed)
-        self.options = {"rng": 42}
-
-    def time_solve(self, *args):
-        self.solve(self.A, self.B, self.options)
-
-    def track_score(self, *args):
-        return self.solve(self.A, self.B, self.options).fun

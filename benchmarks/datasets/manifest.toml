@@ -11,38 +11,31 @@ sources = [
 size = 12
 optimum = 9552
 data_sha256 = "2dfb8b92a112150f9ad543e7839011fe7edb776f5bee0e341c7ce7c2facfb39b"
-solution_sha256 = "f38611f1fd245b5a6b5df7780cbc241fa921e5ebd8b0ba3e478f9b5debb21ba4"
 
 [qaplib.instances.nug12]
 size = 12
 optimum = 578
 data_sha256 = "968bc950f443c56f2ee698c56c7424eae114e5c1c5493f3629e67a978732d305"
-solution_sha256 = "290db66fe472a2e32406dcdf6a5e53632c630e0feab3bfcb3e3a2ce48076b376"
 
 [qaplib.instances.tai12a]
 size = 12
 optimum = 224416
 data_sha256 = "a09c05a5781c5da6ba5f2243d5c9e87f163449b153e3b6d43ee9cab8253918e5"
-solution_sha256 = "f3e9e8e64e16ae819a682e1bf22d785e231d74ff598e3ad78a935e0e9e2871e0"
 
 [qaplib.instances.tai12b]
 size = 12
 optimum = 39464925
 data_sha256 = "f3cc6cbc63eee01b52319682004b847e631db12a7a0cf01e3b8997fb973e2119"
-solution_sha256 = "f8e20d7f3e43c0275c5af6d97f0d3528ea55f4bc4873da36b6178e7e4f54837b"
 
 [qaplib.instances.tai20a]
 size = 20
 optimum = 703482
 data_sha256 = "f10601ac426cf4fa8468cb5b06c356f3d71bbc89e11659cd4ed4cbb81e8207bd"
-solution_sha256 = "5c9cc4fc5a4f3b5441c4b01eccc41c3e6e058cb48d2829b9a7a2fffe78f4aaf0"
 
 [qaplib.instances.nug30]
 size = 30
 optimum = 6124
 data_sha256 = "7c9028290a115f3f0db541a483d8be33df10c07306ae00aca740bd2c8c85d6a4"
-solution_sha256 = "e1f475251ff6c69156802e40b4ba215b341d159cd92a03118b14d90b52bea2c1"
-invert = true # The mirror maps the second matrix to the first for this solution.
 
 # vOptLib 3AP: first cost matrix, minimized independently.
 # Reference costs are the minima of column one in 3AP/Y/resE{size}.txt.

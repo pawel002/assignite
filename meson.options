@@ -1,2 +1,0 @@
-option('benchmark_kernels', type: 'boolean', value: false,
-       description: 'Build private C++ kernel timers for ASV')

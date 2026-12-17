@@ -59,10 +59,11 @@ def validate(report):
         raise ValueError(f"Missing {len(remaining)} cases")
 
 
-def render(report):
-    validate(report)
+def render(name, report):
     meta = report["environment"]
-    title = f"{meta['cpu']} · {meta['os']} · {meta['ram_gib']} GiB · {meta['revision'][:8]}"
+    title = (
+        f"{name} · {meta['cpu']} · {meta['os']} · {meta['ram_gib']} GiB · {meta['revision'][:8]}"
+    )
     versions = " · ".join(f"{key} {meta[key]}" for key in ("python", "assignite", "numpy", "scipy"))
     html = [
         f"<details><summary>{escape(title)}</summary><p>{escape(versions)}</p>",
@@ -93,21 +94,41 @@ def render(report):
     return "".join(html) + "</tbody></table></div></details>"
 
 
-def dashboard():
-    sections = []
+def submissions():
     for path in sorted(SUBMISSIONS.glob("*.json")):
         try:
-            sections.append(render(json.loads(path.read_text(encoding="utf-8"))))
+            report = json.loads(path.read_text(encoding="utf-8"))
+            validate(report)
         except (ValueError, KeyError, TypeError, OverflowError) as exc:
             raise ValueError(f"Invalid submission {path.name}: {exc}") from exc
-    return "".join(sections) or "<p>No community results yet.</p>"
+        yield path.stem, report
 
 
 def add_results(app, pagename, templatename, context, doctree):
     if pagename == "benchmarks":
-        context["body"] += dashboard()
+        tables = "".join(render(name, report) for name, report in submissions())
+        context["body"] += tables or "<p>No community results yet.</p>"
+
+
+def comparison():
+    """Compare median solver times across community submissions."""
+    from tabulate import tabulate
+
+    rows = []
+    for name, report in submissions():
+        meta = report["environment"]
+        row = [name, meta["cpu"], meta["revision"][:8]]
+        for solver in ("assignite", "assignite-faq", "assignite-aa"):
+            timings = [
+                median(r["samples"])
+                for r in report["results"]
+                if r["instance"].isdecimal() and r["solver"] == solver
+            ]
+            row.append(median(timings) * 1e6)
+        rows.append(row)
+    headers = ["Submission", "CPU", "Commit", "LAP µs", "FAQ µs", "AA µs"]
+    return tabulate(rows, headers=headers, floatfmt=".2f") if rows else "No community results yet."
 
 
 if __name__ == "__main__":
-    dashboard()
-    print("Submission checks passed.")
+    print(comparison())

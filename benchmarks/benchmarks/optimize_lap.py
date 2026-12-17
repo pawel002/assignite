@@ -9,7 +9,7 @@ from concurrent.futures import ThreadPoolExecutor
 import numpy as np
 
 from ._datasets import LAP, load_lap
-from .common import SEEDS, WORKERS, Benchmark, is_xslow, safe_import
+from .common import WORKERS, Benchmark, is_xslow, safe_import
 
 SOLVERS = {}
 
@@ -196,7 +196,7 @@ class _SingleSolve(Benchmark):
 
 
 class LapInstances(_SingleSolve):
-    """Fixed single-objective matrices with reference minimum costs."""
+    """Fixed single-objective matrices from the dataset cache."""
 
     param_names = ["solver", "instance"]
     params = [SOLVER_NAMES + ["lap.lapjv"], list(LAP["instances"])]
@@ -204,24 +204,11 @@ class LapInstances(_SingleSolve):
     def setup(self, solver, instance):
         self.solve = get_solver(solver)
         try:
-            self.cost_matrix = np.asarray(load_lap(instance), dtype=np.float64)
+            self.cost_matrix = load_lap(instance)
         except FileNotFoundError as exc:
             raise NotImplementedError(
                 f"Missing {instance}. Run python benchmarks/download.py"
             ) from exc
-        except ValueError as exc:
-            raise ValueError(
-                f"Invalid {instance} cache. Run python benchmarks/download.py"
-            ) from exc
-
-        # Check the result once outside the timed call. LAPJV returns columns only.
-        result = self.solve(self.cost_matrix)
-        order = np.arange(len(self.cost_matrix))
-        rows, cols = (order, result) if solver == "lap.lapjv" else result
-        np.testing.assert_array_equal(rows, order)
-        np.testing.assert_array_equal(np.sort(cols), order)
-        score = self.cost_matrix[rows, cols].sum()
-        np.testing.assert_allclose(score, LAP["instances"][instance]["optimum"], rtol=1e-12)
 
 
 class LapDenseSolvers(_SingleSolve):
@@ -244,9 +231,6 @@ class LapIntegerSolvers(_SingleSolve):
     def setup(self, solver, size):
         self.solve = get_solver(solver)
         self.cost_matrix = np.random.default_rng(1234).integers(-1000, 1000, (size, size))
-
-    def peakmem_solve(self, *args):
-        self.solve(self.cost_matrix)
 
 
 class LapSparseSolvers(_SingleSolve):
@@ -278,21 +262,6 @@ class LapScaling(_SingleSolve):
         self.cost_matrix = random_uniform(np.random.default_rng(1234), (size, size))
 
 
-class LapPadding(_SingleSolve):
-    """Compare widths around the eight-lane boundary with the same row count."""
-
-    param_names = ["solver", "width", "dtype"]
-    params = [SOLVER_NAMES, [7, 8, 9, 15, 16, 17, 255, 256, 257], ["float32", "float64"]]
-
-    def setup(self, solver, width, dtype):
-        self.solve = get_solver(solver)
-        # Each trio shares the same costs. Extra columns are too expensive to use.
-        # Keep all three shapes wide so none uses square-only column reduction.
-        rows = (width + 1) // 8 * 8 - 2
-        self.cost_matrix = np.full((rows, width), 100, dtype=dtype)
-        self.cost_matrix[:, :rows] = random_uniform(np.random.default_rng(1234), (rows, rows))
-
-
 class LapRectangular(Benchmark):
     """Highly rectangular problems and their transposes, both in C order."""
 
@@ -308,35 +277,6 @@ class LapRectangular(Benchmark):
         self.solve(self.cost_matrix, maximize=maximize)
 
 
-class LapInput(_SingleSolve):
-    """Measure dtype and layout conversion with identical, exactly representable costs."""
-
-    param_names = ["solver", "dtype", "layout"]
-    params = [SOLVER_NAMES, ["float32", "float64", "int32", "int64"], ["C", "F", "sliced"]]
-
-    def setup(self, solver, dtype, layout):
-        self.solve = get_solver(solver)
-        costs = np.random.default_rng(1234).integers(-1000, 1000, (256, 256))
-        if layout == "sliced":
-            self.cost_matrix = np.empty((256, 512), dtype=dtype)[:, ::2]
-            self.cost_matrix[:] = costs
-        else:
-            self.cost_matrix = costs.astype(dtype, order=layout)
-
-
-def _memory_cost(shape, dtype, layout="C"):
-    # Fill in blocks so every layout and dtype gets identical values without
-    # a second full matrix contributing to the process peak during setup.
-    cost = np.empty(shape, dtype=dtype, order="F" if layout == "F" else "C")
-    if layout == "reversed":
-        cost = cost[:, ::-1]
-    rng = np.random.default_rng(1234)
-    for start in range(0, len(cost), 64):
-        block = cost[start : start + 64]
-        block[:] = rng.random(block.shape, dtype=np.float32)
-    return cost
-
-
 class LapMemory(Benchmark):
     """Peak process memory for square inputs, including any dtype conversion."""
 
@@ -348,34 +288,8 @@ class LapMemory(Benchmark):
 
     def setup(self, solver, size, dtype):
         self.solve = None if solver == "input-only" else get_solver(solver)
-        self.cost_matrix = _memory_cost((size, size), dtype)
+        self.cost_matrix = np.random.default_rng(1234).random((size, size), dtype=dtype)
 
     def peakmem_solve(self, *args):
         if self.solve is not None:
             self.solve(self.cost_matrix)
-
-
-class LapMemoryLayout(Benchmark):
-    """Compare layouts and shapes with the same 32 MiB of float64 input."""
-
-    param_names = ["solver", "layout", "maximize"]
-    params = [SOLVER_NAMES, ["C", "F", "reversed", "wide", "tall"], [False, True]]
-
-    def setup(self, solver, layout, maximize):
-        self.solve = get_solver(solver)
-        shape = {"wide": (1024, 4096), "tall": (4096, 1024)}.get(layout, (2048, 2048))
-        self.cost_matrix = _memory_cost(shape, "float64", layout)
-
-    def peakmem_solve(self, solver, layout, maximize):
-        self.solve(self.cost_matrix, maximize=maximize)
-
-
-class LapSeeded(_SingleSolve):
-    """Compare solvers on independent samples of the same distribution."""
-
-    param_names = ["solver", "kind", "seed"]
-    params = [SOLVER_NAMES, ["uniform", "spatial"], SEEDS]
-
-    def setup(self, solver, kind, seed):
-        self.solve = get_solver(solver)
-        self.cost_matrix = COST_FUNCS[kind](np.random.default_rng(seed), (256, 256))

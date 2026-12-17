@@ -7,7 +7,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from urllib.request import urlopen
 
-from benchmarks import _datasets as datasets
+from benchmarks._datasets import CACHE, LAP, QAPLIB, read_verified, verify
 
 
 def fetch(source, filename, checksum):
@@ -16,7 +16,7 @@ def fetch(source, filename, checksum):
         try:
             with urlopen(url, timeout=15) as response:
                 data = response.read()
-            datasets.verify(data, checksum)
+            verify(data, checksum)
             return data
         except (OSError, HTTPException, ValueError) as error:
             print(f"{url}: {error}", file=sys.stderr)
@@ -24,40 +24,35 @@ def fetch(source, filename, checksum):
 
 
 def download(problem, name, spec):
-    load = datasets.load_lap if problem == "lap" else datasets.load_qaplib
-    try:
-        load(name)
-        return "cached"
-    except FileNotFoundError:
-        pass
-    except ValueError as error:
-        print(f"{name}: {error}, downloading again", file=sys.stderr)
-
     if problem == "lap":
-        folder = datasets.CACHE / "lap"
-        source = datasets.LAP["sources"][spec["source"]]
-        data = fetch(source, spec["file"], spec["data_sha256"])
-        datasets.parse_lap(name, data)
-        files = {spec["file"]: data}
+        source = LAP["sources"][spec["source"]]
+        filename = spec["file"]
+        path = CACHE / "lap" / filename
     else:
-        folder = datasets.CACHE / "qaplib"
-        data = fetch(datasets.QAPLIB, f"{name}/{name}.txt", spec["data_sha256"])
-        solution = fetch(datasets.QAPLIB, f"{name}/solution.txt", spec["solution_sha256"])
-        datasets.parse_qaplib(name, data, solution)
-        files = {f"{name}.dat": data, f"{name}.sln": solution}
+        source = QAPLIB
+        filename = f"{name}/{name}.txt"
+        path = CACHE / "qaplib" / f"{name}.dat"
 
-    folder.mkdir(parents=True, exist_ok=True)
-    with TemporaryDirectory(dir=folder) as tmp:
-        for filename, content in files.items():
-            path = Path(tmp) / filename
-            path.write_bytes(content)
-            path.replace(folder / filename)
+    checksum = spec["data_sha256"]
+    if path.exists():
+        try:
+            read_verified(path, checksum)
+            return "cached"
+        except ValueError:
+            print(f"{name}: checksum mismatch, downloading again", file=sys.stderr)
+
+    data = fetch(source, filename, checksum)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(dir=path.parent) as tmp:
+        temp = Path(tmp) / path.name
+        temp.write_bytes(data)
+        temp.replace(path)
     return "downloaded"
 
 
 def download_all(problem=None):
     failed = set()
-    for family, group in [("lap", datasets.LAP), ("qap", datasets.QAPLIB)]:
+    for family, group in [("lap", LAP), ("qap", QAPLIB)]:
         if problem and family != problem:
             continue
         for name, spec in group["instances"].items():

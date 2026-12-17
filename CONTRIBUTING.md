@@ -51,145 +51,46 @@ uv run pytest --doctest-modules --pyargs assignite._lap assignite._qap
 
 ### Community benchmarks
 
-Start from a clean branch with uv and a C++17 compiler installed.
-Close other workloads and run from the repository root. Make sure that your computer doesn't run in power-saving mode.
+Anyone can contribute a benchmark report without changing the library.
+Start from a clean checkout with uv and a C++17 compiler installed.
+Close other workloads and run from the repository root.
 
 ```bash
 uv run --locked --group bench benchmarks/community.py
 ```
 
-uv builds the checkout in the project environment with locked dependencies.
-The runner caches verified datasets in `benchmarks/data/`, compares assignite
-with SciPy and writes reports to `benchmarks/results/community/`.
+The runner downloads and verifies [LAP and QAPLIB inputs](benchmarks/datasets/manifest.toml)
+and caches them in `benchmarks/data/`. Open `summary.md` or `summary.csv` in
+`benchmarks/results/community/` to compare runtime, peak memory and scores
+with SciPy. Keep `errors.log` private because it may contain local paths.
 
-- Open `summary.md` or `summary.csv` for timings, peak process memory and scores.
-- Review `report.json` for samples, revision, hardware and software details.
-- Check `errors.log` if a case fails. Keep this log private as it may contain local paths.
+#### Share your results
 
-To contribute, copy only a successful full `report.json` to
-`benchmarks/submissions/<cpu>-<short-commit>.json`. Run
-`uv run python benchmarks/dashboard.py` to validate submissions. Open a PR
-with the JSON and mention the hardware, power mode and any custom build flags.
-The docs dashboard includes accepted submissions after deployment.
+1. After a successful run, review the hardware and software details in
+   `benchmarks/results/community/report.json`. These details will be public.
+2. Copy the file to `benchmarks/submissions/` with a unique name such as
+   `<github-handle>-<cpu>-<short-commit>.json`.
+3. Run `uv run --group bench benchmarks/dashboard.py` to validate your report
+   and compare it with other submissions. The table shows median solve times
+   in microseconds across three fixed seeds for each solver.
+4. Commit only your JSON file on a branch and open a pull request. Mention
+   your hardware, power settings and any custom compiler flags.
 
-CI checks the benchmark tools and submitted reports without timing solvers.
-Run the offline tool tests with `uv run --group bench pytest benchmarks/tests`.
+Accepted reports appear on the community benchmark dashboard.
 
 ### ASV suite
 
-Benchmarks use [asv](https://asv.readthedocs.io) and time assignite side by
-side with SciPy's `linear_sum_assignment` and `quadratic_assignment` as
-baselines.
+From `benchmarks/`, use [ASV](https://asv.readthedocs.io) for focused runs.
+Use `-b` to filter benchmarks and `ASSIGNITE_XSLOW=1` for larger inputs.
+ASV skips uncached datasets and unavailable optional solvers.
 
 ```bash
-uv sync --group bench
-cd benchmarks
-uv run asv machine --yes                      # once per machine
-
-uv run asv run --python=same --quick          # quick run against the dev environment
-uv run asv continuous main HEAD               # compare two commits, each built from scratch
-uv run asv run --python=same -b optimize_qap  # all quadratic assignment benchmarks
-uv run asv publish && uv run asv preview      # browse the results
-```
-
-`LapSeeded` and `QapSeeded` use seeds 42, 1234 and 2026. The community run
-uses their uniform 256 × 256 LAP and grid-based 64 × 64 QAP cases. It requests
-one BLAS thread and measures seven batches after warmup. `ParallelLinearAssignment`
-times a batch of 20 independent solves including thread pool creation.
-`QapExactSearch` varies the native worker count for one solve.
-
-To run a focused linear assignment benchmark, filter by group name.
-
-```bash
-uv run asv run --python=same --quick -b LapScaling
-```
-
-| Group            | Workload                                                                          |
-| ---------------- | --------------------------------------------------------------------------------- |
-| `LapScaling`     | Square matrices from 2 × 2 through 1024 × 1024                                    |
-| `LapPadding`     | Widths around multiples of eight, in single and double precision                  |
-| `LapRectangular` | Tall and wide matrices with 10,000 rows or columns, minimizing and maximizing     |
-| `LapInput`       | Four input dtypes with C-order, Fortran-order and sliced arrays                   |
-| `LapInstances`   | Fixed LAP matrices from vOptLib and the floating-point regression case from `lap` |
-
-Set `ASSIGNITE_XSLOW=1` to include sizes 2048, 4096 and 8192 in `LapScaling`
-and 1000 and 2000 in `LinearAssignment`. The 8192 × 8192 input alone uses 512 MiB.
-
-For quadratic assignment, use the same `-b` filter with these groups.
-
-| Group               | Workload                                                                                   |
-| ------------------- | ------------------------------------------------------------------------------------------ |
-| `QapGraphMatching`  | Runtime and percentage of unmatched edges on relabeled graphs. Zero means optimal overlap. |
-| `QapExactSearch`    | Brute force and branch and bound on dense and grid problems with 1, 2, 4 and 8 workers     |
-| `QapBranchBound`    | Runtime and nodes visited with the default or identity start, using one worker             |
-| `QapLocalSearch`    | Assignite AA with local search and SciPy 2-opt from the same starting permutation          |
-| `QapLibHeuristics`  | Runtime and percentage gap to the published optimum on six QAPLIB instances                |
-| `QapLibBranchBound` | Single-worker runtime and visited nodes on four 12-node QAPLIB instances                   |
-
-From `benchmarks/`, download the optional instances once. Use `--problem lap`
-or `--problem qap` to select one family. The downloader checks the
-[manifest](benchmarks/datasets/manifest.toml)
-and reuses verified files in `benchmarks/data/`. ASV skips missing instances
-and never downloads data during a run.
-
-```bash
+uv run --group bench asv machine --yes
 uv run python download.py
-uv run asv run --python=same --quick -b 'LapInstances|QapLib'
-```
-
-The LAP benchmarks minimize the first objective of five [vOptLib](https://voptsolver.github.io/vOptLib/)
-instances and check the [lap floating-point case](https://github.com/gatagat/lap/blob/1eb651b14b94a426e5c6db834b4b657c7aaea7f8/lap/tests/test_utils.py).
-The QAP benchmarks use [QAPLIB](https://qaplib.mgi.polymtl.ca/).
-
-To include the optional LAP solvers in the current environment, run
-
-```bash
+uv run --group bench asv run --python=same --quick -b LapScaling
 uv run --group bench --with lap --with ortools asv run --python=same --quick -b 'Lap.*Solvers'
+uv run --group bench asv continuous main HEAD
 ```
-
-`LapDenseSolvers` includes `lap.lapjv`. `LapIntegerSolvers` also includes
-OR-Tools. `LapSparseSolvers` compares `lap.lapmod` and SciPy's sparse matcher
-with the dense solvers. Each timing starts from the same dense matrix and
-includes any graph conversion and assignment extraction. Missing optional
-solvers are skipped.
-
-### Peak memory
-
-From `benchmarks/`, run `uv run asv run --python=same --quick -b peakmem`.
-Add `--with lap --with ortools` before `asv` for the optional solvers.
-
-| Group               | Comparison                                                                               |
-| ------------------- | ---------------------------------------------------------------------------------------- |
-| `LapMemory`         | Square inputs in float32 and float64 at 512 and 2048, plus 4096 with `ASSIGNITE_XSLOW=1` |
-| `LapMemoryLayout`   | Minimization and maximization with 32 MiB square, tall and wide inputs                   |
-| `LapIntegerSolvers` | Dense integer inputs including graph construction for OR-Tools                           |
-| `QapMemory`         | FAQ and AA on dense matrices at 256 and 768                                              |
-| `QapExactSearch`    | Brute force and branch and bound with 1, 2, 4 and 8 workers                              |
-
-ASV reports peak resident memory for the whole process, including imports,
-inputs, NumPy and C++ allocations. Use the `input-only` cases as a baseline
-for the same size and dtype. Small allocations can fall below the peak
-already reached during setup, especially for exact QAP solvers.
-
-### Python and C++ overhead
-
-`LapOverhead` and `QapOverhead` report median seconds per solve across five
-batches. The public API includes validation, conversion and result handling.
-The binding receives prepared arrays. The optional native timer measures
-the C++ solver with preallocated outputs. Branch and bound starts from the
-identity permutation on every call, with the reset included in the timing.
-
-To enable all three layers, start at the repository root after installing
-the development tools.
-
-```bash
-uv sync --group bench --reinstall-package assignite -Csetup-args=-Dbenchmark_kernels=true
-cd benchmarks
-uv run --no-sync asv run --python=same -b Overhead
-```
-
-Use the same sync command with `benchmark_kernels=false` to restore the
-default build. Without the extension, ASV skips only the native timings.
 
 ## Pull requests
 

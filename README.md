@@ -44,8 +44,13 @@ For quadratic assignment, start with FAQ for speed. Use branch and bound
 for small problems where you need to search for the optimum. Both search
 methods use `float64` internally and check the range of integer problems.
 See the [quadratic assignment guide](https://pawel002.github.io/assignite/user_guide/quadratic_assignment.html)
-for numerical limits and [benchmark instructions](https://github.com/pawel002/assignite/blob/main/CONTRIBUTING.md#benchmarks)
-to compare performance on your machine.
+for numerical limits.
+
+## Community benchmarks
+
+Anyone can [run the benchmarks and contribute a report](https://github.com/pawel002/assignite/blob/main/CONTRIBUTING.md#community-benchmarks).
+Each report compares assignite with SciPy on the same inputs and helps
+others see how solver performance varies across hardware.
 
 ## Contributing
 

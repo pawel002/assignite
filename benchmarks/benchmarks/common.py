@@ -2,8 +2,7 @@
 
 import os
 
-SEEDS = [42, 1234, 2026]
-WORKERS = [1, 2, 4, 8]
+WORKERS = [1, 2, 4]
 
 
 class Benchmark:
