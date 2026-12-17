@@ -245,6 +245,9 @@ class LapIntegerSolvers(_SingleSolve):
         self.solve = get_solver(solver)
         self.cost_matrix = np.random.default_rng(1234).integers(-1000, 1000, (size, size))
 
+    def peakmem_solve(self, *args):
+        self.solve(self.cost_matrix)
+
 
 class LapSparseSolvers(_SingleSolve):
     """Start from dense matrices with forbidden pairs, including CSR conversion in timing."""
@@ -319,3 +322,49 @@ class LapInput(_SingleSolve):
             self.cost_matrix[:] = costs
         else:
             self.cost_matrix = costs.astype(dtype, order=layout)
+
+
+def _memory_cost(shape, dtype, layout="C"):
+    # Fill in blocks so every layout and dtype gets identical values without
+    # a second full matrix contributing to the process peak during setup.
+    cost = np.empty(shape, dtype=dtype, order="F" if layout == "F" else "C")
+    if layout == "reversed":
+        cost = cost[:, ::-1]
+    rng = np.random.default_rng(1234)
+    for start in range(0, len(cost), 64):
+        block = cost[start : start + 64]
+        block[:] = rng.random(block.shape, dtype=np.float32)
+    return cost
+
+
+class LapMemory(Benchmark):
+    """Peak process memory for square inputs, including any dtype conversion."""
+
+    sizes = [512, 2048]
+    if is_xslow():
+        sizes.append(4096)
+    param_names = ["solver", "size", "dtype"]
+    params = [["input-only", *SOLVER_NAMES, "lap.lapjv"], sizes, ["float32", "float64"]]
+
+    def setup(self, solver, size, dtype):
+        self.solve = None if solver == "input-only" else get_solver(solver)
+        self.cost_matrix = _memory_cost((size, size), dtype)
+
+    def peakmem_solve(self, *args):
+        if self.solve is not None:
+            self.solve(self.cost_matrix)
+
+
+class LapMemoryLayout(Benchmark):
+    """Compare layouts and shapes with the same 32 MiB of float64 input."""
+
+    param_names = ["solver", "layout", "maximize"]
+    params = [SOLVER_NAMES, ["C", "F", "reversed", "wide", "tall"], [False, True]]
+
+    def setup(self, solver, layout, maximize):
+        self.solve = get_solver(solver)
+        shape = {"wide": (1024, 4096), "tall": (4096, 1024)}.get(layout, (2048, 2048))
+        self.cost_matrix = _memory_cost(shape, "float64", layout)
+
+    def peakmem_solve(self, solver, layout, maximize):
+        self.solve(self.cost_matrix, maximize=maximize)

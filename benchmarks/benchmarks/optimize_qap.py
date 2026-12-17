@@ -176,6 +176,24 @@ class QapExactSearch(Benchmark):
     def time_solve(self, *args):
         assignite_qap(self.A, self.B, method=self.method, options=self.options)
 
+    def peakmem_solve(self, *args):
+        self.time_solve()
+
+
+class QapMemory(Benchmark):
+    """Peak process memory for dense heuristic solves and the input-only baseline."""
+
+    param_names = ["solver", "size"]
+    params = [["input-only", *SOLVERS], [256, 768]]
+
+    def setup(self, solver, size):
+        self.solve = None if solver == "input-only" else get_solver(solver)
+        self.A, self.B, _ = make_instance("uniform", size)
+
+    def peakmem_solve(self, *args):
+        if self.solve is not None:
+            self.solve(self.A, self.B, {})
+
 
 class QapBranchBound(Benchmark):
     """Compare the default heuristic start with a supplied identity permutation."""

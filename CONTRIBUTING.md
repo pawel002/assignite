@@ -119,6 +119,24 @@ with the dense solvers. Each timing starts from the same dense matrix and
 includes any graph conversion and assignment extraction. Missing optional
 solvers are skipped.
 
+### Peak memory
+
+From `benchmarks/`, run `uv run asv run --python=same --quick -b peakmem`.
+Add `--with lap --with ortools` before `asv` for the optional solvers.
+
+| Group | Comparison |
+|---|---|
+| `LapMemory` | Square inputs in float32 and float64 at 512 and 2048, plus 4096 with `ASSIGNITE_XSLOW=1` |
+| `LapMemoryLayout` | Minimization and maximization with 32 MiB square, tall and wide inputs |
+| `LapIntegerSolvers` | Dense integer inputs including graph construction for OR-Tools |
+| `QapMemory` | FAQ and AA on dense matrices at 256 and 768 |
+| `QapExactSearch` | Brute force and branch and bound with one or four workers |
+
+ASV reports peak resident memory for the whole process, including imports,
+inputs, NumPy and C++ allocations. Use the `input-only` cases as a baseline
+for the same size and dtype. Small allocations can fall below the peak
+already reached during setup, especially for exact QAP solvers.
+
 ## Pull requests
 
 `main` is protected: every change goes through a pull request from a branch, and
