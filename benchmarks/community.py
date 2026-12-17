@@ -18,14 +18,14 @@ from download import download
 from suite import cases
 
 
-def command(*args):
+def command(*args, cwd=ROOT):
     try:
-        return subprocess.check_output(args, text=True, cwd=ROOT, timeout=10).strip()
+        return subprocess.check_output(args, text=True, cwd=cwd, timeout=10).strip()
     except (OSError, subprocess.SubprocessError):
         return None
 
 
-def environment():
+def environment(source):
     import numpy
     import psutil
     import scipy.linalg  # noqa: F401 - load SciPy's BLAS before inspecting thread pools
@@ -40,9 +40,9 @@ def environment():
                 cpu = line.partition(":")[2].strip()
                 break
     compiler = command(os.environ.get("CXX", "c++"), "--version")
-    status = command("git", "status", "--porcelain")
+    status = command("git", "status", "--porcelain", cwd=source)
     return {
-        "revision": command("git", "rev-parse", "HEAD"),
+        "revision": command("git", "rev-parse", "HEAD", cwd=source),
         "clean": status == "",
         "utc": datetime.now(UTC).isoformat(),
         "cpu": cpu,
@@ -105,13 +105,14 @@ def write_reports(output, report):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--synthetic", action="store_true")
+    parser.add_argument("--source", type=Path, default=ROOT.parent)
     parser.add_argument("--output", type=Path, default=ROOT / "results" / "community")
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=True)
     for prefix in ("OPENBLAS", "MKL", "OMP", "BLIS", "NUMEXPR"):
         os.environ[prefix + "_NUM_THREADS"] = "1"
     os.environ["VECLIB_MAXIMUM_THREADS"] = "1"
-    report = dict(schema=1, environment=environment(), failures=0, results=[])
+    report = dict(schema=1, environment=environment(args.source), failures=0, results=[])
     missing = set()
     if not args.synthetic:
         CACHE.mkdir(parents=True, exist_ok=True)

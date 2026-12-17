@@ -78,3 +78,47 @@ jobs:
 
       - name: Run tests
         run: uv run --no-sync pytest
+
+  performance:
+    name: Compare seeded benchmarks
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          path: candidate
+          persist-credentials: false
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: baseline
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
+        with:
+          python-version: "3.13"
+          working-directory: candidate
+
+      - name: Install locked benchmark dependencies
+        working-directory: candidate
+        run: uv sync --locked --group bench --no-install-project
+
+      - name: Compare both builds with the same benchmark code
+        working-directory: candidate
+        run: |
+          source .venv/bin/activate
+          for revision in baseline candidate; do
+            uv pip install --no-build-isolation --no-deps --reinstall "../$revision"
+            python benchmarks/community.py --synthetic --source "../$revision" --output "$RUNNER_TEMP/$revision"
+          done
+          python benchmarks/compare.py "$RUNNER_TEMP/baseline/report.json" "$RUNNER_TEMP/candidate/report.json"
+
+      - name: Test benchmark tools and validate submissions
+        working-directory: candidate/benchmarks
+        run: |
+          ../.venv/bin/python -m pytest -q tests
+          ../.venv/bin/python dashboard.py
