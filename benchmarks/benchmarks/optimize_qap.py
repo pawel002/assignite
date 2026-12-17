@@ -43,9 +43,15 @@ SOLVERS = {
 }
 
 
+def scipy_2opt(A, B, opts):
+    return scipy_qap(A, B, method="2opt", options=opts)
+
+
 def get_solver(name):
-    if name == "scipy-faq" and globals().get("scipy_qap") is None:
+    if name.startswith("scipy-") and globals().get("scipy_qap") is None:
         raise NotImplementedError("scipy is not installed")
+    if name == "scipy-2opt":
+        return scipy_2opt
     return SOLVERS[name]
 
 
@@ -89,15 +95,9 @@ class QuadraticAssignmentExact(Benchmark):
         assignite_qap(self.A, self.B, method=self.method)
 
 
-class QapGraphMatching(Benchmark):
-    """Relabeled graphs with a known optimum, with and without fixed matches."""
-
-    param_names = ["solver", "directed", "fixed", "start"]
-    params = [list(SOLVERS), [False, True], [0, 25], ["barycenter", "randomized"]]
-
-    def setup(self, solver, directed, fixed, start):
+class _GraphMatching(Benchmark):
+    def setup_graph(self, solver, n, directed):
         self.solve = get_solver(solver)
-        n = 100
         rng = np.random.default_rng(1234)
         edges = rng.random((n, n)) < 0.1
         np.fill_diagonal(edges, False)
@@ -110,10 +110,7 @@ class QapGraphMatching(Benchmark):
         self.B[np.ix_(perm, perm)] = self.A
         # The planted mapping matches every edge and respects all fixed pairs.
         self.optimum = self.A.sum()
-        # An integer seed restarts the RNG on every timed call.
-        self.options = {"maximize": True, "P0": start, "rng": 42}
-        if fixed:
-            self.options["partial_match"] = np.column_stack((np.arange(fixed), perm[:fixed]))
+        return perm
 
     def time_solve(self, *args):
         self.solve(self.A, self.B, self.options)
@@ -124,6 +121,37 @@ class QapGraphMatching(Benchmark):
         return 100 * (self.optimum - score) / self.optimum
 
     track_gap.unit = "%"
+
+
+class QapGraphMatching(_GraphMatching):
+    """Relabeled graphs with a known optimum, with and without fixed matches."""
+
+    param_names = ["solver", "directed", "fixed", "start"]
+    params = [list(SOLVERS), [False, True], [0, 25], ["barycenter", "randomized"]]
+
+    def setup(self, solver, directed, fixed, start):
+        perm = self.setup_graph(solver, 100, directed)
+        # An integer seed restarts the RNG on every timed call.
+        self.options = {"maximize": True, "P0": start, "rng": 42}
+        if fixed:
+            self.options["partial_match"] = np.column_stack((np.arange(fixed), perm[:fixed]))
+
+
+class QapLocalSearch(_GraphMatching):
+    """End-to-end AA with local search and SciPy 2-opt from the same permutation."""
+
+    param_names = ["solver", "n", "directed"]
+    params = [["assignite-aa", "scipy-2opt"], [20, 40], [False, True]]
+
+    def setup(self, solver, n, directed):
+        self.setup_graph(solver, n, directed)
+        start = np.random.default_rng(42).permutation(n)
+        self.options = {"maximize": True}
+        if solver == "scipy-2opt":
+            self.options["partial_guess"] = np.column_stack((np.arange(n), start))
+            self.options["rng"] = 42
+        else:
+            self.options["P0"] = start
 
 
 class QapExactSearch(Benchmark):

@@ -87,6 +87,19 @@ For quadratic assignment, use the same `-b` filter with these groups.
 | `QapGraphMatching` | Runtime and percentage of unmatched edges on relabeled graphs. Zero means optimal overlap. |
 | `QapExactSearch` | Brute force and branch and bound on dense and grid problems with one or four workers |
 | `QapBranchBound` | Runtime and nodes visited with the default or identity start, using one worker |
+| `QapLocalSearch` | Assignite AA with local search and SciPy 2-opt from the same starting permutation |
+
+To include the optional LAP solvers in the current environment, run
+
+```bash
+uv run --group bench --with lap --with ortools asv run --python=same --quick -b 'Lap.*Solvers'
+```
+
+`LapDenseSolvers` includes `lap.lapjv`. `LapIntegerSolvers` also includes
+OR-Tools. `LapSparseSolvers` compares `lap.lapmod` and SciPy's sparse matcher
+with the dense solvers. Each timing starts from the same dense matrix and
+includes any graph conversion and assignment extraction. Missing optional
+solvers are skipped.
 
 ## Pull requests
 
