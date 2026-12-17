@@ -59,9 +59,8 @@ uv run --locked --group bench benchmarks/community.py
 ```
 
 uv builds the checkout in the project environment with locked dependencies.
-The benchmark downloads verified instances and compares assignite with SciPy. Set
-`ASSIGNITE_DATA_DIR` to an external cache directory or use `--synthetic` to
-skip downloads. Each run replaces the local files in `benchmarks/results/community/`.
+The runner caches verified datasets in `benchmarks/data/`, compares assignite
+with SciPy and writes reports to `benchmarks/results/community/`.
 
 - Open `summary.md` or `summary.csv` for timings, peak process memory and scores.
 - Review `report.json` for samples, revision, hardware and software details.
