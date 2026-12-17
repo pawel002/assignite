@@ -76,6 +76,7 @@ uv run asv run --python=same --quick -b LapScaling
 | `LapPadding` | Widths around multiples of eight, in single and double precision |
 | `LapRectangular` | Tall and wide matrices with 10,000 rows or columns, minimizing and maximizing |
 | `LapInput` | Four input dtypes with C-order, Fortran-order and sliced arrays |
+| `LapInstances` | Fixed LAP matrices from vOptLib and the floating-point regression case from `lap` |
 
 Set `ASSIGNITE_XSLOW=1` to include sizes 2048, 4096 and 8192 in `LapScaling`
 and 1000 and 2000 in `LinearAssignment`. The 8192 × 8192 input alone uses 512 MiB.
@@ -91,15 +92,20 @@ For quadratic assignment, use the same `-b` filter with these groups.
 | `QapLibHeuristics` | Runtime and percentage gap to the published optimum on six QAPLIB instances |
 | `QapLibBranchBound` | Single-worker runtime and visited nodes on four 12-node QAPLIB instances |
 
-From `benchmarks/`, download the optional [QAPLIB](https://qaplib.mgi.polymtl.ca/)
-instances once. The downloader checks the [manifest](benchmarks/datasets/manifest.toml)
+From `benchmarks/`, download the optional instances once. Use `--problem lap`
+or `--problem qap` to select one family. The downloader checks the
+[manifest](benchmarks/datasets/manifest.toml)
 and reuses verified files in `benchmarks/data/`. ASV skips missing instances
 and never downloads data during a run.
 
 ```bash
 uv run python download.py
-uv run asv run --python=same --quick -b QapLib
+uv run asv run --python=same --quick -b 'LapInstances|QapLib'
 ```
+
+The LAP benchmarks minimize the first objective of five [vOptLib](https://voptsolver.github.io/vOptLib/)
+instances and check the [lap floating-point case](https://github.com/gatagat/lap/blob/1eb651b14b94a426e5c6db834b4b657c7aaea7f8/lap/tests/test_utils.py).
+The QAP benchmarks use [QAPLIB](https://qaplib.mgi.polymtl.ca/).
 
 To include the optional LAP solvers in the current environment, run
 

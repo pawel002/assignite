@@ -6,7 +6,7 @@ Measure exact search time and the number of nodes explored by branch and bound.
 
 import numpy as np
 
-from ._qaplib import INSTANCES, load_instance
+from ._datasets import QAPLIB, load_qaplib
 from .common import Benchmark, safe_import
 
 with safe_import():
@@ -200,9 +200,9 @@ class QapBranchBound(Benchmark):
     track_nodes.unit = "nodes"
 
 
-def load_qaplib(name):
+def qaplib_matrices(name):
     try:
-        n, costs, optimum = load_instance(name)
+        n, costs, optimum = load_qaplib(name)
     except FileNotFoundError as exc:
         raise NotImplementedError(f"Missing {name}. Run python benchmarks/download.py") from exc
     except ValueError as exc:
@@ -215,11 +215,11 @@ class QapLibHeuristics(Benchmark):
     """Minimization gap relative to a published optimum."""
 
     param_names = ["solver", "instance"]
-    params = [[*SOLVERS, "scipy-2opt"], list(INSTANCES)]
+    params = [[*SOLVERS, "scipy-2opt"], list(QAPLIB["instances"])]
 
     def setup(self, solver, instance):
         self.solve = get_solver(solver)
-        self.A, self.B, self.optimum = load_qaplib(instance)
+        self.A, self.B, self.optimum = qaplib_matrices(instance)
         self.options = {"rng": 42}
 
     def time_solve(self, *args):
@@ -236,10 +236,10 @@ class QapLibBranchBound(Benchmark):
     """Single-worker exact search on the 12-node instances."""
 
     param_names = ["instance"]
-    params = [name for name, spec in INSTANCES.items() if spec["size"] == 12]
+    params = [name for name, spec in QAPLIB["instances"].items() if spec["size"] == 12]
 
     def setup(self, instance):
-        self.A, self.B, self.optimum = load_qaplib(instance)
+        self.A, self.B, self.optimum = qaplib_matrices(instance)
         self.options = {"workers": 1}
 
     def time_solve(self, *args):

@@ -8,6 +8,7 @@ from concurrent.futures import ThreadPoolExecutor, wait
 
 import numpy as np
 
+from ._datasets import LAP, load_lap
 from .common import Benchmark, is_xslow, safe_import
 
 SOLVERS = {}
@@ -192,6 +193,35 @@ class _SingleSolve(Benchmark):
 
     def time_evaluation(self, *args):
         self.solve(self.cost_matrix)
+
+
+class LapInstances(_SingleSolve):
+    """Fixed single-objective matrices with reference minimum costs."""
+
+    param_names = ["solver", "instance"]
+    params = [SOLVER_NAMES + ["lap.lapjv"], list(LAP["instances"])]
+
+    def setup(self, solver, instance):
+        self.solve = get_solver(solver)
+        try:
+            self.cost_matrix = np.asarray(load_lap(instance), dtype=np.float64)
+        except FileNotFoundError as exc:
+            raise NotImplementedError(
+                f"Missing {instance}. Run python benchmarks/download.py"
+            ) from exc
+        except ValueError as exc:
+            raise ValueError(
+                f"Invalid {instance} cache. Run python benchmarks/download.py"
+            ) from exc
+
+        # Check the result once outside the timed call. LAPJV returns columns only.
+        result = self.solve(self.cost_matrix)
+        order = np.arange(len(self.cost_matrix))
+        rows, cols = (order, result) if solver == "lap.lapjv" else result
+        np.testing.assert_array_equal(rows, order)
+        np.testing.assert_array_equal(np.sort(cols), order)
+        score = self.cost_matrix[rows, cols].sum()
+        np.testing.assert_allclose(score, LAP["instances"][instance]["optimum"], rtol=1e-12)
 
 
 class LapDenseSolvers(_SingleSolve):
