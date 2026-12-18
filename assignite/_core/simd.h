@@ -86,6 +86,18 @@ inline auto lane(P pack, int64_t index)
     return pack[index];
 }
 
+// Update column minima and their owners together, retaining the first owner on ties.
+template <typename T>
+inline void update_min(const T* costs, int64_t row, T* prices, int64_t* owners)
+{
+    using Indices = int64_t __attribute__((vector_size(lanes * sizeof(int64_t)), aligned(sizeof(int64_t)), may_alias));
+    const auto cost = load(costs), price = load(prices);
+    const auto better = __builtin_convertvector(cost < price, Indices);
+    auto& owner = *reinterpret_cast<Indices*>(owners);
+    owner = better ? (Indices{} + row) : owner;
+    store(prices, min(cost, price));
+}
+
 #else  // Portable fallback.
 
 template <typename T>
@@ -153,6 +165,17 @@ template <typename T>
 inline T lane(Pack<T> pack, int64_t index)
 {
     return pack.value[index];
+}
+
+template <typename T>
+inline void update_min(const T* costs, int64_t row, T* prices, int64_t* owners)
+{
+    for (int64_t i = 0; i < lanes; ++i) {
+        if (costs[i] < prices[i]) {
+            prices[i] = costs[i];
+            owners[i] = row;
+        }
+    }
 }
 
 #endif

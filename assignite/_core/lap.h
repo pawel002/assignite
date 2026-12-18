@@ -109,17 +109,15 @@ private:
     // Column reduction and reduction transfer; square problems only.
     bool reduce_columns(std::vector<int64_t>& free_rows)
     {
-        std::vector<int64_t> cheapest_row(num_cols_, 0);
+        std::vector<int64_t> cheapest_row(row_stride_, 0);
         std::fill(column_price_.begin(), column_price_.begin() + num_cols_, infinity);
         for (int64_t row = 0; row < num_rows_; ++row) {
             const Cost* costs = row_costs(row);
-            for (int64_t col = 0; col < num_cols_; ++col) {
-                // Ties go to the diagonal, so e.g. a constant matrix yields the identity.
-                if (costs[col] < column_price_[col] || (costs[col] == column_price_[col] && row == col)) {
-                    column_price_[col] = costs[col];
-                    cheapest_row[col] = row;
-                }
+            for (int64_t col = 0; col < row_stride_; col += simd::lanes) {
+                simd::update_min(costs + col, row, &column_price_[col], &cheapest_row[col]);
             }
+            // Prefer a diagonal entry on ties, so a constant matrix yields the identity.
+            if (costs[row] == column_price_[row]) cheapest_row[row] = row;
         }
 
         std::vector<bool> owns_one_column(num_rows_, true);
@@ -141,11 +139,16 @@ private:
             }
             if (!owns_one_column[row]) continue;
             const Cost* costs = row_costs(row);
-            Cost runner_up = infinity;
-            for (int64_t col = 0; col < num_cols_; ++col) {
-                if (col != own_col) runner_up = std::min(runner_up, costs[col] - column_price_[col]);
+            // Exclude the assigned column from the vectorized minimum.
+            const Cost price = column_price_[own_col];
+            column_price_[own_col] = -infinity;
+            Pack smallest = simd::broadcast(infinity);
+            for (int64_t col = 0; col < row_stride_; col += simd::lanes) {
+                const Pack reduced = simd::load(costs + col) - simd::load(&column_price_[col]);
+                smallest = simd::min(smallest, reduced);
             }
-            if (runner_up != infinity) column_price_[own_col] -= runner_up;
+            const Cost runner_up = simd::reduce_min(smallest);
+            column_price_[own_col] = runner_up == infinity ? price : price - runner_up;
         }
         return true;
     }
@@ -209,6 +212,7 @@ private:
                 lane_second = simd::min(lane_second, simd::max(lane_best, reduced));
                 lane_best = simd::min(lane_best, reduced);
             }
+            if (simd::reduce_min(lane_best) >= second) continue;
             for (int64_t lane = 0; lane < simd::lanes; ++lane) {
                 for (Cost value : {simd::lane(lane_best, lane), simd::lane(lane_second, lane)}) {
                     if (value >= second) continue;
@@ -225,7 +229,8 @@ private:
             }
         }
         best_col = find_reduced_cost(costs, best_block, best, -1);
-        second_col = find_reduced_cost(costs, second_block, second, best_col);
+        // Only a tie can send the row to its second choice.
+        second_col = second == best ? find_reduced_cost(costs, second_block, second, best_col) : -1;
     }
 
     int64_t find_reduced_cost(const Cost* costs, int64_t block, Cost value, int64_t skip_col) const
