@@ -479,8 +479,9 @@ def test_trivial_sizes(method):
 
 @pytest.mark.parametrize("n", [4, 10, 40])
 @pytest.mark.parametrize("maximize", [False, True])
-def test_alternating_is_two_opt_optimal(n, maximize):
-    A, B = random_problem(n, seed=n + 100)
+@pytest.mark.parametrize("symmetric", [False, True])
+def test_alternating_is_two_opt_optimal(n, maximize, symmetric):
+    A, B = random_problem(n, seed=n + 100, symmetric=symmetric)
     res = quadratic_assignment(A, B, method="aa", options={"maximize": maximize})
     assert_array_equal(np.sort(res.col_ind), np.arange(n))
     assert_allclose(res.fun, objective(A, B, res.col_ind))

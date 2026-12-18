@@ -589,8 +589,18 @@ public:
                 b_permuted_transposed_[j * n_ + i] = value;
             }
         }
+        // The two directions of each interaction coincide for symmetric matrices.
+        const bool symmetric =
+            std::equal(a_transposed_.begin(), a_transposed_.end(), problem_.A) && b_permuted_ == b_permuted_transposed_;
+        return symmetric ? improve<true>(max_moves) : improve<false>(max_moves);
+    }
+
+private:
+    template <bool symmetric>
+    double improve(int64_t max_moves)
+    {
         for (int64_t r = 0; r < n_; ++r) {
-            swap_row(r, r + 1, &delta_[r * n_]);
+            swap_row<symmetric>(r, r + 1, &delta_[r * n_]);
             refresh_row_min(r);
         }
 
@@ -599,18 +609,18 @@ public:
             if (!(row_min_[best_r] < -tolerance_)) break;
             const double* row = &delta_[best_r * n_];
             const int64_t best_s = std::find(row + best_r + 1, row + n_, row_min_[best_r]) - row;
-            apply_move(best_r, best_s);
+            apply_move<symmetric>(best_r, best_s);
         }
         return objective(problem_, perm_);
     }
 
-private:
     const double* a_row(int64_t i) const { return problem_.A + i * n_; }
     const double* a_col(int64_t j) const { return &a_transposed_[j * n_]; }
     const double* bp_row(int64_t i) const { return &b_permuted_[i * n_]; }
     const double* bp_col(int64_t j) const { return &b_permuted_transposed_[j * n_]; }
 
     // Each lane accumulates one swap in the original k order.
+    template <bool symmetric>
     void swap_row(int64_t r, int64_t start, double* out) const
     {
         std::fill(out + start, out + n_, 0.0);
@@ -618,7 +628,8 @@ private:
             const double *a = a_row(k), *at = a_col(k), *b = bp_row(k), *bt = bp_col(k);
             const double ar = a[r], atr = at[r], br = b[r], btr = bt[r];
             for (int64_t s = start; s < n_; ++s) {
-                out[s] += (ar - a[s]) * (b[s] - br) + (atr - at[s]) * (bt[s] - btr);
+                const double forward = (ar - a[s]) * (b[s] - br);
+                out[s] += forward + (symmetric ? forward : (atr - at[s]) * (bt[s] - btr));
             }
         }
         for (int64_t s = start; s < n_; ++s) {
@@ -642,6 +653,7 @@ private:
 
     double delta(int64_t i, int64_t j) const { return delta_[std::min(i, j) * n_ + std::max(i, j)]; }
 
+    template <bool symmetric>
     void apply_move(int64_t r, int64_t s)
     {
         std::swap(perm_[r], perm_[s]);
@@ -661,7 +673,7 @@ private:
         // costs, all interactions outside (r,s,k) cancel against the old
         // costs and the move. The remainder is the product of the two
         // directed cycle differences (B already has r and s exchanged).
-        swap_row(r, 0, exact_r_.data());
+        swap_row<symmetric>(r, 0, exact_r_.data());
         const double move = delta_[r * n_ + s];
         for (int64_t k = 0; k < n_; ++k) {
             const double cycle_a = a_r[s] - a_s[r] + z_[k] - x_[k];
@@ -678,7 +690,8 @@ private:
             } else {
                 const double xi = x_[i], yi = y_[i], zi = z_[i], wi = w_[i];
                 for (int64_t j = i + 1; j < n_; ++j) {
-                    row[j] += (xi - x_[j]) * (yi - y_[j]) + (zi - z_[j]) * (wi - w_[j]);
+                    const double forward = (xi - x_[j]) * (yi - y_[j]);
+                    row[j] += forward + (symmetric ? forward : (zi - z_[j]) * (wi - w_[j]));
                 }
                 if (r > i) row[r] = exact_r_[i];
                 if (s > i) row[s] = exact_s_[i];
