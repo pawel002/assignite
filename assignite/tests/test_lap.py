@@ -280,3 +280,34 @@ def test_maximize_rejects_positive_inf():
     C = np.array([[1.0, -np.inf], [-np.inf, 2.0]])
     row_ind, col_ind = linear_sum_assignment(C, maximize=True)
     assert_array_equal(col_ind, [0, 1])
+
+
+@pytest.mark.parametrize("dtype", [np.float32, np.float64])
+@pytest.mark.parametrize("maximize", [False, True])
+def test_wide_independent_minima_and_collision(dtype, maximize):
+    cost = np.full((4, 131), np.inf, dtype=dtype)
+    columns = [0, 63, 64, 130]
+    cost[np.arange(4), columns] = 1
+    if maximize:
+        cost = -cost
+    rows, cols = linear_sum_assignment(cost, maximize=maximize)
+    assert_array_equal(rows, np.arange(4))
+    assert_array_equal(cols, columns)
+
+    # A shared best column requires the general assignment solver.
+    cost[3, 0] = 0
+    assert_array_equal(linear_sum_assignment(cost, maximize=maximize)[1], columns)
+    cost[3, 130] = cost[3, 1]
+    with pytest.raises(ValueError, match="infeasible"):
+        linear_sum_assignment(cost, maximize=maximize)
+
+
+@pytest.mark.parametrize("shape", [(1, 257), (257, 1)])
+def test_single_assignment_ties_and_invalid(shape):
+    cost = np.ones(shape)
+    cost.flat[[99, 210]] = 0
+    rows, cols = linear_sum_assignment(cost)
+    assert (rows[0], cols[0]) == ((0, 99) if shape[0] == 1 else (99, 0))
+    cost.flat[-1] = np.nan
+    with pytest.raises(ValueError, match="invalid numeric entries"):
+        linear_sum_assignment(cost)

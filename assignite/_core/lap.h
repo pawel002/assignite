@@ -42,9 +42,6 @@ public:
           num_cols_(num_cols),
           row_stride_(row_stride),
           column_price_(row_stride, 0),
-          distance_(row_stride, infinity),
-          visit_distance_(row_stride, 0),
-          free_penalty_(row_stride, infinity),
           row_of_column_(num_cols, -1),
           column_of_row_(num_rows, -1)
     {
@@ -58,6 +55,7 @@ public:
     bool solve()
     {
         std::vector<int64_t> free_rows;
+        free_rows.reserve(num_rows_);
         if (initial_prices_ && num_rows_ == num_cols_) {
             std::copy(initial_prices_, initial_prices_ + num_cols_, column_price_.begin());
             for (int64_t row = 0; row < num_rows_; ++row) free_rows.push_back(row);
@@ -71,6 +69,13 @@ public:
             if (!reduce_rows(free_rows)) return false;
         }
 
+        if (free_rows.empty()) return true;
+
+        // Only unmatched rows need shortest paths. Most wide problems finish above.
+        distance_.resize(row_stride_);
+        visit_distance_.resize(row_stride_);
+        free_penalty_.assign(row_stride_, infinity);
+        free_columns_.reserve(num_cols_ - num_rows_ + free_rows.size());
         for (int64_t col = 0; col < num_cols_; ++col) {
             if (row_of_column_[col] < 0) {
                 free_penalty_[col] = 0;
@@ -428,6 +433,47 @@ bool contains_invalid(const Cost* values, int64_t count, bool maximize)
     return invalid;
 }
 
+// If every row has a different cheapest column, those choices attain the
+// sum of the row lower bounds. This is common when rows^2 <= columns.
+template <typename Cost>
+bool independent_rows(const Cost* cost, int64_t rows, int64_t cols, bool maximize, int64_t* row_ind, int64_t* col_ind)
+{
+    constexpr int64_t block_size = 8 * simd::lanes;
+    const Cost infinity = std::numeric_limits<Cost>::infinity();
+    const auto zero = simd::broadcast(Cost(0));
+    for (int64_t row = 0; row < rows; ++row) {
+        const Cost* values = cost + row * cols;
+        Cost best = infinity;
+        int64_t winner = -1;
+        int64_t col = 0;
+        for (; col + block_size <= cols; col += block_size) {
+            auto smallest = simd::broadcast(infinity);
+            for (int64_t i = 0; i < block_size; i += simd::lanes) {
+                auto v = simd::load(values + col + i);
+                smallest = simd::min(smallest, maximize ? zero - v : v);
+            }
+            const Cost value = simd::reduce_min(smallest);
+            if (value < best) {
+                best = value;
+                winner = col;
+            }
+        }
+        for (; col < cols; ++col) {
+            const Cost value = maximize ? -values[col] : values[col];
+            if (value < best) {
+                best = value;
+                winner = col;
+            }
+        }
+        if (winner < 0) return false;
+        while (values[winner] != (maximize ? -best : best)) ++winner;
+        if (std::find(col_ind, col_ind + row, winner) != col_ind + row) return false;
+        row_ind[row] = row;
+        col_ind[row] = winner;
+    }
+    return true;
+}
+
 // Copies the costs into rows of `stride` entries, optionally transposed and negated, and fills
 // the padding at the end of each row with +inf.
 template <typename Cost>
@@ -478,6 +524,10 @@ LapStatus solve_linear_sum_assignment(const Cost* cost, int64_t num_rows, int64_
     const bool transpose = num_rows > num_cols;
     const int64_t rows = transpose ? num_cols : num_rows;
     const int64_t cols = transpose ? num_rows : num_cols;
+    if (cols >= 64 && rows <= cols / rows && (!transpose || rows == 1)) {
+        if (independent_rows(cost, rows, cols, maximize, transpose ? col_ind : row_ind, transpose ? row_ind : col_ind))
+            return LapStatus::ok;
+    }
     const int64_t stride = (cols + simd::lanes - 1) / simd::lanes * simd::lanes;
 
     std::unique_ptr<Cost[]> working;  // left uninitialized: copy_costs writes every entry
