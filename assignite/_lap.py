@@ -6,6 +6,8 @@ from . import _lap_cpp
 
 __all__ = ["linear_sum_assignment"]
 
+_NATIVE_FLOATS = (np.dtype(np.float64), np.dtype(np.float32))
+
 
 def linear_sum_assignment(cost_matrix, maximize=False):
     """Solve the linear sum assignment problem.
@@ -93,6 +95,8 @@ def linear_sum_assignment(cost_matrix, maximize=False):
     cost_matrix = np.asarray(cost_matrix)
     if cost_matrix.ndim != 2:
         raise ValueError(f"expected a matrix (2-D array), got a {cost_matrix.ndim} array")
-    dtype = np.float32 if cost_matrix.dtype == np.float32 else np.float64
-    cost_matrix = np.ascontiguousarray(cost_matrix.astype(dtype, casting="safe", copy=False))
+    if cost_matrix.dtype not in _NATIVE_FLOATS:
+        cost_matrix = cost_matrix.astype(np.float64, casting="safe", order="C")
+    elif not cost_matrix.flags.c_contiguous or not cost_matrix.flags.aligned:
+        cost_matrix = cost_matrix.copy(order="C")
     return _lap_cpp.linear_sum_assignment(cost_matrix, bool(maximize))

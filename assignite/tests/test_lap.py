@@ -372,3 +372,14 @@ def test_sorted_candidate_needs_global_certificate():
     rows, cols = linear_sum_assignment(cost)
     assert cols[20] == 20
     assert cost[rows, cols].sum() == cost[expected].sum()
+
+
+@pytest.mark.parametrize("dtype", [np.float32, np.float64])
+def test_unaligned_and_byte_swapped_costs(dtype):
+    cost = np.ndarray(
+        (17, 17), dtype, buffer=bytearray(17 * 17 * np.dtype(dtype).itemsize + 1), offset=1
+    )
+    cost[:] = np.random.default_rng(42).random(cost.shape)
+    expected = linear_sum_assignment(cost.copy())
+    assert_array_equal(linear_sum_assignment(cost), expected)
+    assert_array_equal(linear_sum_assignment(cost.astype(cost.dtype.newbyteorder())), expected)
