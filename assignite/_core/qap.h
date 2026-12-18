@@ -109,18 +109,20 @@ public:
     // Visits every permutation that starts with `prefix`.
     void enumerate_from(const std::vector<int64_t>& prefix)
     {
+        best_value_ = std::numeric_limits<double>::infinity();
         // Two statements on purpose: descend_prefix sets prefix_partial_, and the order in
         // which function arguments are evaluated is unspecified (GCC and MSVC go right to left).
         const int64_t depth = descend_prefix(prefix);
         enumerate(depth, prefix_partial_);
     }
 
-    // Branch and bound below `prefix`.
+    // The caller has already checked the bound for this prefix.
     void branch_from(const std::vector<int64_t>& prefix)
     {
         prepare_bounds();
         const int64_t depth = descend_prefix(prefix);
-        if (can_improve(prefix_partial_ + lower_bound(depth))) branch(depth, prefix_partial_);
+        nodes_ = 0;
+        branch(depth, prefix_partial_);
     }
 
     // Lower bound on every permutation that starts with `prefix`.
@@ -397,13 +399,14 @@ inline std::vector<std::vector<int64_t>> two_position_prefixes(int64_t n)
     return prefixes;
 }
 
-// Runs `work(task)` for tasks 0..num_tasks-1 on up to `num_threads` threads.
+// Each worker owns a search workspace and reuses it across independent prefixes.
 template <typename Work>
-void run_tasks(int64_t num_tasks, int num_threads, Work&& work)
+void run_tasks(const Problem& problem, SharedIncumbent* shared, int64_t num_tasks, int num_threads, Work&& work)
 {
     std::atomic<int64_t> next_task{0};
     auto worker = [&] {
-        for (int64_t task = next_task++; task < num_tasks; task = next_task++) work(task);
+        TreeSearch search(problem, shared);
+        for (int64_t task = next_task++; task < num_tasks; task = next_task++) work(search, task);
     };
     num_threads = static_cast<int>(std::max<int64_t>(1, std::min<int64_t>(num_threads, num_tasks)));
     std::vector<std::thread> threads;
@@ -422,8 +425,7 @@ inline double brute_force(const Problem& problem, int64_t* best_perm, int num_th
     std::vector<double> task_value(num_tasks);
     std::vector<std::vector<int64_t>> task_perm(num_tasks);
 
-    run_tasks(num_tasks, num_threads, [&](int64_t task) {
-        TreeSearch search(problem);
+    run_tasks(problem, nullptr, num_tasks, num_threads, [&](TreeSearch& search, int64_t task) {
         search.enumerate_from(prefixes[task]);
         task_value[task] = search.best_value();
         task_perm[task] = search.best_perm();
@@ -445,28 +447,28 @@ inline double branch_and_bound(const Problem& problem, int64_t* best_perm, int n
     const double initial_value = objective(problem, best_perm);
     SharedIncumbent incumbent(initial_value);
 
-    std::vector<std::vector<int64_t>> prefixes = two_position_prefixes(n);
+    const auto prefixes = two_position_prefixes(n);
+    std::vector<std::pair<double, int64_t>> order;
     {
         TreeSearch search(problem);
-        std::vector<std::pair<double, int64_t>> order;
         for (int64_t task = 0; task < static_cast<int64_t>(prefixes.size()); ++task) {
-            order.push_back({search.prefix_bound(prefixes[task]), task});
+            const double bound = search.prefix_bound(prefixes[task]);
+            if (bound < initial_value) order.emplace_back(bound, task);
         }
-        std::sort(order.begin(), order.end());
-        std::vector<std::vector<int64_t>> sorted;
-        for (const auto& [bound, task] : order) sorted.push_back(prefixes[task]);
-        prefixes.swap(sorted);
     }
-
-    const int64_t num_tasks = static_cast<int64_t>(prefixes.size());
+    nodes = 0;
+    if (order.empty()) return initial_value;
+    std::sort(order.begin(), order.end());
+    const int64_t num_tasks = static_cast<int64_t>(order.size());
     std::vector<double> task_value(num_tasks, std::numeric_limits<double>::infinity());
     std::vector<std::vector<int64_t>> task_perm(num_tasks);
     std::vector<int64_t> task_nodes(num_tasks, 0);
 
-    run_tasks(num_tasks, num_threads, [&](int64_t task) {
-        TreeSearch search(problem, &incumbent);
+    run_tasks(problem, &incumbent, num_tasks, num_threads, [&](TreeSearch& search, int64_t task) {
+        const auto [bound, prefix] = order[task];
+        if (bound >= incumbent.value()) return;
         search.set_incumbent(best_perm, initial_value);
-        search.branch_from(prefixes[task]);
+        search.branch_from(prefixes[prefix]);
         task_nodes[task] = search.nodes();
         if (search.best_value() < initial_value) {
             task_value[task] = search.best_value();
@@ -474,7 +476,6 @@ inline double branch_and_bound(const Problem& problem, int64_t* best_perm, int n
         }
     });
 
-    nodes = 0;
     for (int64_t count : task_nodes) nodes += count;
     const int64_t best_task = std::min_element(task_value.begin(), task_value.end()) - task_value.begin();
     if (task_value[best_task] < initial_value) {
