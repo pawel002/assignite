@@ -737,6 +737,10 @@ inline double faq_step(int64_t n, double* P, double* gradient, const double* gra
 {
     // <R, X> = <P, X> - sum_i X[i, cols[i]]
     double p_dot_gq = 0, p_dot_diff = 0, p_norm2 = 0;
+    // Allow parallel accumulators only for the heuristic line search.
+#if defined(__clang__)
+#pragma clang loop vectorize(enable)
+#endif
     for (int64_t i = 0; i < n * n; ++i) {
         p_dot_gq += P[i] * gradient_at_q[i];
         p_dot_diff += P[i] * (gradient[i] - gradient_at_q[i]);
@@ -764,6 +768,7 @@ inline double faq_step(int64_t n, double* P, double* gradient, const double* gra
     const double r_norm2 = std::max(0.0, p_norm2 - 2 * p_dot_q + static_cast<double>(n));
     step_norm = (1 - alpha) * std::sqrt(r_norm2);
 
+    if (alpha == 1) return alpha;
     const double beta = 1 - alpha;
     for (int64_t i = 0; i < n * n; ++i) {
         P[i] *= alpha;
