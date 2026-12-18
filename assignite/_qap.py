@@ -409,6 +409,32 @@ def _check_unknown_options(unknown_options):
         raise TypeError(f"Unknown solver options: {', '.join(map(str, unknown_options))}")
 
 
+def _barycenter(A, B, L, *, prices=None):
+    """Return the initial gradient and, for a rank-one gradient, its minimizer."""
+    n = len(A)
+    a, b = A.sum(axis=1), B.sum(axis=1)
+    if L is None and n >= 64 and np.array_equal(A, A.T):
+        b = b + B.sum(axis=0)
+    elif L is None and n >= 64 and np.array_equal(B, B.T):
+        a = a + A.sum(axis=0)
+    else:
+        return (np.outer(a, b) + np.outer(A.sum(axis=0), B.sum(axis=0))) / n, None
+
+    # A symmetric factor makes the gradient a single outer product.
+    # By rearrangement, opposite ranks minimize its assignment cost.
+    rows = np.argsort(a, kind="stable")
+    order = np.argsort(-b, kind="stable")
+    cols = np.empty(n, dtype=np.int64)
+    cols[rows] = order
+    if prices is None:  # AA only needs the permutation.
+        return None, cols
+
+    # Make adjacent columns tie at their boundary row for the next FAQ step.
+    differences = a[rows[:-1]] * np.diff(b[order]) / n
+    prices[order[1:]] = np.cumsum(differences)
+    return np.outer(a, b) / n, cols
+
+
 class _VertexGradient:
     """Gradient term A Q B^T + A^T Q B at a permutation matrix Q, kept up to date as Q changes.
 
@@ -513,12 +539,11 @@ def _faq(
     A, B, L = problem.A, problem.B, problem.L
     vertex_gradient = _VertexGradient(A, B)
 
+    first = None
+    prices = np.zeros(m)
     if isinstance(P0, str) and P0 == "barycenter":
         P = np.full((m, m), 1.0 / m)
-        # At the barycenter A P B^T is rank one: (A 1)(B 1)^T / m.
-        gradient = (
-            np.outer(A.sum(axis=1), B.sum(axis=1)) + np.outer(A.sum(axis=0), B.sum(axis=0))
-        ) / m
+        gradient, first = _barycenter(A, B, L, prices=prices)
     else:
         if isinstance(P0, str):  # "randomized"
             P = (np.full((m, m), 1.0 / m) + _doubly_stochastic(rng.uniform(size=(m, m)))) / 2
@@ -530,17 +555,22 @@ def _faq(
     P = np.ascontiguousarray(P)
     gradient = np.ascontiguousarray(gradient)
 
-    prices = np.zeros(m)
-    for n_iter in range(1, maxiter + 1):  # noqa: B007 (n_iter is reported after the loop)
-        cols = _lap_cpp.linear_sum_assignment_warm(gradient, False, prices)
+    for n_iter in range(1, maxiter + 1):
+        if n_iter == 1 and first is not None:
+            cols = first
+        else:
+            cols = _lap_cpp.linear_sum_assignment_warm(gradient, False, prices)
         gradient_at_q = vertex_gradient.update(cols)
         if L is not None:
             gradient_at_q = gradient_at_q + L
-        _, step_norm = _qap_cpp.faq_step(P, gradient, gradient_at_q, cols, False)
+        alpha, step_norm = _qap_cpp.faq_step(P, gradient, gradient_at_q, cols, False)
         if step_norm / np.sqrt(m) < tol:
             break
 
-    _, perm = linear_sum_assignment(P, maximize=True)
+    if alpha == 0:
+        perm = cols
+    else:
+        _, perm = linear_sum_assignment(P, maximize=True)
     return problem.result(perm, n_iter)
 
 
@@ -582,12 +612,11 @@ def _alternating(
         perm = np.random.default_rng(rng).permutation(m)
     elif isinstance(P0, str):
         # The first Frank-Wolfe vertex from the barycenter.
-        gradient = (
-            np.outer(A.sum(axis=1), B.sum(axis=1)) + np.outer(A.sum(axis=0), B.sum(axis=0))
-        ) / m
-        if L is not None:
-            gradient = gradient + L
-        _, perm = linear_sum_assignment(gradient)
+        gradient, perm = _barycenter(A, B, L)
+        if perm is None:
+            if L is not None:
+                gradient += L
+            _, perm = linear_sum_assignment(gradient)
 
     # Bilinear relaxation: minimize over two permutations s, t
     #     g(s, t) = sum_ij A[i,j] B[s(i), t(j)] + (L[i, s(i)] + L[i, t(i)]) / 2,

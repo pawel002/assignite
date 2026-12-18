@@ -598,3 +598,27 @@ def test_read_only_unseeded_inputs(method, maximize):
     result = quadratic_assignment(A, B, method, options)
     assert_array_equal(result.col_ind, expected.col_ind)
     assert result.fun == expected.fun
+
+
+@pytest.mark.parametrize("symmetric", ["A", "B", "both"])
+@pytest.mark.parametrize("maximize", [False, True])
+def test_rank_one_barycenter(symmetric, maximize):
+    from assignite._qap import _barycenter
+
+    rng = np.random.default_rng(42)
+    n = 67
+    A, B = rng.integers(-10, 11, size=(2, n, n)).astype(float)
+    if symmetric != "B":
+        A += A.T
+    if symmetric != "A":
+        B += B.T
+    if maximize:
+        B = -B
+    prices = np.zeros(n)
+    gradient, cols = _barycenter(A, B, None, prices=prices)
+    expected = (np.outer(A.sum(1), B.sum(1)) + np.outer(A.sum(0), B.sum(0))) / n
+    assert_allclose(gradient, expected)
+    assert_array_equal(np.sort(cols), np.arange(n))
+    reduced = gradient - prices
+    assert_allclose(reduced[np.arange(n), cols], reduced.min(axis=1), atol=1e-12)
+    assert_array_equal(_barycenter(A, B, None)[1], cols)
