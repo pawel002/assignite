@@ -238,6 +238,7 @@ def _cost_matrix(kind, shape, rng):
         (64, 64),
         (65, 65),
         (120, 200),
+        (509, 63),
     ],
 )
 @pytest.mark.parametrize("kind", ["uniform", "ties", "forbidden", "spatial", "logarithmic"])
@@ -258,7 +259,7 @@ def test_matches_scipy_cost_types(shape, kind, maximize):
     assert_optimal(C, linear_sum_assignment(C, maximize=maximize), expected)
 
 
-@pytest.mark.parametrize("shape", [(50, 50), (30, 70), (70, 30)])
+@pytest.mark.parametrize("shape", [(50, 50), (30, 70), (70, 30), (512, 127)])
 def test_float32_input(shape):
     scipy_optimize = pytest.importorskip("scipy.optimize")
 

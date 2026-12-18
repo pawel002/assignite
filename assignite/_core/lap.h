@@ -616,7 +616,10 @@ LapStatus solve_linear_sum_assignment(const Cost* cost, int64_t num_rows, int64_
                                              transpose ? row_ind : col_ind);
         if (assigned == rows) return LapStatus::ok;
     }
-    const int64_t stride = (cols + simd::lanes - 1) / simd::lanes * simd::lanes;
+    int64_t stride = (cols + simd::lanes - 1) / simd::lanes * simd::lanes;
+    // At large power-of-two strides the transposed writes compete for
+    // the same cache sets. Shift successive rows by one tile.
+    if (transpose && stride % 512 == 0) stride += 32;
 
     std::unique_ptr<Cost[]> working;  // left uninitialized: copy_costs writes every entry
     const Cost* matrix = cost;
