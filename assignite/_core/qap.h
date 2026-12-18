@@ -590,7 +590,7 @@ public:
             }
         }
         for (int64_t r = 0; r < n_; ++r) {
-            for (int64_t s = r + 1; s < n_; ++s) delta_[r * n_ + s] = swap_delta(r, s);
+            swap_row(r, r + 1, &delta_[r * n_]);
             refresh_row_min(r);
         }
 
@@ -610,15 +610,26 @@ private:
     const double* bp_row(int64_t i) const { return &b_permuted_[i * n_]; }
     const double* bp_col(int64_t j) const { return &b_permuted_transposed_[j * n_]; }
 
-    // Change of the objective when perm[r] and perm[s] are exchanged: O(n), contiguous.
-    double swap_delta(int64_t r, int64_t s) const
+    // Each lane accumulates one swap in the original k order.
+    void swap_row(int64_t r, int64_t start, double* out) const
+    {
+        std::fill(out + start, out + n_, 0.0);
+        for (int64_t k = 0; k < n_; ++k) {
+            const double *a = a_row(k), *at = a_col(k), *b = bp_row(k), *bt = bp_col(k);
+            const double ar = a[r], atr = at[r], br = b[r], btr = bt[r];
+            for (int64_t s = start; s < n_; ++s) {
+                out[s] += (ar - a[s]) * (b[s] - br) + (atr - at[s]) * (bt[s] - btr);
+            }
+        }
+        for (int64_t s = start; s < n_; ++s) {
+            out[s] = correct_delta(std::min(r, s), std::max(r, s), out[s]);
+        }
+    }
+
+    double correct_delta(int64_t r, int64_t s, double sum) const
     {
         const double *a_r = a_row(r), *a_s = a_row(s), *ac_r = a_col(r), *ac_s = a_col(s);
         const double *b_r = bp_row(r), *b_s = bp_row(s), *bc_r = bp_col(r), *bc_s = bp_col(s);
-        double sum = 0;
-        for (int64_t k = 0; k < n_; ++k) {
-            sum += (ac_r[k] - ac_s[k]) * (bc_s[k] - bc_r[k]) + (a_r[k] - a_s[k]) * (b_s[k] - b_r[k]);
-        }
         // The loop also covered k = r and k = s; replace those terms by the exact ones.
         for (int64_t k : {r, s}) {
             sum -= (ac_r[k] - ac_s[k]) * (bc_s[k] - bc_r[k]) + (a_r[k] - a_s[k]) * (b_s[k] - b_r[k]);
@@ -645,10 +656,8 @@ private:
             w_[k] = bc_s[k] - bc_r[k];
         }
         // Pairs touching r or s get their exact values; Taillard's formula does not apply to them.
-        for (int64_t k = 0; k < n_; ++k) {
-            exact_r_[k] = k == r ? 0 : swap_delta(std::min(k, r), std::max(k, r));
-            exact_s_[k] = k == s ? 0 : swap_delta(std::min(k, s), std::max(k, s));
-        }
+        swap_row(r, 0, exact_r_.data());
+        swap_row(s, 0, exact_s_.data());
         for (int64_t i = 0; i < n_; ++i) {
             double* row = &delta_[i * n_];
             if (i == r || i == s) {
@@ -666,7 +675,7 @@ private:
         }
     }
 
-    void refresh_row_min(int64_t i) { row_min_[i] = min_of(&delta_[i * n_ + i + 1], n_ - i - 1); }
+    void refresh_row_min(int64_t i) { row_min_[i] = min_of(delta_.data() + i * n_ + i + 1, n_ - i - 1); }
 
     void swap_rows_and_columns(std::vector<double>& matrix, int64_t r, int64_t s)
     {
