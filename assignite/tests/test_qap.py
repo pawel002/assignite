@@ -545,13 +545,13 @@ def test_branch_and_bound_keeps_small_improvements(high, low, maximize):
 
 
 def test_branch_and_bound_keeps_small_improvements_in_children():
-    # Five positions remain after the two-position prefix, so child bounds are used.
+    # Six positions remain after the two-position prefix, so child bounds are used.
     # Oppositely sorted diagonals minimize the sum. The starting swap costs one extra.
-    A = np.diag(np.arange(7, 0, -1))
-    B = np.diag(10_000_000_000 + np.arange(7))
-    options = {"P0": [0, 1, 2, 3, 4, 6, 5], "workers": 1}
+    A = np.diag(np.arange(8, 0, -1))
+    B = np.diag(10_000_000_000 + np.arange(8))
+    options = {"P0": [0, 1, 2, 3, 4, 5, 7, 6], "workers": 1}
     res = quadratic_assignment(A, B, method="bb", options=options)
-    assert_array_equal(res.col_ind, np.arange(7))
+    assert_array_equal(res.col_ind, np.arange(8))
 
 
 @pytest.mark.parametrize("seed", range(5))
@@ -564,8 +564,8 @@ def test_branch_and_bound_from_bad_start(seed):
 
 @pytest.mark.parametrize("maximize", [False, True])
 def test_branch_and_bound_partial_match(maximize):
-    A, B = random_problem(9, seed=8)
-    seeds = np.array([[2, 6], [4, 0], [8, 3]])
+    A, B = random_problem(10, seed=8)
+    seeds = np.array([[2, 6], [4, 0]])
     res = quadratic_assignment(
         A, B, method="bb", options={"maximize": maximize, "partial_match": seeds}
     )

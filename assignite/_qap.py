@@ -732,5 +732,26 @@ def _branch_and_bound(
         perm = np.searchsorted(problem.nonseed_B, start).astype(np.int64)
         _qap_cpp.local_search(problem.A, problem.B, problem.L, perm, 100 * m * m)
 
-    _, nodes = _qap_cpp.branch_and_bound(problem.A, problem.B, problem.L, perm, workers)
+    A, L = problem.A, problem.L
+    if m < 8:
+        _, nodes = _qap_cpp.branch_and_bound(A, problem.B, L, perm, workers)
+    else:
+        # Fix positions with unusually strong or weak interactions early
+        # so the remaining assignment bounds can prune more branches.
+        order = _branch_order(A)
+        start = perm[order]
+        _, nodes = _qap_cpp.branch_and_bound(
+            A[np.ix_(order, order)], problem.B, None if L is None else L[order], start, workers
+        )
+        perm[order] = start
     return problem.result(perm, nodes)
+
+
+def _branch_order(A):
+    off_diagonal = A.copy()
+    np.fill_diagonal(off_diagonal, 0)
+    mean = off_diagonal.sum() / (A.size - len(A))
+    with np.errstate(under="ignore"):
+        deviation = (A - mean) ** 2
+    np.fill_diagonal(deviation, 0)
+    return np.argsort(-(deviation.sum(axis=0) + deviation.sum(axis=1)), kind="stable")
