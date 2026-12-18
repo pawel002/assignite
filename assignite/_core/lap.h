@@ -208,44 +208,36 @@ private:
     void find_two_cheapest(int64_t row, Cost& best, int64_t& best_col, Cost& second, int64_t& second_col) const
     {
         const Cost* costs = row_costs(row);
-        best = second = infinity;
-        int64_t best_block = -1, second_block = -1;
-
-        for (int64_t block = 0; block < row_stride_; block += block_size) {
-            const int64_t block_end = std::min(block + block_size, row_stride_);
-            Pack lane_best = simd::broadcast(infinity), lane_second = lane_best;
-            for (int64_t col = block; col < block_end; col += simd::lanes) {
-                const Pack reduced = simd::load(costs + col) - simd::load(&column_price_[col]);
-                lane_second = simd::min(lane_second, simd::max(lane_best, reduced));
-                lane_best = simd::min(lane_best, reduced);
-            }
-            if (simd::reduce_min(lane_best) >= second) continue;
-            for (int64_t lane = 0; lane < simd::lanes; ++lane) {
-                for (Cost value : {simd::lane(lane_best, lane), simd::lane(lane_second, lane)}) {
-                    if (value >= second) continue;
-                    if (value >= best) {
-                        second = value;
-                        second_block = block;
-                    } else {
-                        second = best;
-                        second_block = best_block;
-                        best = value;
-                        best_block = block;
-                    }
-                }
-            }
+        Pack low = simd::broadcast(infinity), next = low;
+        for (int64_t c = 0; c < row_stride_; c += simd::lanes) {
+            const Pack val = simd::load(costs + c) - simd::load(&column_price_[c]);
+            next = simd::min(next, simd::max(low, val));
+            low = simd::min(low, val);
         }
-        best_col = find_reduced_cost(costs, best_block, best, -1);
-        // Only a tie can send the row to its second choice.
-        second_col = second == best ? find_reduced_cost(costs, second_block, second, best_col) : -1;
+
+        best = simd::reduce_min(low);
+        best_col = best == infinity ? -1 : find_reduced_cost(costs, best, 0);
+        second_col = -1;
+        second = infinity;
+        if (best_col < 0) return;
+
+        // Remove one occurrence of the minimum. Its lane's runner-up is still eligible.
+        Cost minima[simd::lanes];
+        simd::store(minima, low);
+        minima[best_col % simd::lanes] = infinity;
+        second = simd::reduce_min(simd::min(simd::load(minima), next));
+        if (second == best) second_col = find_reduced_cost(costs, best, best_col + 1);
     }
 
-    int64_t find_reduced_cost(const Cost* costs, int64_t block, Cost value, int64_t skip_col) const
+    int64_t find_reduced_cost(const Cost* costs, Cost value, int64_t start) const
     {
-        if (block < 0) return -1;
-        const int64_t block_end = std::min(block + block_size, row_stride_);
-        for (int64_t col = block; col < block_end; ++col) {
-            if (col != skip_col && costs[col] - column_price_[col] == value) return col;
+        int64_t col = start;
+        for (; col + simd::lanes <= row_stride_; col += simd::lanes) {
+            const Pack reduced = simd::load(costs + col) - simd::load(&column_price_[col]);
+            if (simd::reduce_min(reduced) == value) break;
+        }
+        for (; col < num_cols_; ++col) {
+            if (costs[col] - column_price_[col] == value) return col;
         }
         return -1;
     }
