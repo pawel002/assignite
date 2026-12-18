@@ -89,7 +89,6 @@ public:
 
         // Only unmatched rows need shortest paths. Most wide problems finish above.
         distance_.resize(row_stride_);
-        visit_distance_.resize(row_stride_);
         free_penalty_.assign(row_stride_, infinity);
         free_columns_.reserve(num_cols_ - num_rows_ + free_rows.size());
         for (int64_t col = 0; col < num_cols_; ++col) {
@@ -284,6 +283,7 @@ private:
         int64_t col;
         int64_t row;  // the row assigned to `col`, relaxed next
         Cost price;   // price of `col` before the search
+        Cost distance;
         Cost offset;  // subtracted from the reduced costs of `row` when relaxing it
     };
 
@@ -365,12 +365,11 @@ private:
 
         free_penalty_[sink] = infinity;
         free_columns_.erase(std::find(free_columns_.begin(), free_columns_.end(), sink));
-        for (auto [col, row] : path_) assign(row, col);
         return true;
     }
 
     // Dijkstra from `start_row` to the nearest free column; returns it, or -1 if none is reachable.
-    // Leaves the path to it in `path_` and updates the column prices.
+    // Augments the matching and updates the column prices.
     template <bool track_free_in_pass>
     int64_t shortest_path(int64_t start_row)
     {
@@ -388,47 +387,43 @@ private:
             const int64_t row = row_of_column_[col];
             const Cost* costs = row_costs(row);
             const Cost offset = costs[col] - column_price_[col] - closest.distance;
-            visits_.push_back({col, row, column_price_[col], offset});
-            visit_distance_[col] = closest.distance;
+            visits_.push_back({col, row, column_price_[col], closest.distance, offset});
             column_price_[col] = -infinity;
             distance_[col] = infinity;
             closest = relax<track_free_in_pass>(costs, offset);
         }
 
-        for (const Visit& visit : visits_) column_price_[visit.col] = visit.price;
         if (sink < 0) return -1;
-
-        trace_path(start_row, sink, closest.distance);
-        for (const Visit& visit : visits_) {
-            column_price_[visit.col] += visit_distance_[visit.col] - closest.distance;
-        }
+        augment(start_row, sink, closest.distance);
         return sink;
     }
 
-    // The row that gave `col` its final distance: the first relaxed row that reproduces it.
-    // The arithmetic matches `relax` exactly, so the comparison is exact.
-    int64_t predecessor(int64_t start_row, int64_t col, Cost distance) const
+    // A predecessor must have been visited earlier. Trace long paths backwards
+    // in one pass, then prefer the first predecessor on ties in a short prefix.
+    void augment(int64_t start_row, int64_t sink, Cost length)
     {
-        const Cost price = column_price_[col];
-        if (row_costs(start_row)[col] - price - Cost(0) == distance) return start_row;
-        for (const Visit& visit : visits_) {
-            if (row_costs(visit.row)[col] - price - visit.offset == distance) return visit.row;
-        }
-        return -1;
-    }
-
-    void trace_path(int64_t start_row, int64_t sink, Cost sink_distance)
-    {
-        path_.clear();
+        for (const Visit& v : visits_) column_price_[v.col] = v.price + (v.distance - length);
         int64_t col = sink;
-        Cost distance = sink_distance;
-        while (true) {
-            const int64_t row = predecessor(start_row, col, distance);
-            path_.push_back({col, row});
-            if (row == start_row) break;
-            col = column_of_row_[row];
-            distance = visit_distance_[col];
+        Cost price = column_price_[sink];
+        Cost distance = length;
+        auto end = visits_.end();
+        while (end != visits_.begin() && row_costs(start_row)[col] - price != distance) {
+            // Reproduce relax's arithmetic using the prices before this search.
+            auto reaches = [&](const Visit& v) { return row_costs(v.row)[col] - price - v.offset == distance; };
+            if (end - visits_.begin() <= 32) {
+                const auto pred = std::find_if(visits_.begin(), end, reaches);
+                if (pred == end) break;
+                end = pred;
+            } else {
+                --end;
+                if (!reaches(*end)) continue;
+            }
+            assign(end->row, col);
+            col = end->col;
+            price = end->price;
+            distance = end->distance;
         }
+        assign(start_row, col);
     }
 
     void assign(int64_t row, int64_t col)
@@ -444,14 +439,12 @@ private:
     // Padded to row_stride_ so the vectorized loops need no tail handling.
     std::vector<Cost> column_price_;
     std::vector<Cost> distance_;
-    std::vector<Cost> visit_distance_;
     std::vector<Cost> free_penalty_;  // 0 for free columns, +inf otherwise
 
     std::vector<int64_t> row_of_column_;
     std::vector<int64_t> column_of_row_;
     std::vector<int64_t> free_columns_;
     std::vector<Visit> visits_;
-    std::vector<std::pair<int64_t, int64_t>> path_;  // (column, row) pairs to assign
 };
 
 // True if any value is NaN, or -inf after the negation applied for maximization.
