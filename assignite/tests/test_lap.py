@@ -321,3 +321,32 @@ def test_wide_collision_can_displace_earlier_row():
     rows, cols = linear_sum_assignment(cost)
     assert_array_equal(rows, [0, 1, 2])
     assert_array_equal(cols, [1, 2, 0])
+
+
+@pytest.mark.parametrize("dtype", [np.float32, np.float64])
+@pytest.mark.parametrize("maximize", [False, True])
+def test_biased_costs_with_outliers(dtype, maximize):
+    scipy = pytest.importorskip("scipy.optimize")
+    rng = np.random.default_rng(411)
+    n = 197
+    cost = rng.random((n, n)) + 30 * rng.random((n, 1)) + 30 * rng.random(n)
+    cost[rng.random(cost.shape) < 0.1] = 1e35
+    cost = cost.astype(dtype)
+    if maximize:
+        cost = -cost
+    expected = scipy.linear_sum_assignment(cost, maximize=maximize)
+    result = linear_sum_assignment(cost, maximize=maximize)
+    assert_array_equal(np.sort(result[1]), np.arange(n))
+    assert_allclose(
+        cost[result].sum(dtype=float),
+        cost[expected].sum(dtype=float),
+        rtol=1e-12 if dtype == np.float64 else 1e-6,
+    )
+
+
+def test_biased_costs_without_feasible_matching():
+    rng = np.random.default_rng(123)
+    cost = rng.random((160, 160)) + 30 * rng.random((160, 1))
+    cost[:2, 1:] = np.inf
+    with pytest.raises(ValueError, match="infeasible"):
+        linear_sum_assignment(cost)

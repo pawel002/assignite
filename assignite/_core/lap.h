@@ -67,10 +67,24 @@ public:
             for (int64_t row = assigned; row < num_rows_; ++row) free_rows.push_back(row);
         }
 
-        for (int pass = 0; pass < 2 && !free_rows.empty(); ++pass) {
-            if (!reduce_rows(free_rows)) return false;
+        if (!reduce_twice(free_rows)) return false;
+        // Many unmatched rows after reduction signal a poor set of prices.
+        // On square problems any prices are valid for restarting the exact search.
+        if (num_rows_ == num_cols_ && num_rows_ >= 128 && static_cast<int64_t>(free_rows.size()) > num_rows_ / 2) {
+            Cost epsilon = price_step(free_rows);
+            if (epsilon > 0 && epsilon < infinity) {
+                for (int pass = 0; pass < 4; ++pass) {
+                    if (!reduce_rows(free_rows, epsilon)) return false;
+                    epsilon /= 8;
+                    // Auction bids are approximate. Keep only the prices.
+                    std::fill(row_of_column_.begin(), row_of_column_.end(), -1);
+                    std::fill(column_of_row_.begin(), column_of_row_.end(), -1);
+                    free_rows.resize(num_rows_);
+                    for (int64_t row = 0; row < num_rows_; ++row) free_rows[row] = row;
+                }
+                if (!reduce_twice(free_rows)) return false;
+            }
         }
-
         if (free_rows.empty()) return true;
 
         // Only unmatched rows need shortest paths. Most wide problems finish above.
@@ -160,12 +174,35 @@ private:
         return true;
     }
 
+    bool reduce_twice(std::vector<int64_t>& free_rows)
+    {
+        for (int pass = 0; pass < 2 && !free_rows.empty(); ++pass) {
+            if (!reduce_rows(free_rows)) return false;
+        }
+        return true;
+    }
+
+    // Scale bids by a typical gap between the two cheapest columns, not
+    // the row range: an expensive outlier can swamp meaningful differences.
+    Cost price_step(const std::vector<int64_t>& free_rows) const
+    {
+        Cost gaps[8];
+        for (int i = 0; i < 8; ++i) {
+            Cost best, second;
+            int64_t first_col, second_col;
+            find_two_cheapest(free_rows[i * free_rows.size() / 8], best, first_col, second, second_col);
+            gaps[i] = second == infinity ? 0 : second - best;
+        }
+        std::sort(gaps, gaps + 8);
+        return gaps[3] * (num_cols_ / 2);
+    }
+
     // Augmenting row reduction: a free row takes its cheapest column and lowers that column's
     // price as far as its second choice allows, evicting the previous owner.
-    bool reduce_rows(std::vector<int64_t>& free_rows)
+    bool reduce_rows(std::vector<int64_t>& free_rows, Cost epsilon = 0)
     {
         const int64_t num_free = static_cast<int64_t>(free_rows.size());
-        const int64_t budget = row_reduction_budget * num_free;
+        const int64_t budget = epsilon > 0 ? num_rows_ * 4 : row_reduction_budget * num_free;
         int64_t next = 0, num_still_free = 0, scans = 0;
 
         while (next < num_free) {
@@ -181,10 +218,10 @@ private:
             if (best_col < 0) return false;
 
             int64_t evicted = row_of_column_[best_col];
-            const bool can_lower_price = second != infinity && second > best;
-            if (scans < next * num_cols_) {
+            const bool can_lower_price = second != infinity && (epsilon > 0 || second > best);
+            if (epsilon > 0 || scans < next * num_cols_) {
                 if (can_lower_price) {
-                    column_price_[best_col] -= second - best;
+                    column_price_[best_col] -= second - best + epsilon;
                 } else if (evicted >= 0 && second_col >= 0) {
                     best_col = second_col;
                     evicted = row_of_column_[second_col];
