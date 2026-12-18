@@ -69,24 +69,7 @@ public:
         }
 
         if (!reduce_twice(free_rows)) return false;
-        // Many unmatched rows after reduction signal a poor set of prices.
-        // On square problems any prices are valid for restarting the exact search.
-        if (num_rows_ == num_cols_ && num_rows_ >= 128 && static_cast<int64_t>(free_rows.size()) > num_rows_ / 2) {
-            if (static_cast<int64_t>(free_rows.size()) * 5 > num_rows_ * 4 && try_sorted_assignment()) return true;
-            Cost epsilon = price_step(free_rows);
-            if (epsilon > 0 && epsilon < infinity) {
-                for (int pass = 0; pass < 4; ++pass) {
-                    if (!reduce_rows(free_rows, epsilon)) return false;
-                    epsilon /= 8;
-                    // Auction bids are approximate. Keep only the prices.
-                    std::fill(row_of_column_.begin(), row_of_column_.end(), -1);
-                    std::fill(column_of_row_.begin(), column_of_row_.end(), -1);
-                    free_rows.resize(num_rows_);
-                    for (int64_t row = 0; row < num_rows_; ++row) free_rows[row] = row;
-                }
-                if (!reduce_twice(free_rows)) return false;
-            }
-        }
+        if (num_rows_ == num_cols_ && !refine_prices(free_rows)) return false;
         if (free_rows.empty()) return true;
 
         // Only unmatched rows need shortest paths. Most wide problems finish above.
@@ -187,6 +170,33 @@ private:
         return true;
     }
 
+    // Square problems can restart from arbitrary column prices. On large
+    // problems the extra bidding passes pay off even with fewer unmatched rows.
+    bool refine_prices(std::vector<int64_t>& free_rows)
+    {
+        const int64_t unmatched = static_cast<int64_t>(free_rows.size());
+        const bool crowded = unmatched > num_rows_ / 2;
+        if (num_rows_ < 128 || (!crowded && (num_rows_ < 512 || unmatched <= num_rows_ / 5))) return true;
+        if (unmatched * 5 > num_rows_ * 4 && try_sorted_assignment()) {
+            free_rows.clear();
+            return true;
+        }
+
+        Cost epsilon = price_step(free_rows) * (crowded ? num_cols_ / 2 : 32);
+        if (!(epsilon > 0 && epsilon < infinity)) return true;
+        const int passes = crowded ? 4 : 2;
+        for (int pass = 0; pass < passes; ++pass) {
+            if (!reduce_rows(free_rows, epsilon)) return false;
+            epsilon /= 8;
+            // Auction bids are approximate. Keep only the prices.
+            std::fill(row_of_column_.begin(), row_of_column_.end(), -1);
+            std::fill(column_of_row_.begin(), column_of_row_.end(), -1);
+            free_rows.resize(num_rows_);
+            for (int64_t row = 0; row < num_rows_; ++row) free_rows[row] = row;
+        }
+        return reduce_twice(free_rows);
+    }
+
     // A rank-one matrix (even with row and column offsets) becomes Monge
     // after sorting its two factors. Differences cancel the offsets. Try
     // that order, then certify it against every edge of the original LAP.
@@ -243,7 +253,7 @@ private:
             gaps[i] = second == infinity ? 0 : second - best;
         }
         std::sort(gaps, gaps + 8);
-        return gaps[3] * (num_cols_ / 2);
+        return gaps[3];
     }
 
     // Augmenting row reduction: a free row takes its cheapest column and lowers that column's
