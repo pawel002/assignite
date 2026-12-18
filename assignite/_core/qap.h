@@ -130,7 +130,7 @@ public:
     {
         prepare_bounds();
         const int64_t depth = descend_prefix(prefix);
-        return prefix_partial_ + lower_bound(depth);
+        return lower_bound(depth, prefix_partial_);
     }
 
     double best_value() const { return best_value_; }
@@ -139,7 +139,7 @@ public:
 
 private:
     // Below this many remaining positions, enumerating is cheaper than bounding.
-    static constexpr int64_t enumerate_below = 5;
+    static constexpr int64_t enumerate_below = 6;
 
     double incumbent() const { return shared_ ? std::min(best_value_, shared_->value()) : best_value_; }
 
@@ -217,6 +217,10 @@ private:
             enumerate(depth + 1, partial + weights_[depth][0] + problem_.a(depth, depth) * problem_.b(value, value));
             return;
         }
+        if (remaining == 3) {
+            finish_last_three(depth, partial);
+            return;
+        }
         if (remaining == 2) {
             finish_last_two(depth, partial);
             return;
@@ -227,8 +231,33 @@ private:
         }
     }
 
-    // The two orderings of the last two positions, scored directly. Half of all nodes are at
-    // this level, so skipping the generic machinery here pays off.
+    // Score all six leaves without constructing three more child matrices.
+    void finish_last_three(int64_t p, double partial)
+    {
+        nodes_ += 3;  // One child for each choice at p.
+        const int64_t q = p + 1, r = p + 2;
+        const auto* v = values_[p].data();
+        const auto* w = weights_[p].data();
+        auto score = [&](int i, int j, int k) {
+            const int64_t x = v[i], y = v[j], z = v[k];
+            const double first = w[i] + problem_.a(p, p) * problem_.b(x, x);
+            const double second = w[3 + j] + problem_.a(q, p) * problem_.b(y, x) + problem_.a(p, q) * problem_.b(x, y);
+            const double third = w[6 + k] + problem_.a(r, p) * problem_.b(z, x) + problem_.a(p, r) * problem_.b(x, z);
+            return partial + first + second + third + problem_.a(q, q) * problem_.b(y, y) +
+                   problem_.a(r, r) * problem_.b(z, z) + problem_.a(q, r) * problem_.b(y, z) +
+                   problem_.a(r, q) * problem_.b(z, y);
+        };
+        constexpr int order[][3] = {{0, 1, 2}, {0, 2, 1}, {1, 0, 2}, {1, 2, 0}, {2, 0, 1}, {2, 1, 0}};
+        double scores[6];
+        for (int i = 0; i < 6; ++i) scores[i] = score(order[i][0], order[i][1], order[i][2]);
+        const auto best = std::min_element(scores, scores + 6);
+        if (*best >= incumbent()) return;
+
+        for (int i = 0; i < 3; ++i) perm_[p + i] = v[order[best - scores][i]];
+        record(*best);
+    }
+
+    // The two orderings of the last two positions, scored directly.
     void finish_last_two(int64_t depth, double partial)
     {
         const int64_t p = depth, q = depth + 1;
@@ -277,7 +306,8 @@ private:
         children.reserve(remaining);
         for (int64_t choice = 0; choice < remaining; ++choice) {
             const double increase = place(depth, choice);
-            children.push_back({partial + increase + lower_bound(depth + 1), choice});
+            const double bound = lower_bound(depth + 1, partial + increase);
+            if (can_improve(bound)) children.push_back({bound, choice});
         }
         std::sort(children.begin(), children.end(), [](const Child& a, const Child& b) { return a.bound < b.bound; });
 
@@ -294,7 +324,7 @@ private:
     {
         if (!sorted_a_rows_.empty()) return;
         sorted_a_rows_.resize(n_);
-        for (int64_t depth = 0; depth < n_; ++depth) {
+        for (int64_t depth = 0; depth + 1 < n_; ++depth) {
             const int64_t remaining = n_ - depth;
             std::vector<double>& rows = sorted_a_rows_[depth];
             rows.resize(remaining * (remaining - 1));
@@ -320,11 +350,15 @@ private:
         bound_col_ind_.resize(n_);
     }
 
-    // Gilmore-Lawler bound on the cost still to come at a node at `depth` (W already built).
-    double lower_bound(int64_t depth)
+    // Gilmore-Lawler bound on the total cost at a node at `depth` (W already built).
+    double lower_bound(int64_t depth, double partial)
     {
         const int64_t remaining = n_ - depth;
-        if (remaining == 0) return 0;
+        if (remaining == 0) return partial;
+        if (remaining == 1) {
+            const int64_t v = values_[depth][0];
+            return partial + (weights_[depth][0] + problem_.a(depth, depth) * problem_.b(v, v));
+        }
         const int64_t others = remaining - 1;
         const std::vector<int64_t>& values = values_[depth];
 
@@ -356,11 +390,19 @@ private:
             }
         }
 
+        // Relax column uniqueness first. Often this already rules out the child.
+        double row_bound = 0;
+        for (int64_t i = 0; i < remaining; ++i) {
+            const double* row = &bound_costs_[i * remaining];
+            row_bound += *std::min_element(row, row + remaining);
+        }
+        if (!can_improve(partial + row_bound)) return partial + row_bound;
+
         solve_linear_sum_assignment(bound_costs_.data(), remaining, remaining, false, bound_row_ind_.data(),
                                     bound_col_ind_.data());
         double bound = 0;
         for (int64_t i = 0; i < remaining; ++i) bound += bound_costs_[i * remaining + bound_col_ind_[i]];
-        return bound;
+        return partial + bound;
     }
 
     const Problem& problem_;
@@ -450,7 +492,7 @@ inline double branch_and_bound(const Problem& problem, int64_t* best_perm, int n
     const auto prefixes = two_position_prefixes(n);
     std::vector<std::pair<double, int64_t>> order;
     {
-        TreeSearch search(problem);
+        TreeSearch search(problem, &incumbent);
         for (int64_t task = 0; task < static_cast<int64_t>(prefixes.size()); ++task) {
             const double bound = search.prefix_bound(prefixes[task]);
             if (bound < initial_value) order.emplace_back(bound, task);
