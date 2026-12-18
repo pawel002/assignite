@@ -640,6 +640,8 @@ private:
         return sum;
     }
 
+    double delta(int64_t i, int64_t j) const { return delta_[std::min(i, j) * n_ + std::max(i, j)]; }
+
     void apply_move(int64_t r, int64_t s)
     {
         std::swap(perm_[r], perm_[s]);
@@ -655,9 +657,19 @@ private:
             z_[k] = ac_r[k] - ac_s[k];
             w_[k] = bc_s[k] - bc_r[k];
         }
-        // Pairs touching r or s get their exact values; Taillard's formula does not apply to them.
+        // Recompute only one incident row. In the sum of the two new swap
+        // costs, all interactions outside (r,s,k) cancel against the old
+        // costs and the move. The remainder is the product of the two
+        // directed cycle differences (B already has r and s exchanged).
         swap_row(r, 0, exact_r_.data());
-        swap_row(s, 0, exact_s_.data());
+        const double move = delta_[r * n_ + s];
+        for (int64_t k = 0; k < n_; ++k) {
+            const double cycle_a = a_r[s] - a_s[r] + z_[k] - x_[k];
+            const double cycle_b = b_s[r] - b_r[s] + w_[k] - y_[k];
+            exact_s_[k] = delta(r, k) + delta(s, k) - move + cycle_a * cycle_b - exact_r_[k];
+        }
+        exact_s_[r] = exact_r_[s];
+
         for (int64_t i = 0; i < n_; ++i) {
             double* row = &delta_[i * n_];
             if (i == r || i == s) {
