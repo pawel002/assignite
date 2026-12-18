@@ -311,3 +311,13 @@ def test_single_assignment_ties_and_invalid(shape):
     cost.flat[-1] = np.nan
     with pytest.raises(ValueError, match="invalid numeric entries"):
         linear_sum_assignment(cost)
+
+
+def test_wide_collision_can_displace_earlier_row():
+    cost = np.full((3, 129), np.inf)
+    cost[0, [0, 1]] = [0, 1]
+    cost[1, [1, 2]] = [0, 1]
+    cost[2, 0] = 0
+    rows, cols = linear_sum_assignment(cost)
+    assert_array_equal(rows, [0, 1, 2])
+    assert_array_equal(cols, [1, 2, 0])

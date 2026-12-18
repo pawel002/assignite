@@ -52,7 +52,7 @@ public:
     void start_from_prices(const Cost* prices) { initial_prices_ = prices; }
 
     // Returns false if no assignment with finite cost exists.
-    bool solve()
+    bool solve(int64_t assigned, const int64_t* columns)
     {
         std::vector<int64_t> free_rows;
         free_rows.reserve(num_rows_);
@@ -62,7 +62,9 @@ public:
         } else if (num_rows_ == num_cols_) {
             if (!reduce_columns(free_rows)) return false;
         } else {
-            for (int64_t row = 0; row < num_rows_; ++row) free_rows.push_back(row);
+            // Distinct row minima are optimal at zero prices. They can still be displaced.
+            for (int64_t row = 0; row < assigned; ++row) assign(row, columns[row]);
+            for (int64_t row = assigned; row < num_rows_; ++row) free_rows.push_back(row);
         }
 
         for (int pass = 0; pass < 2 && !free_rows.empty(); ++pass) {
@@ -436,7 +438,8 @@ bool contains_invalid(const Cost* values, int64_t count, bool maximize)
 // If every row has a different cheapest column, those choices attain the
 // sum of the row lower bounds. This is common when rows^2 <= columns.
 template <typename Cost>
-bool independent_rows(const Cost* cost, int64_t rows, int64_t cols, bool maximize, int64_t* row_ind, int64_t* col_ind)
+int64_t assign_independent_prefix(const Cost* cost, int64_t rows, int64_t cols, bool maximize, int64_t* row_ind,
+                                  int64_t* col_ind)
 {
     constexpr int64_t block_size = 8 * simd::lanes;
     const Cost infinity = std::numeric_limits<Cost>::infinity();
@@ -465,13 +468,14 @@ bool independent_rows(const Cost* cost, int64_t rows, int64_t cols, bool maximiz
                 winner = col;
             }
         }
-        if (winner < 0) return false;
-        while (values[winner] != (maximize ? -best : best)) ++winner;
-        if (std::find(col_ind, col_ind + row, winner) != col_ind + row) return false;
+        if (winner < 0) return row;
+        winner = std::find(values + winner, values + cols, maximize ? -best : best) - values;
+        if (winner == cols) return row;
+        if (std::find(col_ind, col_ind + row, winner) != col_ind + row) return row;
         row_ind[row] = row;
         col_ind[row] = winner;
     }
-    return true;
+    return rows;
 }
 
 // Copies the costs into rows of `stride` entries, optionally transposed and negated, and fills
@@ -524,9 +528,11 @@ LapStatus solve_linear_sum_assignment(const Cost* cost, int64_t num_rows, int64_
     const bool transpose = num_rows > num_cols;
     const int64_t rows = transpose ? num_cols : num_rows;
     const int64_t cols = transpose ? num_rows : num_cols;
+    int64_t assigned = 0;
     if (cols >= 64 && rows <= cols / rows && (!transpose || rows == 1)) {
-        if (independent_rows(cost, rows, cols, maximize, transpose ? col_ind : row_ind, transpose ? row_ind : col_ind))
-            return LapStatus::ok;
+        assigned = assign_independent_prefix(cost, rows, cols, maximize, transpose ? col_ind : row_ind,
+                                             transpose ? row_ind : col_ind);
+        if (assigned == rows) return LapStatus::ok;
     }
     const int64_t stride = (cols + simd::lanes - 1) / simd::lanes * simd::lanes;
 
@@ -541,7 +547,7 @@ LapStatus solve_linear_sum_assignment(const Cost* cost, int64_t num_rows, int64_
     LapSolver<Cost> solver(matrix, rows, cols, stride);
     const bool warm_start = prices && num_rows == num_cols;
     if (warm_start) solver.start_from_prices(prices);
-    if (!solver.solve()) return LapStatus::infeasible;
+    if (!solver.solve(assigned, col_ind)) return LapStatus::infeasible;
     if (warm_start) std::copy(solver.prices(), solver.prices() + cols, prices);
     const std::vector<int64_t>& column_of_row = solver.column_of_row();
 
