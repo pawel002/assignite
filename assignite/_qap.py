@@ -350,8 +350,10 @@ class _Problem:
         self.seeds = partial_match
         n_seeds = len(partial_match)
 
-        nonseed_A = np.setdiff1d(np.arange(self.n), partial_match[:, 0])
-        nonseed_B = np.setdiff1d(np.arange(self.n), partial_match[:, 1])
+        nonseed_A = nonseed_B = np.arange(self.n)
+        if n_seeds:
+            nonseed_A = np.setdiff1d(nonseed_A, partial_match[:, 0], assume_unique=True)
+            nonseed_B = np.setdiff1d(nonseed_B, partial_match[:, 1], assume_unique=True)
         if nonseed_B_order is not None:
             nonseed_B = nonseed_B[nonseed_B_order]
         self.nonseed_A, self.nonseed_B = nonseed_A, nonseed_B
@@ -360,16 +362,17 @@ class _Problem:
             A, B = _exact_integer_inputs(A, B)
         A = np.asarray(A, dtype=np.float64)
         B = np.asarray(B, dtype=np.float64)
-        sign = -1.0 if maximize else 1.0
-        self.A = np.ascontiguousarray(A[np.ix_(nonseed_A, nonseed_A)])
-        self.B = np.ascontiguousarray(sign * B[np.ix_(nonseed_B, nonseed_B)])
+        free_A = A[np.ix_(nonseed_A, nonseed_A)] if n_seeds else A
+        free_B = B[np.ix_(nonseed_B, nonseed_B)] if n_seeds or nonseed_B_order is not None else B
+        self.A = np.require(free_A, requirements="CA")
+        self.B = np.require(-free_B if maximize else free_B, requirements="CA")
         if n_seeds:
             seed_A, seed_B = partial_match[:, 0], partial_match[:, 1]
             linear = (
                 A[np.ix_(nonseed_A, seed_A)] @ B[np.ix_(nonseed_B, seed_B)].T
                 + A[np.ix_(seed_A, nonseed_A)].T @ B[np.ix_(seed_B, nonseed_B)]
             )
-            self.L = np.ascontiguousarray(sign * linear)
+            self.L = np.ascontiguousarray(-linear if maximize else linear)
         else:
             self.L = None
         self.m = len(nonseed_A)
@@ -572,7 +575,8 @@ def _alternating(
     if m == 0:
         return problem.result(np.empty(0, dtype=np.int64), 0)
     A, B, L = problem.A, problem.B, problem.L
-    half_L = 0.0 if L is None else 0.5 * L
+    half_L = None if L is None else 0.5 * L
+    indices = np.arange(m)
 
     if isinstance(P0, str) and P0 == "randomized":
         perm = np.random.default_rng(rng).permutation(m)
@@ -600,13 +604,17 @@ def _alternating(
     s = t = perm
     best = np.inf
     for n_iter in range(1, maxiter + 1):  # noqa: B007 (n_iter is reported after the loop)
-        cost_s = np.ascontiguousarray(rows_side.update(t) + half_L)
+        cost_s = rows_side.update(t)
+        if half_L is not None:
+            cost_s = cost_s + half_L
         s = _lap_cpp.linear_sum_assignment_warm(cost_s, False, prices_s)
-        cost_t = np.ascontiguousarray(cols_side.update(s) + half_L)
+        cost_t = cols_side.update(s)
+        if half_L is not None:
+            cost_t = cost_t + half_L
         t = _lap_cpp.linear_sum_assignment_warm(cost_t, False, prices_t)
-        value = cost_t[np.arange(m), t].sum() + (
-            0.0 if L is None else 0.5 * L[np.arange(m), s].sum()
-        )
+        value = cost_t[indices, t].sum()
+        if half_L is not None:
+            value += 0.5 * L[indices, s].sum()
         if value >= best:
             break
         best = value

@@ -583,3 +583,18 @@ def test_branch_and_bound_beyond_brute_force():
     )
     assert res.fun <= heuristic + 1e-9
     assert_allclose(res.fun, objective(A, B, res.col_ind))
+
+
+@pytest.mark.parametrize("method", ["faq", "aa", "bf", "bb"])
+@pytest.mark.parametrize("maximize", [False, True])
+def test_read_only_unseeded_inputs(method, maximize):
+    rng = np.random.default_rng(42)
+    A, B = rng.random((2, 6, 6))
+    options = {"maximize": maximize}
+    expected = quadratic_assignment(A, B, method, options)
+    A.flags.writeable = False
+    B = np.asfortranarray(B)
+    B.flags.writeable = False
+    result = quadratic_assignment(A, B, method, options)
+    assert_array_equal(result.col_ind, expected.col_ind)
+    assert result.fun == expected.fun
