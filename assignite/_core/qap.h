@@ -218,13 +218,19 @@ private:
             enumerate(depth + 1, partial + weights_[depth][0] + problem_.a(depth, depth) * problem_.b(value, value));
             return;
         }
-        if (remaining == 3) {
-            finish_last_three(depth, partial);
-            return;
-        }
-        if (remaining == 2) {
-            finish_last_two(depth, partial);
-            return;
+        const auto* values = values_[depth].data();
+        const auto* weights = weights_[depth].data();
+        switch (remaining) {
+            case 2:
+                return finish_last_two(depth, partial);
+            case 3:
+                return finish_last_three(depth, partial, values, weights);
+            case 4:
+                return enumerate_tail<4>(depth, partial, values, weights);
+            case 5:
+                return enumerate_tail<5>(depth, partial, values, weights);
+            case 6:
+                return enumerate_tail<6>(depth, partial, values, weights);
         }
         for (int64_t choice = 0; choice < remaining; ++choice) {
             const double increase = place(depth, choice);
@@ -232,13 +238,42 @@ private:
         }
     }
 
+    // Fixed-size children keep the hot bottom levels of the tree on the
+    // stack and let the compiler unroll the interaction updates in place().
+    template <int N>
+    void enumerate_tail(int64_t p, double partial, const int64_t* values, const double* weights)
+    {
+        constexpr int size = N - 1;
+        for (int choice = 0; choice < N; ++choice) {
+            const int64_t x = values[choice];
+            int64_t child[size];
+            double costs[size * size];
+            for (int j = 0; j < size; ++j) {
+                const int col = j < choice ? j : j + 1;
+                const int64_t y = values[col];
+                child[j] = y;
+                const double to = problem_.b(y, x), from = problem_.b(x, y);
+                for (int i = 0; i < size; ++i) {
+                    const int64_t row = p + i + 1;
+                    costs[i * size + j] =
+                        weights[(i + 1) * N + col] + problem_.a(row, p) * to + problem_.a(p, row) * from;
+                }
+            }
+            perm_[p] = x;
+            ++nodes_;
+            const double increase = weights[choice] + problem_.a(p, p) * problem_.b(x, x);
+            if constexpr (size == 3)
+                finish_last_three(p + 1, partial + increase, child, costs);
+            else
+                enumerate_tail<size>(p + 1, partial + increase, child, costs);
+        }
+    }
+
     // Score all six leaves without constructing three more child matrices.
-    void finish_last_three(int64_t p, double partial)
+    void finish_last_three(int64_t p, double partial, const int64_t* v, const double* w)
     {
         nodes_ += 3;  // One child for each choice at p.
         const int64_t q = p + 1, r = p + 2;
-        const auto* v = values_[p].data();
-        const auto* w = weights_[p].data();
         auto score = [&](int i, int j, int k) {
             const int64_t x = v[i], y = v[j], z = v[k];
             const double first = w[i] + problem_.a(p, p) * problem_.b(x, x);
