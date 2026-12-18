@@ -350,3 +350,25 @@ def test_biased_costs_without_feasible_matching():
     cost[:2, 1:] = np.inf
     with pytest.raises(ValueError, match="infeasible"):
         linear_sum_assignment(cost)
+
+
+@pytest.mark.parametrize("maximize", [False, True])
+def test_permuted_rank_one_with_offsets(maximize):
+    rng = np.random.default_rng(411)
+    n = 193
+    a, b = rng.permutation(n), rng.permutation(n)
+    cost = np.outer(a, b) + rng.integers(0, n, (n, 1)) + rng.integers(0, n, n)
+    rows, cols = linear_sum_assignment(cost, maximize=maximize)
+    assert_array_equal(b[cols], a[rows] if maximize else n - 1 - a[rows])
+
+
+def test_sorted_candidate_needs_global_certificate():
+    # The adjacent pairs still look optimal, but a distant cheap edge
+    # changes the optimum. The solver must check the entire matrix.
+    scipy = pytest.importorskip("scipy.optimize")
+    cost = np.outer(np.arange(160), np.arange(160)).astype(float)
+    cost[20, 20] = -1e6
+    expected = scipy.linear_sum_assignment(cost)
+    rows, cols = linear_sum_assignment(cost)
+    assert cols[20] == 20
+    assert cost[rows, cols].sum() == cost[expected].sum()

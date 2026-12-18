@@ -16,6 +16,7 @@
 #pragma once
 
 #include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <initializer_list>
 #include <limits>
@@ -71,6 +72,7 @@ public:
         // Many unmatched rows after reduction signal a poor set of prices.
         // On square problems any prices are valid for restarting the exact search.
         if (num_rows_ == num_cols_ && num_rows_ >= 128 && static_cast<int64_t>(free_rows.size()) > num_rows_ / 2) {
+            if (static_cast<int64_t>(free_rows.size()) * 5 > num_rows_ * 4 && try_sorted_assignment()) return true;
             Cost epsilon = price_step(free_rows);
             if (epsilon > 0 && epsilon < infinity) {
                 for (int pass = 0; pass < 4; ++pass) {
@@ -158,19 +160,23 @@ private:
                 continue;
             }
             if (!owns_one_column[row]) continue;
-            const Cost* costs = row_costs(row);
-            // Exclude the assigned column from the vectorized minimum.
-            const Cost price = column_price_[own_col];
-            column_price_[own_col] = -infinity;
-            Pack smallest = simd::broadcast(infinity);
-            for (int64_t col = 0; col < row_stride_; col += simd::lanes) {
-                const Pack reduced = simd::load(costs + col) - simd::load(&column_price_[col]);
-                smallest = simd::min(smallest, reduced);
-            }
-            const Cost runner_up = simd::reduce_min(smallest);
-            column_price_[own_col] = runner_up == infinity ? price : price - runner_up;
+            const Cost runner_up = best_alternative(row_costs(row), column_price_, own_col);
+            if (runner_up != infinity) column_price_[own_col] -= runner_up;
         }
         return true;
+    }
+
+    Cost best_alternative(const Cost* costs, std::vector<Cost>& prices, int64_t exclude) const
+    {
+        const Cost saved = prices[exclude];
+        prices[exclude] = -infinity;
+        Pack smallest = simd::broadcast(infinity);
+        for (int64_t col = 0; col < row_stride_; col += simd::lanes) {
+            const Pack reduced = simd::load(costs + col) - simd::load(&prices[col]);
+            smallest = simd::min(smallest, reduced);
+        }
+        prices[exclude] = saved;
+        return simd::reduce_min(smallest);
     }
 
     bool reduce_twice(std::vector<int64_t>& free_rows)
@@ -178,6 +184,50 @@ private:
         for (int pass = 0; pass < 2 && !free_rows.empty(); ++pass) {
             if (!reduce_rows(free_rows)) return false;
         }
+        return true;
+    }
+
+    // A rank-one matrix (even with row and column offsets) becomes Monge
+    // after sorting its two factors. Differences cancel the offsets. Try
+    // that order, then certify it against every edge of the original LAP.
+    bool try_sorted_assignment()
+    {
+        const auto* a = row_costs(0);
+        const auto* b = row_costs(1);
+        std::vector<int64_t> rows(num_rows_), cols(num_cols_);
+        std::vector<Cost> x(num_rows_), y(num_cols_), prices(row_stride_, 0);
+        for (int64_t i = 0; i < num_rows_; ++i) {
+            rows[i] = cols[i] = i;
+            x[i] = row_costs(i)[0] - row_costs(i)[1];
+            y[i] = a[i] - b[i];
+            if (!std::isfinite(x[i]) || !std::isfinite(y[i])) return false;
+        }
+        if (x[0] == x[1]) return false;
+        const bool descending = x[0] > x[1];
+        std::sort(rows.begin(), rows.end(), [&](auto i, auto j) { return x[i] < x[j]; });
+        std::sort(cols.begin(), cols.end(), [&](auto i, auto j) { return descending ? y[i] > y[j] : y[i] < y[j]; });
+
+        // Pick a price difference that both neighboring rows accept.
+        for (int64_t k = 1; k < num_rows_; ++k) {
+            const auto* prev = row_costs(rows[k - 1]);
+            const auto* curr = row_costs(rows[k]);
+            const int64_t c = cols[k - 1], d = cols[k];
+            const Cost hi = prev[d] - prev[c], lo = curr[d] - curr[c];
+            if (!(lo < hi)) return false;
+            prices[d] = prices[c] + (hi + lo) / 2;
+            if (!std::isfinite(prices[d])) return false;
+        }
+
+        // Strict row minima under common prices prove optimality. A tie
+        // or a failed inequality falls back to the general solver.
+        for (int64_t i = 0; i < num_rows_; ++i) {
+            const auto* costs = row_costs(rows[i]);
+            const int64_t col = cols[i];
+            const Cost alternative = best_alternative(costs, prices, col);
+            if (!(costs[col] - prices[col] < alternative)) return false;
+        }
+        column_price_.swap(prices);
+        for (int64_t i = 0; i < num_rows_; ++i) assign(rows[i], cols[i]);
         return true;
     }
 
