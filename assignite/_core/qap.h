@@ -8,6 +8,7 @@
 #pragma once
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <cmath>
 #include <cstdint>
@@ -350,6 +351,36 @@ private:
         bound_col_ind_.resize(n_);
     }
 
+    // Tiny bounds need only the LAP cost. Subset DP avoids setting up a
+    // full solver and reconstructing a permutation for each search child.
+    static constexpr int subset_limit = 7;
+
+    double subset_bound(int64_t n) const
+    {
+        constexpr int capacity = 1 << subset_limit;
+        static constexpr auto count = [] {
+            std::array<int, capacity> sizes{};
+            for (int i = 1; i < capacity; ++i) sizes[i] = sizes[i / 2] + (i & 1);
+            return sizes;
+        }();
+
+        // dp[mask] assigns the first count[mask] rows to exactly these columns.
+        double dp[capacity];
+        dp[0] = 0;
+        const int end = 1 << n;
+        for (int mask = 1; mask < end; ++mask) {
+            const double* row = &bound_costs_[(count[mask] - 1) * n];
+            double best = std::numeric_limits<double>::infinity();
+            for (int bits = mask; bits; bits &= bits - 1) {
+                const int bit = bits & -bits;
+                const int col = count[bit - 1];  // number of bits below this column
+                best = std::min(best, dp[mask ^ bit] + row[col]);
+            }
+            dp[mask] = best;
+        }
+        return dp[end - 1];
+    }
+
     // Gilmore-Lawler bound on the total cost at a node at `depth` (W already built).
     double lower_bound(int64_t depth, double partial)
     {
@@ -398,6 +429,7 @@ private:
         }
         if (!can_improve(partial + row_bound)) return partial + row_bound;
 
+        if (remaining <= subset_limit) return partial + subset_bound(remaining);
         solve_linear_sum_assignment(bound_costs_.data(), remaining, remaining, false, bound_row_ind_.data(),
                                     bound_col_ind_.data());
         double bound = 0;
