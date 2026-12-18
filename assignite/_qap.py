@@ -56,8 +56,9 @@ def quadratic_assignment(A, B, method="faq", options=None):
             Brute force enumerates all permutations of the unmatched nodes.
             See Notes for the numerical limits of both exact search methods.
         ``"bb"``
-            Branch and bound prunes with the Gilmore-Lawler bound. By default
-            it starts from the FAQ solution improved by local search.
+            Branch and bound prunes with the Gilmore-Lawler bound. By default,
+            local search starts from the identity permutation for up to ten
+            unmatched nodes and the FAQ solution for larger problems.
     options : dict, optional
         Options for all methods
 
@@ -98,14 +99,15 @@ def quadratic_assignment(A, B, method="faq", options=None):
 
         Options for ``"bf"`` and ``"bb"``
 
-        workers : int (default: number of CPUs)
-            Number of threads.
+        workers : int, optional
+            Number of threads. By default, small searches use one thread
+            and larger searches use up to the number of CPUs.
 
         Options for ``"bb"``
 
         P0 : array of shape (m',), optional
             Initial permutation of ``0, ..., m' - 1`` in the sorted order of
-            the unmatched nodes, instead of the FAQ solution.
+            the unmatched nodes. Replaces the default local search initialization.
 
     Returns
     -------
@@ -689,12 +691,23 @@ def _objective(A, B, L, perm):
 # ---------------------------------------------------------------------------------------------
 
 
+def _worker_count(workers, size):
+    if workers is None:
+        # Starting threads costs more than enumerating small search trees.
+        if size < 8:
+            return 1
+        cpus = os.cpu_count() or 1
+        return min(cpus, 4) if size == 8 else cpus
+    workers = operator.index(workers)
+    if workers <= 0:
+        raise ValueError("'workers' must be a positive integer")
+    return workers
+
+
 def _brute_force(A, B, maximize=False, partial_match=None, workers=None, **unknown_options):
     _check_unknown_options(unknown_options)
     A, B, partial_match = _common_input_validation(A, B, partial_match)
-    workers = (os.cpu_count() or 1) if workers is None else operator.index(workers)
-    if workers <= 0:
-        raise ValueError("'workers' must be a positive integer")
+    workers = _worker_count(workers, len(A) - len(partial_match))
 
     problem = _Problem(A, B, partial_match, maximize, exact=True)
     m = problem.m
@@ -714,9 +727,7 @@ def _branch_and_bound(
 ):
     _check_unknown_options(unknown_options)
     A, B, partial_match = _common_input_validation(A, B, partial_match)
-    workers = (os.cpu_count() or 1) if workers is None else operator.index(workers)
-    if workers <= 0:
-        raise ValueError("'workers' must be a positive integer")
+    workers = _worker_count(workers, len(A) - len(partial_match))
 
     if P0 is not None:
         perm = _validate_permutation(P0, len(A) - len(partial_match))
@@ -726,10 +737,11 @@ def _branch_and_bound(
         return problem.result(np.empty(0, dtype=np.int64), 0)
 
     if P0 is None:
-        # A good first solution makes the bound prune from the start.
-        options = {"maximize": maximize, "partial_match": partial_match}
-        start = _faq(problem.A_full, problem.B_full, **options).col_ind[problem.nonseed_A]
-        perm = np.searchsorted(problem.nonseed_B, start).astype(np.int64)
+        if m <= 10:
+            perm = np.arange(m, dtype=np.int64)
+        else:
+            start = _faq(A, B, maximize=maximize, partial_match=partial_match).col_ind
+            perm = np.searchsorted(problem.nonseed_B, start[problem.nonseed_A]).astype(np.int64)
         _qap_cpp.local_search(problem.A, problem.B, problem.L, perm, 100 * m * m)
 
     A, L = problem.A, problem.L

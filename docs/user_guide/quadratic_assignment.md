@@ -103,8 +103,9 @@ solves for the other. By default, a local search then tries pairwise swaps
 and updates the swap gains in $O(n^2)$ per move.
 
 **Branch and bound** uses a Gilmore–Lawler lower bound computed with the
-linear assignment solver. By default, FAQ and local search supply the
-initial solution. Passing `P0` replaces that initialization.
+linear assignment solver. Local search starts from the identity permutation
+for up to ten unmatched nodes and from the FAQ solution for larger problems.
+Passing `P0` replaces that initialization.
 
 **Brute force** enumerates all $k!$ permutations of the $k$ unmatched
 nodes. Both search methods accept a positive `workers` count to control
