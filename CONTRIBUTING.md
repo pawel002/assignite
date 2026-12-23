@@ -41,6 +41,9 @@ While writing, a live preview rebuilds and reloads the page on every save, in
 uv run --group docs sphinx-autobuild docs docs/_build/html --watch assignite --open-browser
 ```
 
+`docs/internals/` explains the algorithms and quotes parts of the source. Update
+it when you change how a solver works.
+
 The examples in docstrings are tests too:
 
 ```bash

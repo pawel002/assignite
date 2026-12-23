@@ -238,6 +238,7 @@ def _cost_matrix(kind, shape, rng):
         (64, 64),
         (65, 65),
         (120, 200),
+        (509, 63),
     ],
 )
 @pytest.mark.parametrize("kind", ["uniform", "ties", "forbidden", "spatial", "logarithmic"])
@@ -258,7 +259,7 @@ def test_matches_scipy_cost_types(shape, kind, maximize):
     assert_optimal(C, linear_sum_assignment(C, maximize=maximize), expected)
 
 
-@pytest.mark.parametrize("shape", [(50, 50), (30, 70), (70, 30)])
+@pytest.mark.parametrize("shape", [(50, 50), (30, 70), (70, 30), (512, 127)])
 def test_float32_input(shape):
     scipy_optimize = pytest.importorskip("scipy.optimize")
 
@@ -280,3 +281,137 @@ def test_maximize_rejects_positive_inf():
     C = np.array([[1.0, -np.inf], [-np.inf, 2.0]])
     row_ind, col_ind = linear_sum_assignment(C, maximize=True)
     assert_array_equal(col_ind, [0, 1])
+
+
+@pytest.mark.parametrize("dtype", [np.float32, np.float64])
+@pytest.mark.parametrize("maximize", [False, True])
+def test_wide_independent_minima_and_collision(dtype, maximize):
+    cost = np.full((4, 131), np.inf, dtype=dtype)
+    columns = [0, 63, 64, 130]
+    cost[np.arange(4), columns] = 1
+    if maximize:
+        cost = -cost
+    rows, cols = linear_sum_assignment(cost, maximize=maximize)
+    assert_array_equal(rows, np.arange(4))
+    assert_array_equal(cols, columns)
+
+    # A shared best column requires the general assignment solver.
+    cost[3, 0] = 0
+    assert_array_equal(linear_sum_assignment(cost, maximize=maximize)[1], columns)
+    cost[3, 130] = cost[3, 1]
+    with pytest.raises(ValueError, match="infeasible"):
+        linear_sum_assignment(cost, maximize=maximize)
+
+
+@pytest.mark.parametrize("shape", [(1, 257), (257, 1)])
+def test_single_assignment_ties_and_invalid(shape):
+    cost = np.ones(shape)
+    cost.flat[[99, 210]] = 0
+    rows, cols = linear_sum_assignment(cost)
+    assert (rows[0], cols[0]) == ((0, 99) if shape[0] == 1 else (99, 0))
+    cost.flat[-1] = np.nan
+    with pytest.raises(ValueError, match="invalid numeric entries"):
+        linear_sum_assignment(cost)
+
+
+def test_wide_collision_can_displace_earlier_row():
+    cost = np.full((3, 129), np.inf)
+    cost[0, [0, 1]] = [0, 1]
+    cost[1, [1, 2]] = [0, 1]
+    cost[2, 0] = 0
+    rows, cols = linear_sum_assignment(cost)
+    assert_array_equal(rows, [0, 1, 2])
+    assert_array_equal(cols, [1, 2, 0])
+
+
+@pytest.mark.parametrize("dtype", [np.float32, np.float64])
+@pytest.mark.parametrize("maximize", [False, True])
+def test_biased_costs_with_outliers(dtype, maximize):
+    scipy = pytest.importorskip("scipy.optimize")
+    rng = np.random.default_rng(411)
+    n = 197
+    cost = rng.random((n, n)) + 30 * rng.random((n, 1)) + 30 * rng.random(n)
+    cost[rng.random(cost.shape) < 0.1] = 1e35
+    cost = cost.astype(dtype)
+    if maximize:
+        cost = -cost
+    expected = scipy.linear_sum_assignment(cost, maximize=maximize)
+    result = linear_sum_assignment(cost, maximize=maximize)
+    assert_array_equal(np.sort(result[1]), np.arange(n))
+    assert_allclose(
+        cost[result].sum(dtype=float),
+        cost[expected].sum(dtype=float),
+        rtol=1e-12 if dtype == np.float64 else 1e-6,
+    )
+
+
+def test_biased_costs_without_feasible_matching():
+    rng = np.random.default_rng(123)
+    cost = rng.random((160, 160)) + 30 * rng.random((160, 1))
+    cost[:2, 1:] = np.inf
+    with pytest.raises(ValueError, match="infeasible"):
+        linear_sum_assignment(cost)
+
+
+@pytest.mark.parametrize("maximize", [False, True])
+def test_permuted_rank_one_with_offsets(maximize):
+    rng = np.random.default_rng(411)
+    n = 193
+    a, b = rng.permutation(n), rng.permutation(n)
+    cost = np.outer(a, b) + rng.integers(0, n, (n, 1)) + rng.integers(0, n, n)
+    rows, cols = linear_sum_assignment(cost, maximize=maximize)
+    assert_array_equal(b[cols], a[rows] if maximize else n - 1 - a[rows])
+
+
+def test_sorted_candidate_needs_global_certificate():
+    # The adjacent pairs still look optimal, but a distant cheap edge
+    # changes the optimum. The solver must check the entire matrix.
+    scipy = pytest.importorskip("scipy.optimize")
+    cost = np.outer(np.arange(160), np.arange(160)).astype(float)
+    cost[20, 20] = -1e6
+    expected = scipy.linear_sum_assignment(cost)
+    rows, cols = linear_sum_assignment(cost)
+    assert cols[20] == 20
+    assert cost[rows, cols].sum() == cost[expected].sum()
+
+
+@pytest.mark.parametrize("shape", [(300, 300), (200, 700), (700, 200)])
+@pytest.mark.parametrize("kind", ["uniform", "ties", "forbidden", "spatial", "logarithmic"])
+def test_shortlists_match_scipy(shape, kind):
+    # Large enough for rows to keep a shortlist instead of all their columns.
+    scipy = pytest.importorskip("scipy.optimize")
+    cost = _cost_matrix(kind, shape, np.random.default_rng(7))
+    expected = scipy.linear_sum_assignment(cost)
+    result = linear_sum_assignment(cost)
+    assert_allclose(cost[result].sum(), cost[expected].sum(), rtol=1e-12)
+
+
+@pytest.mark.parametrize("dtype", [np.float32, np.float64])
+def test_unaligned_and_byte_swapped_costs(dtype):
+    cost = np.ndarray(
+        (17, 17), dtype, buffer=bytearray(17 * 17 * np.dtype(dtype).itemsize + 1), offset=1
+    )
+    cost[:] = np.random.default_rng(42).random(cost.shape)
+    expected = linear_sum_assignment(cost.copy())
+    assert_array_equal(linear_sum_assignment(cost), expected)
+    assert_array_equal(linear_sum_assignment(cost.astype(cost.dtype.newbyteorder())), expected)
+
+
+@pytest.mark.parametrize("n", [1, 7, 60, 300])
+@pytest.mark.parametrize("scale", [0, 1, 100])
+def test_warm_start_from_any_prices(n, scale):
+    # Bad starting prices and partners may cost time, but must not change the optimum.
+    from assignite import _lap_cpp
+
+    rng = np.random.default_rng(n)
+    prices, previous = rng.normal(0, 1, n) * scale, rng.permutation(n)
+    for high in [3, 1000]:
+        cost = rng.integers(0, high, (n, n)).astype(float)
+        rows, cols = linear_sum_assignment(cost)
+        warm = _lap_cpp.linear_sum_assignment_warm(cost, False, prices, previous)
+        assert_array_equal(np.sort(warm), rows)
+        assert cost[rows, warm].sum() == cost[rows, cols].sum()
+        # `prices` now holds optimal ones: every row gets one of its cheapest columns.
+        reduced = cost - prices
+        assert_allclose(reduced[rows, warm], reduced.min(axis=1), atol=1e-9)
+        previous = warm

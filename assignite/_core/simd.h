@@ -5,6 +5,7 @@
 #pragma once
 
 #include <cstdint>
+#include <type_traits>
 
 namespace assignite::simd {
 
@@ -25,6 +26,16 @@ struct PackOf<double> {
 template <>
 struct PackOf<float> {
     typedef float type __attribute__((vector_size(lanes * sizeof(float)), aligned(sizeof(float))));
+};
+
+template <>
+struct PackOf<int64_t> {
+    typedef int64_t type __attribute__((vector_size(lanes * sizeof(int64_t)), aligned(sizeof(int64_t))));
+};
+
+template <>
+struct PackOf<int32_t> {
+    typedef int32_t type __attribute__((vector_size(lanes * sizeof(int32_t)), aligned(sizeof(int32_t))));
 };
 
 template <typename T>
@@ -86,6 +97,20 @@ inline auto lane(P pack, int64_t index)
     return pack[index];
 }
 
+// The signed integer as wide as T, so masks and indices need no conversion.
+template <typename T>
+using Index = std::conditional_t<sizeof(T) == 8, int64_t, int32_t>;
+
+// Updates running minima and the owners of their values, retaining the first owner on ties.
+template <typename T>
+inline void update_min(Pack<T> value, Index<T> owner, T* minima, Index<T>* owners)
+{
+    const auto minimum = load(minima);
+    const auto better = value < minimum;
+    store<Index<T>>(owners, better ? broadcast(owner) : load(owners));
+    store(minima, min(value, minimum));
+}
+
 #else  // Portable fallback.
 
 template <typename T>
@@ -95,6 +120,12 @@ struct Pack {
     friend Pack operator+(Pack a, Pack b)
     {
         for (int64_t i = 0; i < lanes; ++i) a.value[i] += b.value[i];
+        return a;
+    }
+
+    friend Pack operator*(Pack a, Pack b)
+    {
+        for (int64_t i = 0; i < lanes; ++i) a.value[i] *= b.value[i];
         return a;
     }
 
@@ -155,6 +186,29 @@ inline T lane(Pack<T> pack, int64_t index)
     return pack.value[index];
 }
 
+template <typename T>
+using Index = std::conditional_t<sizeof(T) == 8, int64_t, int32_t>;
+
+template <typename T>
+inline void update_min(Pack<T> value, Index<T> owner, T* minima, Index<T>* owners)
+{
+    for (int64_t i = 0; i < lanes; ++i) {
+        if (value.value[i] < minima[i]) {
+            minima[i] = value.value[i];
+            owners[i] = owner;
+        }
+    }
+}
+
 #endif
+
+// The first lane holding `value`, without branches: its position is unpredictable.
+template <typename T>
+inline int64_t find_lane(const T* values, T value)
+{
+    int64_t found = 0;
+    for (int64_t lane = lanes - 1; lane >= 0; --lane) found = values[lane] == value ? lane : found;
+    return found;
+}
 
 }  // namespace assignite::simd

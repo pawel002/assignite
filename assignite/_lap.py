@@ -6,6 +6,8 @@ from . import _lap_cpp
 
 __all__ = ["linear_sum_assignment"]
 
+_NATIVE_FLOATS = (np.dtype(np.float64), np.dtype(np.float32))
+
 
 def linear_sum_assignment(cost_matrix, maximize=False):
     """Solve the linear sum assignment problem.
@@ -61,7 +63,9 @@ def linear_sum_assignment(cost_matrix, maximize=False):
     The solver follows the Jonker-Volgenant algorithm [2]_: column reduction
     (square matrices only) and augmenting row reduction assign most rows
     cheaply, and the remaining rows are assigned along shortest augmenting
-    paths, as in [3]_. The shortest path search is vectorized with SIMD.
+    paths, as in [3]_. The search is vectorized with SIMD. For each row it
+    keeps a shortlist of the cheapest columns and a lower bound on the others,
+    and reads the full row only when the bound does not rule them out.
 
     The solver uses single precision for ``float32`` input and converts
     other supported inputs to ``float64``. Rounding during the search can
@@ -93,6 +97,8 @@ def linear_sum_assignment(cost_matrix, maximize=False):
     cost_matrix = np.asarray(cost_matrix)
     if cost_matrix.ndim != 2:
         raise ValueError(f"expected a matrix (2-D array), got a {cost_matrix.ndim} array")
-    dtype = np.float32 if cost_matrix.dtype == np.float32 else np.float64
-    cost_matrix = np.ascontiguousarray(cost_matrix.astype(dtype, casting="safe", copy=False))
+    if cost_matrix.dtype not in _NATIVE_FLOATS:
+        cost_matrix = cost_matrix.astype(np.float64, casting="safe", order="C")
+    elif not cost_matrix.flags.c_contiguous or not cost_matrix.flags.aligned:
+        cost_matrix = cost_matrix.copy(order="C")
     return _lap_cpp.linear_sum_assignment(cost_matrix, bool(maximize))

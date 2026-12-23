@@ -477,10 +477,35 @@ def test_trivial_sizes(method):
 # ------------------------------------------------------------------------------------------
 
 
+@pytest.mark.parametrize("symmetric", [False, True])
+@pytest.mark.parametrize("linear", [False, True])
+def test_local_search_batches(symmetric, linear):
+    # Gains recomputed after every swap (batch=1) and gains updated over many swaps must lead to
+    # the same swaps. Integer costs make both exact.
+    from assignite._qap import _local_search, _objective
+
+    rng = np.random.default_rng(3)
+    n = 40
+    A, B, L = rng.integers(0, 50, (3, n, n)).astype(float)
+    if symmetric:
+        A, B = A + A.T, B + B.T
+    L = 100 * L if linear else None
+    start = rng.permutation(n)
+    results = []
+    for batch in [1, 7, 1000]:
+        perm = start.copy()
+        _local_search(A, B, L, perm, batch=batch)
+        results.append(perm)
+        assert _objective(A, B, L, perm) < _objective(A, B, L, start)
+    assert_array_equal(results[1], results[0])
+    assert_array_equal(results[2], results[0])
+
+
 @pytest.mark.parametrize("n", [4, 10, 40])
 @pytest.mark.parametrize("maximize", [False, True])
-def test_alternating_is_two_opt_optimal(n, maximize):
-    A, B = random_problem(n, seed=n + 100)
+@pytest.mark.parametrize("symmetric", [False, True])
+def test_alternating_is_two_opt_optimal(n, maximize, symmetric):
+    A, B = random_problem(n, seed=n + 100, symmetric=symmetric)
     res = quadratic_assignment(A, B, method="aa", options={"maximize": maximize})
     assert_array_equal(np.sort(res.col_ind), np.arange(n))
     assert_allclose(res.fun, objective(A, B, res.col_ind))
@@ -544,13 +569,24 @@ def test_branch_and_bound_keeps_small_improvements(high, low, maximize):
 
 
 def test_branch_and_bound_keeps_small_improvements_in_children():
-    # Five positions remain after the two-position prefix, so child bounds are used.
+    # Six positions remain after the two-position prefix, so child bounds are used.
     # Oppositely sorted diagonals minimize the sum. The starting swap costs one extra.
-    A = np.diag(np.arange(7, 0, -1))
-    B = np.diag(10_000_000_000 + np.arange(7))
-    options = {"P0": [0, 1, 2, 3, 4, 6, 5], "workers": 1}
+    A = np.diag(np.arange(8, 0, -1))
+    B = np.diag(10_000_000_000 + np.arange(8))
+    options = {"P0": [0, 1, 2, 3, 4, 5, 7, 6], "workers": 1}
     res = quadratic_assignment(A, B, method="bb", options=options)
-    assert_array_equal(res.col_ind, np.arange(7))
+    assert_array_equal(res.col_ind, np.arange(8))
+
+
+def test_branch_and_bound_without_tabulated_tails():
+    # Above 24 nodes the scores of the last four positions are not tabulated. Opposite diagonals
+    # make the bound tight, so the search gets down to them quickly.
+    n = 26
+    A, B = np.diag(np.arange(n, 0, -1)), np.diag(np.arange(n))
+    start = np.arange(n)
+    start[-4:] = start[-4:][::-1]
+    res = quadratic_assignment(A, B, method="bb", options={"P0": start, "workers": 1})
+    assert_array_equal(res.col_ind, np.arange(n))
 
 
 @pytest.mark.parametrize("seed", range(5))
@@ -563,13 +599,58 @@ def test_branch_and_bound_from_bad_start(seed):
 
 @pytest.mark.parametrize("maximize", [False, True])
 def test_branch_and_bound_partial_match(maximize):
-    A, B = random_problem(9, seed=8)
-    seeds = np.array([[2, 6], [4, 0], [8, 3]])
+    A, B = random_problem(10, seed=8)
+    seeds = np.array([[2, 6], [4, 0]])
     res = quadratic_assignment(
         A, B, method="bb", options={"maximize": maximize, "partial_match": seeds}
     )
     assert_array_equal(res.col_ind[seeds[:, 0]], seeds[:, 1])
     assert_allclose(res.fun, exhaustive(A, B, maximize, seeds))
+
+
+def symmetric_matrix(kind, n):
+    x, y = np.divmod(np.arange(n), 3 if n % 3 == 0 else 2)
+    index = np.arange(n)
+    return {
+        "grid": abs(x[:, None] - x) + abs(y[:, None] - y),
+        "cycle": np.isin((index[:, None] - index) % n, [1, n - 1]).astype(int),
+        "directed cycle": ((index[:, None] - index) % n == 1).astype(int),
+        "complete": 3 * (1 - np.eye(n, dtype=int)),
+    }[kind]
+
+
+@pytest.mark.parametrize("kind", ["grid", "cycle", "directed cycle", "complete"])
+@pytest.mark.parametrize("both", [False, True])
+@pytest.mark.parametrize("fixed", [0, 1])
+@pytest.mark.parametrize("maximize", [False, True])
+def test_branch_and_bound_with_symmetry(kind, both, fixed, maximize):
+    # Skipping equivalent branches must not lose the optimum, whichever matrix is symmetric and
+    # also when a fixed pair breaks some of the symmetry.
+    rng = np.random.default_rng(5)
+    n = 8 + fixed
+    A = symmetric_matrix(kind, n)
+    B = symmetric_matrix("grid", n) if both else rng.integers(0, 10, (n, n))
+    options = {"maximize": maximize}
+    if fixed:
+        options["partial_match"] = [[2, 5]]
+    for first, second in [(A, B), (B, A)]:
+        expected = quadratic_assignment(first, second, method="bf", options=options)
+        res = quadratic_assignment(first, second, method="bb", options=options)
+        assert res.fun == expected.fun
+        assert objective(first, second, res.col_ind) == res.fun
+
+
+def test_value_symmetries():
+    from assignite import _qap_cpp
+
+    grid = symmetric_matrix("grid", 6).astype(float)  # 2 x 3: two reflections and a rotation
+    symmetries = _qap_cpp.value_symmetries(grid, None)
+    assert len(symmetries) == 3
+    for relabeling in symmetries:
+        assert_array_equal(grid[np.ix_(relabeling, relabeling)], grid)
+    # Linear costs that differ between all values rule out every symmetry.
+    linear = np.tile(np.arange(6.0), (6, 1))
+    assert len(_qap_cpp.value_symmetries(grid, linear)) == 0
 
 
 def test_branch_and_bound_beyond_brute_force():
@@ -583,3 +664,42 @@ def test_branch_and_bound_beyond_brute_force():
     )
     assert res.fun <= heuristic + 1e-9
     assert_allclose(res.fun, objective(A, B, res.col_ind))
+
+
+@pytest.mark.parametrize("method", ["faq", "aa", "bf", "bb"])
+@pytest.mark.parametrize("maximize", [False, True])
+def test_read_only_unseeded_inputs(method, maximize):
+    rng = np.random.default_rng(42)
+    A, B = rng.random((2, 6, 6))
+    options = {"maximize": maximize}
+    expected = quadratic_assignment(A, B, method, options)
+    A.flags.writeable = False
+    B = np.asfortranarray(B)
+    B.flags.writeable = False
+    result = quadratic_assignment(A, B, method, options)
+    assert_array_equal(result.col_ind, expected.col_ind)
+    assert result.fun == expected.fun
+
+
+@pytest.mark.parametrize("symmetric", ["A", "B", "both"])
+@pytest.mark.parametrize("maximize", [False, True])
+def test_rank_one_barycenter(symmetric, maximize):
+    from assignite._qap import _barycenter
+
+    rng = np.random.default_rng(42)
+    n = 67
+    A, B = rng.integers(-10, 11, size=(2, n, n)).astype(float)
+    if symmetric != "B":
+        A += A.T
+    if symmetric != "A":
+        B += B.T
+    if maximize:
+        B = -B
+    prices = np.zeros(n)
+    gradient, cols = _barycenter(A, B, None, prices=prices)
+    expected = (np.outer(A.sum(1), B.sum(1)) + np.outer(A.sum(0), B.sum(0))) / n
+    assert_allclose(gradient, expected)
+    assert_array_equal(np.sort(cols), np.arange(n))
+    reduced = gradient - prices
+    assert_allclose(reduced[np.arange(n), cols], reduced.min(axis=1), atol=1e-12)
+    assert_array_equal(_barycenter(A, B, None)[1], cols)

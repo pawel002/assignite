@@ -3,8 +3,10 @@
 // Internal: the Python layer (_qap.py) validates every input. noconvert() makes a wrong dtype
 // or layout an error instead of a silent copy, which would lose the in-place updates.
 
+#include <algorithm>
 #include <cstdint>
 #include <optional>
+#include <vector>
 
 #include <pybind11/numpy.h>
 #include <pybind11/pybind11.h>
@@ -38,31 +40,48 @@ py::tuple brute_force(const Matrix& A, const Matrix& B, const std::optional<Matr
     return py::make_tuple(perm, value);
 }
 
+// Relabelings of the values, one per row, that change neither B nor the linear term.
+Indices value_symmetries(const Matrix& B, const std::optional<Matrix>& linear)
+{
+    const assignite::qap::Problem problem = make_problem(B, B, linear);
+    std::vector<int64_t> found;
+    {
+        py::gil_scoped_release release;
+        found = assignite::qap::SymmetryFinder(problem).find();
+    }
+    const py::ssize_t n = problem.n, count = static_cast<py::ssize_t>(found.size()) / n;
+    Indices rows(std::vector<py::ssize_t>{count, n});
+    std::copy(found.begin(), found.end(), rows.mutable_data());
+    return rows;
+}
+
 // Exact optimum by branch and bound, starting from the solution in `perm` (updated in place).
 // Returns (value, number of branching nodes).
-py::tuple branch_and_bound(const Matrix& A, const Matrix& B, const std::optional<Matrix>& linear, Indices perm,
-                           int num_threads)
+py::tuple branch_and_bound(const Matrix& A, const Matrix& B, const std::optional<Matrix>& linear,
+                           const Indices& symmetries, Indices perm, int num_threads)
 {
+    const std::vector<int64_t> relabelings(symmetries.data(), symmetries.data() + symmetries.size());
     const assignite::qap::Problem problem = make_problem(A, B, linear);
     int64_t* perm_ptr = perm.mutable_data();
     int64_t nodes = 0;
     double value;
     {
         py::gil_scoped_release release;
-        value = assignite::qap::branch_and_bound(problem, perm_ptr, num_threads, nodes);
+        value = assignite::qap::branch_and_bound(problem, relabelings, perm_ptr, num_threads, nodes);
     }
     return py::make_tuple(value, nodes);
 }
 
-// Improves `perm` in place by 2-exchange local search; returns the objective value.
-double local_search(const Matrix& A, const Matrix& B, const std::optional<Matrix>& linear, Indices perm,
-                    int64_t max_moves)
+// Makes up to `max_moves` improving swaps in `perm`, given the transposes of A and B and the
+// gradient at `perm`. Returns the number of swaps.
+int64_t local_search(const Matrix& A, const Matrix& B, const Matrix& At, const Matrix& Bt, const Matrix& gradient,
+                     Indices perm, int64_t max_moves, double tolerance)
 {
-    const assignite::qap::Problem problem = make_problem(A, B, linear);
+    const assignite::qap::Problem problem = make_problem(A, B, std::nullopt);
     int64_t* perm_ptr = perm.mutable_data();
     py::gil_scoped_release release;
-    assignite::qap::LocalSearch search(problem);
-    return search.run(perm_ptr, max_moves);
+    return assignite::qap::LocalSearch(problem, At.data(), Bt.data(), gradient.data(), perm_ptr)
+        .run(max_moves, tolerance);
 }
 
 // One Frank-Wolfe step of FAQ, updating P and gradient in place; returns (alpha, step norm).
@@ -80,10 +99,13 @@ PYBIND11_MODULE(_qap_cpp, m, py::mod_gil_not_used())
 {
     m.def("brute_force", &brute_force, py::arg("A").noconvert(), py::arg("B").noconvert(),
           py::arg("linear").noconvert(), py::arg("num_threads"));
+    m.def("value_symmetries", &value_symmetries, py::arg("B").noconvert(), py::arg("linear").noconvert());
     m.def("branch_and_bound", &branch_and_bound, py::arg("A").noconvert(), py::arg("B").noconvert(),
-          py::arg("linear").noconvert(), py::arg("perm").noconvert(), py::arg("num_threads"));
-    m.def("local_search", &local_search, py::arg("A").noconvert(), py::arg("B").noconvert(),
-          py::arg("linear").noconvert(), py::arg("perm").noconvert(), py::arg("max_moves"));
+          py::arg("linear").noconvert(), py::arg("symmetries").noconvert(), py::arg("perm").noconvert(),
+          py::arg("num_threads"));
+    m.def("local_search", &local_search, py::arg("A").noconvert(), py::arg("B").noconvert(), py::arg("At").noconvert(),
+          py::arg("Bt").noconvert(), py::arg("gradient").noconvert(), py::arg("perm").noconvert(), py::arg("max_moves"),
+          py::arg("tolerance"));
     m.def("faq_step", &faq_step, py::arg("P").noconvert(), py::arg("gradient").noconvert(),
           py::arg("gradient_at_q").noconvert(), py::arg("cols").noconvert(), py::arg("maximize"));
 }
