@@ -115,8 +115,8 @@ def quadratic_assignment(A, B, method="faq", options=None):
         ``col_ind[i]`` gives the node in B matched to node i in A.
         ``fun`` is the score of that permutation on the original inputs.
         ``nit`` counts heuristic iterations, permutations evaluated by
-        ``"bf"``, or search nodes visited by ``"bb"``, including enumeration
-        within subtrees. It is zero when all nodes are fixed.
+        ``"bf"``, or search nodes visited by ``"bb"``, where an enumerated
+        subtree counts as one node. It is zero when all nodes are fixed.
 
     Raises
     ------

@@ -38,8 +38,9 @@ assert search.fun <= candidate.fun
 The result maps node `i` in A to `col_ind[i]` in B. Its `fun` is the score
 of that mapping, including all fixed pairs. For the heuristics, `nit`
 counts iterations. For brute force it counts permutations evaluated.
-For branch and bound it counts visited search nodes, including nodes
-within enumerated subtrees. It can be zero if all prefixes are pruned.
+For branch and bound it counts visited search nodes. A small subtree that
+the search enumerates counts as one node. The count can be zero if all
+prefixes are pruned.
 All methods report zero when every node is fixed.
 
 ## Inputs and precision
@@ -111,5 +112,6 @@ for up to ten unmatched nodes and from the FAQ solution for larger problems.
 Passing `P0` replaces that initialization.
 
 **Brute force** enumerates all $k!$ permutations of the $k$ unmatched
-nodes. Both search methods accept a positive `workers` count to control
+nodes. The interactions among the last four positions are computed in
+advance, so it scores 24 permutations at a time. Both search methods accept a positive `workers` count to control
 parallelism.

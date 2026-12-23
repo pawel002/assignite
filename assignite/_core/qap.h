@@ -48,6 +48,17 @@ inline double objective(const Problem& problem, const int64_t* perm)
 // Exact search: brute force and branch and bound
 // ---------------------------------------------------------------------------------------------
 
+// Smallest of `count` values (+inf if none), vectorized.
+inline double min_of(const double* values, int64_t count)
+{
+    simd::Pack<double> smallest = simd::broadcast(std::numeric_limits<double>::infinity());
+    int64_t i = 0;
+    for (; i + simd::lanes <= count; i += simd::lanes) smallest = simd::min(smallest, simd::load(values + i));
+    double result = simd::reduce_min(smallest);
+    for (; i < count; ++i) result = std::min(result, values[i]);
+    return result;
+}
+
 // The best solution found so far, shared by the threads of a branch and bound.
 class SharedIncumbent {
 public:
@@ -66,6 +77,88 @@ private:
     std::atomic<double> value_;
 };
 
+// Interactions among the last four positions, for the four values that end up there arranged in
+// all 24 ways, in lexicographic order. They do not depend on the rest of the permutation, so for
+// small problems they are tabulated for every set of four values. A node with four positions
+// left then scores its 24 permutations with a few additions each.
+class TailScores {
+public:
+    static constexpr int size = 4, arrangements = 24;
+
+    explicit TailScores(const Problem& problem) : problem_(problem)
+    {
+        std::array<int, size> order{0, 1, 2, 3};
+        for (std::array<int, size>& arrangement : orders_) {
+            arrangement = order;
+            std::next_permutation(order.begin(), order.end());
+        }
+
+        const int64_t n = problem.n;
+        if (n < size || n > max_tabulated) return;
+        for (int64_t v = 0; v < n; ++v) {
+            int64_t count = 1;
+            for (int k = 0; k < size; ++k) {
+                count = count * (v - k) / (k + 1);
+                choose_[v][k] = count;
+            }
+        }
+        const int64_t last[] = {n - 4, n - 3, n - 2, n - 1};
+        table_.resize(index(last) + arrangements);
+        for (int64_t d = 3; d < n; ++d) {
+            for (int64_t c = 2; c < d; ++c) {
+                for (int64_t b = 1; b < c; ++b) {
+                    for (int64_t a = 0; a < b; ++a) {
+                        const int64_t values[] = {a, b, c, d};
+                        compute(values, &table_[index(values)]);
+                    }
+                }
+            }
+        }
+    }
+
+    // The 24 scores for four increasing values; `scratch` holds them if they are not tabulated.
+    const double* get(const int64_t* values, double* scratch) const
+    {
+        if (!table_.empty()) return &table_[index(values)];
+        compute(values, scratch);
+        return scratch;
+    }
+
+    const std::array<int, size>& order(int64_t arrangement) const { return orders_[arrangement]; }
+
+private:
+    // The table has n choose 4 entries of 192 bytes: 2 MB at this size.
+    static constexpr int64_t max_tabulated = 24;
+
+    // Numbers the sets of four values (the combinatorial number system).
+    int64_t index(const int64_t* values) const
+    {
+        int64_t rank = 0;
+        for (int k = 0; k < size; ++k) rank += choose_[values[k]][k];
+        return rank * arrangements;
+    }
+
+    void compute(const int64_t* values, double* scores) const
+    {
+        const int64_t first = problem_.n - size;
+        for (int i = 0; i < arrangements; ++i) {
+            double score = 0;
+            for (int p = 0; p < size; ++p) {
+                const int64_t v = values[orders_[i][p]];
+                for (int q = 0; q < size; ++q) {
+                    score += problem_.a(first + p, first + q) * problem_.b(v, values[orders_[i][q]]);
+                }
+            }
+            scores[i] = score;
+        }
+    }
+
+    const Problem& problem_;
+    int64_t choose_[max_tabulated][size];  // choose_[v][k] = v choose k + 1
+    std::array<std::array<int, size>, arrangements> orders_;
+    std::vector<double> table_;
+};
+
 // Depth-first search over the positions 0, 1, ..., n-1, in order. Each node keeps
 //
 //     W[p][v] = linear cost of putting value v at remaining position p, given the placed ones,
@@ -82,8 +175,9 @@ private:
 // over those costs.
 class TreeSearch {
 public:
-    TreeSearch(const Problem& problem, SharedIncumbent* shared = nullptr)
+    TreeSearch(const Problem& problem, const TailScores& tail_scores, SharedIncumbent* shared = nullptr)
         : problem_(problem),
+          tail_scores_(tail_scores),
           n_(problem.n),
           shared_(shared),
           weights_(n_ + 1),
@@ -206,27 +300,15 @@ private:
 
     void enumerate(int64_t depth, double partial)
     {
-        ++nodes_;
         const int64_t remaining = n_ - depth;
-        if (remaining == 0) {
-            if (partial < incumbent()) record(partial);
-            return;
-        }
-        if (remaining == 1) {
-            const int64_t value = values_[depth][0];
-            perm_[depth] = value;
-            enumerate(depth + 1, partial + weights_[depth][0] + problem_.a(depth, depth) * problem_.b(value, value));
-            return;
-        }
-        const auto* values = values_[depth].data();
-        const auto* weights = weights_[depth].data();
+        const int64_t* values = values_[depth].data();
+        const double* weights = weights_[depth].data();
         switch (remaining) {
-            case 2:
-                return finish_last_two(depth, partial);
-            case 3:
-                return finish_last_three(depth, partial, values, weights);
+            case 0:
+                if (partial < incumbent()) record(partial);
+                return;
             case 4:
-                return enumerate_tail<4>(depth, partial, values, weights);
+                return finish_last_four(depth, partial, values, weights);
             case 5:
                 return enumerate_tail<5>(depth, partial, values, weights);
             case 6:
@@ -247,73 +329,50 @@ private:
         for (int choice = 0; choice < N; ++choice) {
             const int64_t x = values[choice];
             int64_t child[size];
-            double costs[size * size];
+            double to[size], from[size], costs[size * size];
             for (int j = 0; j < size; ++j) {
-                const int col = j < choice ? j : j + 1;
-                const int64_t y = values[col];
-                child[j] = y;
-                const double to = problem_.b(y, x), from = problem_.b(x, y);
-                for (int i = 0; i < size; ++i) {
-                    const int64_t row = p + i + 1;
-                    costs[i * size + j] =
-                        weights[(i + 1) * N + col] + problem_.a(row, p) * to + problem_.a(p, row) * from;
+                child[j] = values[j + (j >= choice)];
+                to[j] = problem_.b(child[j], x);
+                from[j] = problem_.b(x, child[j]);
+            }
+            for (int i = 0; i < size; ++i) {
+                const double a_out = problem_.a(p + i + 1, p), a_in = problem_.a(p, p + i + 1);
+                const double* row = weights + (i + 1) * N;
+                for (int j = 0; j < size; ++j) {
+                    costs[i * size + j] = row[j + (j >= choice)] + a_out * to[j] + a_in * from[j];
                 }
             }
             perm_[p] = x;
-            ++nodes_;
             const double increase = weights[choice] + problem_.a(p, p) * problem_.b(x, x);
-            if constexpr (size == 3)
-                finish_last_three(p + 1, partial + increase, child, costs);
-            else
+            if constexpr (size == TailScores::size) {
+                finish_last_four(p + 1, partial + increase, child, costs);
+            } else {
                 enumerate_tail<size>(p + 1, partial + increase, child, costs);
+            }
         }
     }
 
-    // Score all six leaves without constructing three more child matrices.
-    void finish_last_three(int64_t p, double partial, const int64_t* v, const double* w)
+    // Scores all 24 arrangements of the last four values. `w` is their 4 x 4 linear cost.
+    void finish_last_four(int64_t p, double partial, const int64_t* values, const double* w)
     {
-        nodes_ += 3;  // One child for each choice at p.
-        const int64_t q = p + 1, r = p + 2;
-        auto score = [&](int i, int j, int k) {
-            const int64_t x = v[i], y = v[j], z = v[k];
-            const double first = w[i] + problem_.a(p, p) * problem_.b(x, x);
-            const double second = w[3 + j] + problem_.a(q, p) * problem_.b(y, x) + problem_.a(p, q) * problem_.b(x, y);
-            const double third = w[6 + k] + problem_.a(r, p) * problem_.b(z, x) + problem_.a(p, r) * problem_.b(x, z);
-            return partial + first + second + third + problem_.a(q, q) * problem_.b(y, y) +
-                   problem_.a(r, r) * problem_.b(z, z) + problem_.a(q, r) * problem_.b(y, z) +
-                   problem_.a(r, q) * problem_.b(z, y);
-        };
-        constexpr int order[][3] = {{0, 1, 2}, {0, 2, 1}, {1, 0, 2}, {1, 2, 0}, {2, 0, 1}, {2, 1, 0}};
-        double scores[6];
-        for (int i = 0; i < 6; ++i) scores[i] = score(order[i][0], order[i][1], order[i][2]);
-        const auto best = std::min_element(scores, scores + 6);
-        if (*best >= incumbent()) return;
+        // Lexicographic order: each pair for the first two positions, with both orders of the rest.
+        constexpr int pairs[12][4] = {{0, 1, 2, 3}, {0, 2, 1, 3}, {0, 3, 1, 2}, {1, 0, 2, 3},
+                                      {1, 2, 0, 3}, {1, 3, 0, 2}, {2, 0, 1, 3}, {2, 1, 0, 3},
+                                      {2, 3, 0, 1}, {3, 0, 1, 2}, {3, 1, 0, 2}, {3, 2, 0, 1}};
+        double scratch[TailScores::arrangements], scores[TailScores::arrangements];
+        const double* interactions = tail_scores_.get(values, scratch);
+        for (int k = 0; k < 12; ++k) {
+            const auto [a, b, c, d] = pairs[k];
+            const double first_two = partial + w[a] + w[4 + b];
+            scores[2 * k] = first_two + (w[8 + c] + w[12 + d]) + interactions[2 * k];
+            scores[2 * k + 1] = first_two + (w[8 + d] + w[12 + c]) + interactions[2 * k + 1];
+        }
+        const double best = min_of(scores, TailScores::arrangements);
+        if (!(best < incumbent())) return;
 
-        for (int i = 0; i < 3; ++i) perm_[p + i] = v[order[best - scores][i]];
-        record(*best);
-    }
-
-    // The two orderings of the last two positions, scored directly.
-    void finish_last_two(int64_t depth, double partial)
-    {
-        const int64_t p = depth, q = depth + 1;
-        const int64_t u = values_[depth][0], v = values_[depth][1];
-        const double* w = weights_[depth].data();  // 2 x 2: rows p, q; columns u, v
-        const double a_pp = problem_.a(p, p), a_qq = problem_.a(q, q), a_pq = problem_.a(p, q), a_qp = problem_.a(q, p);
-        const double p_gets_u = partial + w[0] + w[3] + a_pp * problem_.b(u, u) + a_qq * problem_.b(v, v) +
-                                a_pq * problem_.b(u, v) + a_qp * problem_.b(v, u);
-        const double p_gets_v = partial + w[1] + w[2] + a_pp * problem_.b(v, v) + a_qq * problem_.b(u, u) +
-                                a_pq * problem_.b(v, u) + a_qp * problem_.b(u, v);
-        // u < v, so "p gets u" comes first in lexicographic order.
-        if (p_gets_u < incumbent()) record_last_two(p_gets_u, p, u, v);
-        if (p_gets_v < incumbent()) record_last_two(p_gets_v, p, v, u);
-    }
-
-    void record_last_two(double value, int64_t p, int64_t value_at_p, int64_t value_at_next)
-    {
-        perm_[p] = value_at_p;
-        perm_[p + 1] = value_at_next;
-        record(value);
+        const auto& order = tail_scores_.order(std::find(scores, scores + TailScores::arrangements, best) - scores);
+        for (int k = 0; k < TailScores::size; ++k) perm_[p + k] = values[order[k]];
+        record(best);
     }
 
     void record(double value)
@@ -331,11 +390,8 @@ private:
     void branch(int64_t depth, double partial)
     {
         const int64_t remaining = n_ - depth;
-        if (remaining < enumerate_below) {
-            enumerate(depth, partial);
-            return;
-        }
         ++nodes_;
+        if (remaining < enumerate_below) return enumerate(depth, partial);
 
         // Bound every child, then explore the promising ones best first.
         std::vector<Child> children;
@@ -473,6 +529,7 @@ private:
     }
 
     const Problem& problem_;
+    const TailScores& tail_scores_;
     int64_t n_;
     SharedIncumbent* shared_;
     std::vector<std::vector<double>> weights_;   // per depth: remaining x remaining
@@ -510,11 +567,12 @@ inline std::vector<std::vector<int64_t>> two_position_prefixes(int64_t n)
 
 // Each worker owns a search workspace and reuses it across independent prefixes.
 template <typename Work>
-void run_tasks(const Problem& problem, SharedIncumbent* shared, int64_t num_tasks, int num_threads, Work&& work)
+void run_tasks(const Problem& problem, const TailScores& tail_scores, SharedIncumbent* shared, int64_t num_tasks,
+               int num_threads, Work&& work)
 {
     std::atomic<int64_t> next_task{0};
     auto worker = [&] {
-        TreeSearch search(problem, shared);
+        TreeSearch search(problem, tail_scores, shared);
         for (int64_t task = next_task++; task < num_tasks; task = next_task++) work(search, task);
     };
     num_threads = static_cast<int>(std::max<int64_t>(1, std::min<int64_t>(num_threads, num_tasks)));
@@ -534,7 +592,8 @@ inline double brute_force(const Problem& problem, int64_t* best_perm, int num_th
     std::vector<double> task_value(num_tasks);
     std::vector<std::vector<int64_t>> task_perm(num_tasks);
 
-    run_tasks(problem, nullptr, num_tasks, num_threads, [&](TreeSearch& search, int64_t task) {
+    const TailScores tail_scores(problem);
+    run_tasks(problem, tail_scores, nullptr, num_tasks, num_threads, [&](TreeSearch& search, int64_t task) {
         search.enumerate_from(prefixes[task]);
         task_value[task] = search.best_value();
         task_perm[task] = search.best_perm();
@@ -556,10 +615,11 @@ inline double branch_and_bound(const Problem& problem, int64_t* best_perm, int n
     const double initial_value = objective(problem, best_perm);
     SharedIncumbent incumbent(initial_value);
 
+    const TailScores tail_scores(problem);
     const auto prefixes = two_position_prefixes(n);
     std::vector<std::pair<double, int64_t>> order;
     {
-        TreeSearch search(problem, &incumbent);
+        TreeSearch search(problem, tail_scores, &incumbent);
         for (int64_t task = 0; task < static_cast<int64_t>(prefixes.size()); ++task) {
             const double bound = search.prefix_bound(prefixes[task]);
             if (bound < initial_value) order.emplace_back(bound, task);
@@ -573,7 +633,7 @@ inline double branch_and_bound(const Problem& problem, int64_t* best_perm, int n
     std::vector<std::vector<int64_t>> task_perm(num_tasks);
     std::vector<int64_t> task_nodes(num_tasks, 0);
 
-    run_tasks(problem, &incumbent, num_tasks, num_threads, [&](TreeSearch& search, int64_t task) {
+    run_tasks(problem, tail_scores, &incumbent, num_tasks, num_threads, [&](TreeSearch& search, int64_t task) {
         const auto [bound, prefix] = order[task];
         if (bound >= incumbent.value()) return;
         search.set_incumbent(best_perm, initial_value);
@@ -592,17 +652,6 @@ inline double branch_and_bound(const Problem& problem, int64_t* best_perm, int n
         return task_value[best_task];
     }
     return initial_value;
-}
-
-// Smallest of `count` values (+inf if none), vectorized.
-inline double min_of(const double* values, int64_t count)
-{
-    simd::Pack<double> smallest = simd::broadcast(std::numeric_limits<double>::infinity());
-    int64_t i = 0;
-    for (; i + simd::lanes <= count; i += simd::lanes) smallest = simd::min(smallest, simd::load(values + i));
-    double result = simd::reduce_min(smallest);
-    for (; i < count; ++i) result = std::min(result, values[i]);
-    return result;
 }
 
 // ---------------------------------------------------------------------------------------------

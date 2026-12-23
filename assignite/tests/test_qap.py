@@ -578,6 +578,17 @@ def test_branch_and_bound_keeps_small_improvements_in_children():
     assert_array_equal(res.col_ind, np.arange(8))
 
 
+def test_branch_and_bound_without_tabulated_tails():
+    # Above 24 nodes the scores of the last four positions are not tabulated. Opposite diagonals
+    # make the bound tight, so the search gets down to them quickly.
+    n = 26
+    A, B = np.diag(np.arange(n, 0, -1)), np.diag(np.arange(n))
+    start = np.arange(n)
+    start[-4:] = start[-4:][::-1]
+    res = quadratic_assignment(A, B, method="bb", options={"P0": start, "workers": 1})
+    assert_array_equal(res.col_ind, np.arange(n))
+
+
 @pytest.mark.parametrize("seed", range(5))
 def test_branch_and_bound_from_bad_start(seed):
     # A poor initial solution must not stop the search from finding the optimum.
