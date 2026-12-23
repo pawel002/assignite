@@ -59,22 +59,38 @@ inline Pack<T> broadcast(T value)
     return Pack<T>{} + value;
 }
 
+// The built-in minima and maxima skip NaN like fmin, which the kernels do not need. ARM has
+// instructions for that, but x86-64 has to test for NaN separately, so it compares and selects.
 template <typename P>
 inline P min(P a, P b)
 {
+#if defined(__x86_64__)
+    return a < b ? a : b;
+#else
     return __builtin_elementwise_min(a, b);
+#endif
 }
 
 template <typename P>
 inline P max(P a, P b)
 {
+#if defined(__x86_64__)
+    return a < b ? b : a;
+#else
     return __builtin_elementwise_max(a, b);
+#endif
 }
 
 template <typename P>
 inline auto reduce_min(P pack)
 {
+#if defined(__x86_64__)
+    auto smallest = pack[0];
+    for (int64_t i = 1; i < lanes; ++i) smallest = pack[i] < smallest ? pack[i] : smallest;
+    return smallest;
+#else
     return __builtin_reduce_min(pack);
+#endif
 }
 
 template <typename P>
