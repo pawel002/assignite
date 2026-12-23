@@ -54,15 +54,16 @@ py::tuple branch_and_bound(const Matrix& A, const Matrix& B, const std::optional
     return py::make_tuple(value, nodes);
 }
 
-// Improves `perm` in place by 2-exchange local search; returns the objective value.
-double local_search(const Matrix& A, const Matrix& B, const std::optional<Matrix>& linear, Indices perm,
-                    int64_t max_moves)
+// Makes up to `max_moves` improving swaps in `perm`, given the transposes of A and B and the
+// gradient at `perm`. Returns the number of swaps.
+int64_t local_search(const Matrix& A, const Matrix& B, const Matrix& At, const Matrix& Bt, const Matrix& gradient,
+                     Indices perm, int64_t max_moves, double tolerance)
 {
-    const assignite::qap::Problem problem = make_problem(A, B, linear);
+    const assignite::qap::Problem problem = make_problem(A, B, std::nullopt);
     int64_t* perm_ptr = perm.mutable_data();
     py::gil_scoped_release release;
-    assignite::qap::LocalSearch search(problem);
-    return search.run(perm_ptr, max_moves);
+    return assignite::qap::LocalSearch(problem, At.data(), Bt.data(), gradient.data(), perm_ptr)
+        .run(max_moves, tolerance);
 }
 
 // One Frank-Wolfe step of FAQ, updating P and gradient in place; returns (alpha, step norm).
@@ -82,8 +83,9 @@ PYBIND11_MODULE(_qap_cpp, m, py::mod_gil_not_used())
           py::arg("linear").noconvert(), py::arg("num_threads"));
     m.def("branch_and_bound", &branch_and_bound, py::arg("A").noconvert(), py::arg("B").noconvert(),
           py::arg("linear").noconvert(), py::arg("perm").noconvert(), py::arg("num_threads"));
-    m.def("local_search", &local_search, py::arg("A").noconvert(), py::arg("B").noconvert(),
-          py::arg("linear").noconvert(), py::arg("perm").noconvert(), py::arg("max_moves"));
+    m.def("local_search", &local_search, py::arg("A").noconvert(), py::arg("B").noconvert(), py::arg("At").noconvert(),
+          py::arg("Bt").noconvert(), py::arg("gradient").noconvert(), py::arg("perm").noconvert(), py::arg("max_moves"),
+          py::arg("tolerance"));
     m.def("faq_step", &faq_step, py::arg("P").noconvert(), py::arg("gradient").noconvert(),
           py::arg("gradient_at_q").noconvert(), py::arg("cols").noconvert(), py::arg("maximize"));
 }

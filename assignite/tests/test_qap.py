@@ -477,6 +477,30 @@ def test_trivial_sizes(method):
 # ------------------------------------------------------------------------------------------
 
 
+@pytest.mark.parametrize("symmetric", [False, True])
+@pytest.mark.parametrize("linear", [False, True])
+def test_local_search_batches(symmetric, linear):
+    # Gains recomputed after every swap (batch=1) and gains updated over many swaps must lead to
+    # the same swaps. Integer costs make both exact.
+    from assignite._qap import _local_search, _objective
+
+    rng = np.random.default_rng(3)
+    n = 40
+    A, B, L = rng.integers(0, 50, (3, n, n)).astype(float)
+    if symmetric:
+        A, B = A + A.T, B + B.T
+    L = 100 * L if linear else None
+    start = rng.permutation(n)
+    results = []
+    for batch in [1, 7, 1000]:
+        perm = start.copy()
+        _local_search(A, B, L, perm, batch=batch)
+        results.append(perm)
+        assert _objective(A, B, L, perm) < _objective(A, B, L, start)
+    assert_array_equal(results[1], results[0])
+    assert_array_equal(results[2], results[0])
+
+
 @pytest.mark.parametrize("n", [4, 10, 40])
 @pytest.mark.parametrize("maximize", [False, True])
 @pytest.mark.parametrize("symmetric", [False, True])

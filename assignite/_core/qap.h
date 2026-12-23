@@ -611,181 +611,235 @@ inline double min_of(const double* values, int64_t count)
 
 // Best-improvement local search over swaps of two positions.
 //
-// delta[r][s] holds the change of the objective when perm[r] and perm[s] are exchanged. After a
-// move only the pairs touching the moved positions need O(n) recomputation; every other pair is
-// updated in O(1) (Taillard 1991), so a move costs O(n^2) instead of O(n^3).
+// delta(i, j) is the change of the objective when positions i and j exchange their values
+// u = perm[i] and v = perm[j]. With the gradient at the current permutation,
 //
-// Two things make those O(n^2) passes fast. The permuted matrix Bp[i][j] = B[perm[i]][perm[j]]
-// is kept explicitly (a move swaps two of its rows and columns), so every access is contiguous.
-// And Taillard's update factors through four vectors computed once per move,
+//     G[i][v] = sum_k A[i][k] B[v][perm[k]] + A[k][i] B[perm[k]][v]  (+ L[i][v]),
 //
-//     delta[i][j] += (x[i] - x[j]) * (y[i] - y[j]) + (z[i] - z[j]) * (w[i] - w[j]),
+// it is  G[i][v] - G[i][u] + G[j][u] - G[j][v]
+//        + (A[i][i] + A[j][j] - A[i][j] - A[j][i]) (B[u][u] + B[v][v] - B[u][v] - B[v][u]).
 //
-// which turns the pass into a plain vectorizable loop.
+// The caller computes G with matrix products and gets back up to `max_moves` swaps, after which
+// it calls again with a new G. In between, a move changes all other pairs by a term that factors
+// through four vectors (Taillard 1991):
+//
+//     delta(i, j) += (x[i] - x[j]) (y[i] - y[j]) + (z[i] - z[j]) (w[i] - w[j])
+//
+// Updating all pairs after every move would be limited by memory bandwidth. Each row instead
+// keeps a lower bound on its smallest entry, and catches up on the moves it missed only when the
+// bound says that it may contain the best swap. This does not change which swaps are made.
 class LocalSearch {
 public:
-    explicit LocalSearch(const Problem& problem)
-        : problem_(problem),
-          n_(problem.n),
-          a_transposed_(n_ * n_),
-          b_permuted_(n_ * n_),
-          b_permuted_transposed_(n_ * n_),
-          delta_(n_ * n_, 0),
-          x_(n_),
-          y_(n_),
-          z_(n_),
-          w_(n_),
-          exact_r_(n_),
-          exact_s_(n_),
-          row_min_(n_)
+    // `At` and `Bt` are the transposes of the problem's matrices, or the same pointers if both
+    // matrices are symmetric.
+    LocalSearch(const Problem& problem, const double* At, const double* Bt, const double* gradient, int64_t* perm)
+        : n_(problem.n),
+          A_(problem.A),
+          B_(problem.B),
+          At_(At),
+          Bt_(Bt),
+          symmetric_(At == problem.A && Bt == problem.B),
+          gradient_(gradient),
+          perm_(perm),
+          delta_(n_ * n_),
+          own_gradient_(n_),
+          row_bound_(n_),
+          moves_seen_(n_, 0)
     {
-        for (int64_t i = 0; i < n_; ++i) {
-            for (int64_t j = 0; j < n_; ++j) a_transposed_[j * n_ + i] = problem_.a(i, j);
-        }
+        for (int64_t i = 0; i < n_; ++i) own_gradient_[i] = gradient_[i * n_ + perm_[i]];
+        initialize_deltas();
     }
 
-    // Improves `perm` in place until no swap lowers the objective; returns the final value.
-    double run(int64_t* perm, int64_t max_moves)
+    // Swaps the best pair until no swap lowers the objective by more than `tolerance`, at most
+    // `max_moves` times. Returns the number of swaps.
+    int64_t run(int64_t max_moves, double tolerance)
     {
-        perm_ = perm;
-        tolerance_ = 1e-12 * (1.0 + std::abs(objective(problem_, perm_)));
-        for (int64_t i = 0; i < n_; ++i) {
-            for (int64_t j = 0; j < n_; ++j) {
-                const double value = problem_.b(perm_[i], perm_[j]);
-                b_permuted_[i * n_ + j] = value;
-                b_permuted_transposed_[j * n_ + i] = value;
-            }
+        moves_.reserve(max_moves);
+        while (num_moves() < max_moves) {
+            const int64_t r = best_row();
+            if (!(row_bound_[r] < -tolerance)) break;
+            const double* row = &delta_[r * n_];
+            swap(r, std::find(row + r + 1, row + n_, row_bound_[r]) - row);
         }
-        // The two directions of each interaction coincide for symmetric matrices.
-        const bool symmetric =
-            std::equal(a_transposed_.begin(), a_transposed_.end(), problem_.A) && b_permuted_ == b_permuted_transposed_;
-        return symmetric ? improve<true>(max_moves) : improve<false>(max_moves);
+        return num_moves();
     }
 
 private:
-    template <bool symmetric>
-    double improve(int64_t max_moves)
+    struct Move {
+        int64_t r, s;
+        std::vector<double> x, y, z, w;        // by position: factors of the update of delta
+        std::vector<double> b_out, b_in;       // by value: G[i][v] += z[i] b_in[v] + x[i] b_out[v]
+        std::vector<double> delta_r, delta_s;  // new deltas of the pairs containing r or s
+    };
+
+    int64_t num_moves() const { return static_cast<int64_t>(moves_.size()); }
+
+    void initialize_deltas()
     {
-        for (int64_t r = 0; r < n_; ++r) {
-            swap_row<symmetric>(r, r + 1, &delta_[r * n_]);
-            refresh_row_min(r);
+        // G[i][perm[j]] everywhere, then its transpose is added to the upper triangle in tiles.
+        for (int64_t i = 0; i < n_; ++i) {
+            for (int64_t j = 0; j < n_; ++j) delta_[i * n_ + j] = gradient_[i * n_ + perm_[j]];
         }
-
-        for (int64_t move = 0; move < max_moves; ++move) {
-            const int64_t best_r = std::min_element(row_min_.begin(), row_min_.end()) - row_min_.begin();
-            if (!(row_min_[best_r] < -tolerance_)) break;
-            const double* row = &delta_[best_r * n_];
-            const int64_t best_s = std::find(row + best_r + 1, row + n_, row_min_[best_r]) - row;
-            apply_move<symmetric>(best_r, best_s);
-        }
-        return objective(problem_, perm_);
-    }
-
-    const double* a_row(int64_t i) const { return problem_.A + i * n_; }
-    const double* a_col(int64_t j) const { return &a_transposed_[j * n_]; }
-    const double* bp_row(int64_t i) const { return &b_permuted_[i * n_]; }
-    const double* bp_col(int64_t j) const { return &b_permuted_transposed_[j * n_]; }
-
-    // Each lane accumulates one swap in the original k order.
-    template <bool symmetric>
-    void swap_row(int64_t r, int64_t start, double* out) const
-    {
-        std::fill(out + start, out + n_, 0.0);
-        for (int64_t k = 0; k < n_; ++k) {
-            const double *a = a_row(k), *at = a_col(k), *b = bp_row(k), *bt = bp_col(k);
-            const double ar = a[r], atr = at[r], br = b[r], btr = bt[r];
-            for (int64_t s = start; s < n_; ++s) {
-                const double forward = (ar - a[s]) * (b[s] - br);
-                out[s] += forward + (symmetric ? forward : (atr - at[s]) * (bt[s] - btr));
+        constexpr int64_t tile = 32;
+        for (int64_t i_start = 0; i_start < n_; i_start += tile) {
+            const int64_t i_end = std::min(i_start + tile, n_);
+            for (int64_t j_start = i_start; j_start < n_; j_start += tile) {
+                const int64_t j_end = std::min(j_start + tile, n_);
+                for (int64_t i = i_start; i < i_end; ++i) {
+                    for (int64_t j = std::max(j_start, i + 1); j < j_end; ++j) delta_[i * n_ + j] += delta_[j * n_ + i];
+                }
             }
         }
-        for (int64_t s = start; s < n_; ++s) {
-            out[s] = correct_delta(std::min(r, s), std::max(r, s), out[s]);
-        }
-    }
-
-    double correct_delta(int64_t r, int64_t s, double sum) const
-    {
-        const double *a_r = a_row(r), *a_s = a_row(s), *ac_r = a_col(r), *ac_s = a_col(s);
-        const double *b_r = bp_row(r), *b_s = bp_row(s), *bc_r = bp_col(r), *bc_s = bp_col(s);
-        // The loop also covered k = r and k = s; replace those terms by the exact ones.
-        for (int64_t k : {r, s}) {
-            sum -= (ac_r[k] - ac_s[k]) * (bc_s[k] - bc_r[k]) + (a_r[k] - a_s[k]) * (b_s[k] - b_r[k]);
-        }
-        const int64_t pr = perm_[r], ps = perm_[s];
-        sum += (a_r[r] - a_s[s]) * (b_s[s] - b_r[r]) + (a_r[s] - a_s[r]) * (b_s[r] - b_r[s]);
-        sum += problem_.linear(r, ps) + problem_.linear(s, pr) - problem_.linear(r, pr) - problem_.linear(s, ps);
-        return sum;
-    }
-
-    double delta(int64_t i, int64_t j) const { return delta_[std::min(i, j) * n_ + std::max(i, j)]; }
-
-    template <bool symmetric>
-    void apply_move(int64_t r, int64_t s)
-    {
-        std::swap(perm_[r], perm_[s]);
-        swap_rows_and_columns(b_permuted_, r, s);
-        swap_rows_and_columns(b_permuted_transposed_, r, s);
-
-        // Taillard's update for pairs that do not touch r or s, through the factored form.
-        const double *a_r = a_row(r), *a_s = a_row(s), *ac_r = a_col(r), *ac_s = a_col(s);
-        const double *b_r = bp_row(r), *b_s = bp_row(s), *bc_r = bp_col(r), *bc_s = bp_col(s);
-        for (int64_t k = 0; k < n_; ++k) {
-            x_[k] = a_r[k] - a_s[k];
-            y_[k] = b_s[k] - b_r[k];
-            z_[k] = ac_r[k] - ac_s[k];
-            w_[k] = bc_s[k] - bc_r[k];
-        }
-        // Recompute only one incident row. In the sum of the two new swap
-        // costs, all interactions outside (r,s,k) cancel against the old
-        // costs and the move. The remainder is the product of the two
-        // directed cycle differences (B already has r and s exchanged).
-        swap_row<symmetric>(r, 0, exact_r_.data());
-        const double move = delta_[r * n_ + s];
-        for (int64_t k = 0; k < n_; ++k) {
-            const double cycle_a = a_r[s] - a_s[r] + z_[k] - x_[k];
-            const double cycle_b = b_s[r] - b_r[s] + w_[k] - y_[k];
-            exact_s_[k] = delta(r, k) + delta(s, k) - move + cycle_a * cycle_b - exact_r_[k];
-        }
-        exact_s_[r] = exact_r_[s];
-
         for (int64_t i = 0; i < n_; ++i) {
             double* row = &delta_[i * n_];
-            if (i == r || i == s) {
-                const std::vector<double>& exact = i == r ? exact_r_ : exact_s_;
-                for (int64_t j = i + 1; j < n_; ++j) row[j] = exact[j];
-            } else {
-                const double xi = x_[i], yi = y_[i], zi = z_[i], wi = w_[i];
-                for (int64_t j = i + 1; j < n_; ++j) {
-                    const double forward = (xi - x_[j]) * (yi - y_[j]);
-                    row[j] += forward + (symmetric ? forward : (zi - z_[j]) * (wi - w_[j]));
-                }
-                if (r > i) row[r] = exact_r_[i];
-                if (s > i) row[s] = exact_s_[i];
-            }
-            refresh_row_min(i);  // the row is still in cache
+            for (int64_t j = i + 1; j < n_; ++j) row[j] += second_order(i, j) - own_gradient_[i] - own_gradient_[j];
+            row_bound_[i] = min_of(row + i + 1, n_ - i - 1);
         }
     }
 
-    void refresh_row_min(int64_t i) { row_min_[i] = min_of(delta_.data() + i * n_ + i + 1, n_ - i - 1); }
-
-    void swap_rows_and_columns(std::vector<double>& matrix, int64_t r, int64_t s)
+    double second_order(int64_t i, int64_t j) const
     {
-        std::swap_ranges(matrix.begin() + r * n_, matrix.begin() + (r + 1) * n_, matrix.begin() + s * n_);
-        for (int64_t i = 0; i < n_; ++i) std::swap(matrix[i * n_ + r], matrix[i * n_ + s]);
+        const int64_t u = perm_[i], v = perm_[j];
+        return (A_[i * n_ + i] + A_[j * n_ + j] - A_[i * n_ + j] - At_[i * n_ + j]) *
+               (B_[u * n_ + u] + B_[v * n_ + v] - B_[u * n_ + v] - Bt_[u * n_ + v]);
     }
 
-    const Problem& problem_;
+    // The row that contains the smallest delta. Only rows whose bound competes are updated.
+    int64_t best_row()
+    {
+        double best = std::numeric_limits<double>::infinity();
+        for (int64_t i = 0; i < n_; ++i) {
+            if (moves_seen_[i] == num_moves()) best = std::min(best, row_bound_[i]);
+        }
+        for (int64_t i = 0; i < n_; ++i) {
+            if (row_bound_[i] > best || moves_seen_[i] == num_moves()) continue;
+            catch_up(i);
+            best = std::min(best, row_bound_[i]);
+        }
+        return std::find(row_bound_.begin(), row_bound_.end(), best) - row_bound_.begin();
+    }
+
+    void catch_up(int64_t i)
+    {
+        double* row = &delta_[i * n_];
+        for (; moves_seen_[i] < num_moves(); ++moves_seen_[i]) {
+            const Move& move = moves_[moves_seen_[i]];
+            const double *x = move.x.data(), *y = move.y.data(), *z = move.z.data(), *w = move.w.data();
+            const double x_i = x[i], y_i = y[i], z_i = z[i], w_i = w[i];
+            if (symmetric_) {
+                for (int64_t j = i + 1; j < n_; ++j) row[j] += 2 * (x_i - x[j]) * (y_i - y[j]);
+            } else {
+                for (int64_t j = i + 1; j < n_; ++j) {
+                    row[j] += (x_i - x[j]) * (y_i - y[j]) + (z_i - z[j]) * (w_i - w[j]);
+                }
+            }
+            row[move.r] = move.delta_r[i];
+            row[move.s] = move.delta_s[i];
+        }
+        row_bound_[i] = min_of(row + i + 1, n_ - i - 1);
+    }
+
+    void swap(int64_t r, int64_t s)
+    {
+        moves_.emplace_back();
+        Move& move = moves_.back();
+        move.r = r;
+        move.s = s;
+        move.x = difference(A_, r, s);
+        move.z = difference(At_, r, s);
+        move.b_out = difference(B_, perm_[s], perm_[r]);
+        move.b_in = difference(Bt_, perm_[s], perm_[r]);
+        std::swap(perm_[r], perm_[s]);
+        move.y.resize(n_);
+        move.w.resize(n_);
+        for (int64_t k = 0; k < n_; ++k) {
+            move.y[k] = -move.b_out[perm_[k]];
+            move.w[k] = -move.b_in[perm_[k]];
+            own_gradient_[k] -= move.x[k] * move.y[k] + move.z[k] * move.w[k];
+        }
+        own_gradient_[r] = gradient_at(r, perm_[r]);
+        own_gradient_[s] = gradient_at(s, perm_[s]);
+        move.delta_r = deltas_with(r);
+        move.delta_s = deltas_with(s);
+
+        lower_bounds(move);
+        for (int64_t i : {r, s}) {
+            const std::vector<double>& exact = i == r ? move.delta_r : move.delta_s;
+            std::copy(exact.begin(), exact.end(), delta_.begin() + i * n_);
+            row_bound_[i] = min_of(exact.data() + i + 1, n_ - i - 1);
+            moves_seen_[i] = num_moves();
+        }
+    }
+
+    std::vector<double> difference(const double* matrix, int64_t row, int64_t other) const
+    {
+        std::vector<double> result(n_);
+        for (int64_t k = 0; k < n_; ++k) result[k] = matrix[row * n_ + k] - matrix[other * n_ + k];
+        return result;
+    }
+
+    double gradient_at(int64_t i, int64_t v) const
+    {
+        double value = gradient_[i * n_ + v];
+        for (const Move& move : moves_) value += move.z[i] * move.b_in[v] + move.x[i] * move.b_out[v];
+        return value;
+    }
+
+    // delta(r, k) for all k, from row r and column perm[r] of the current gradient.
+    std::vector<double> deltas_with(int64_t r) const
+    {
+        const int64_t u = perm_[r];
+        std::vector<double> row(gradient_ + r * n_, gradient_ + (r + 1) * n_), result(n_);
+        for (int64_t k = 0; k < n_; ++k) result[k] = gradient_[k * n_ + u];
+        for (const Move& move : moves_) {
+            const double x_r = move.x[r], z_r = move.z[r], in_u = move.b_in[u], out_u = move.b_out[u];
+            const double *x = move.x.data(), *z = move.z.data(), *in = move.b_in.data(), *out = move.b_out.data();
+            for (int64_t k = 0; k < n_; ++k) {
+                row[k] += z_r * in[k] + x_r * out[k];
+                result[k] += z[k] * in_u + x[k] * out_u;
+            }
+        }
+        for (int64_t k = 0; k < n_; ++k) {
+            result[k] += row[perm_[k]] - own_gradient_[r] - own_gradient_[k] + second_order(r, k);
+        }
+        return result;
+    }
+
+    // Lowers every row's bound by the most the move can have lowered one of its entries.
+    void lower_bounds(const Move& move)
+    {
+        const auto range = [&](const std::vector<double>& values) {
+            double low = std::numeric_limits<double>::infinity(), high = -low;
+            for (int64_t k = 0; k < n_; ++k) {
+                if (k == move.r || k == move.s) continue;
+                low = std::min(low, values[k]);
+                high = std::max(high, values[k]);
+            }
+            return std::pair{low, high};
+        };
+        const auto [x_low, x_high] = range(move.x);
+        const auto [y_low, y_high] = range(move.y);
+        const auto [z_low, z_high] = range(move.z);
+        const auto [w_low, w_high] = range(move.w);
+        for (int64_t i = 0; i < n_; ++i) {
+            const double x = move.x[i], y = move.y[i], z = move.z[i], w = move.w[i];
+            row_bound_[i] += std::min((x - x_low) * (y - y_high), (x - x_high) * (y - y_low)) +
+                             std::min((z - z_low) * (w - w_high), (z - z_high) * (w - w_low));
+            if (i < move.r) row_bound_[i] = std::min(row_bound_[i], move.delta_r[i]);
+            if (i < move.s) row_bound_[i] = std::min(row_bound_[i], move.delta_s[i]);
+        }
+    }
+
     int64_t n_;
-    std::vector<double> a_transposed_;
-    std::vector<double> b_permuted_;  // Bp[i][j] = B[perm[i]][perm[j]]
-    std::vector<double> b_permuted_transposed_;
-    std::vector<double> delta_;              // upper triangle used
-    std::vector<double> x_, y_, z_, w_;      // per-move factors of Taillard's update
-    std::vector<double> exact_r_, exact_s_;  // exact deltas of pairs touching the moved positions
-    std::vector<double> row_min_;            // smallest delta in each row
-    int64_t* perm_ = nullptr;
-    double tolerance_ = 0;  // smaller "improvements" are rounding noise
+    const double *A_, *B_, *At_, *Bt_;
+    bool symmetric_;
+    const double* gradient_;  // at the permutation before the first move
+    int64_t* perm_;
+    std::vector<double> delta_;         // upper triangle used; rows may lag behind
+    std::vector<double> own_gradient_;  // G[i][perm[i]], up to date
+    std::vector<double> row_bound_;     // at most the smallest entry of each row
+    std::vector<int64_t> moves_seen_;   // moves already applied to each row
+    std::vector<Move> moves_;
 };
 
 // ---------------------------------------------------------------------------------------------

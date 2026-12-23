@@ -450,6 +450,8 @@ class _VertexGradient:
         self.A, self.B = A, B
         self.At, self.Bt = np.ascontiguousarray(A.T), np.ascontiguousarray(B.T)
         self.symmetric = np.array_equal(A, self.At) and np.array_equal(B, self.Bt)
+        if self.symmetric:
+            self.At, self.Bt = A, B
         self.cols = None
         self.value = None
 
@@ -655,8 +657,27 @@ def _alternating(
     values = [_objective(A, B, L, c) for c in candidates]
     perm = np.ascontiguousarray(candidates[int(np.argmin(values))], dtype=np.int64)
     if local_search:
-        _qap_cpp.local_search(A, B, L, perm, 100 * m * m)
+        _local_search(A, B, L, perm)
     return problem.result(perm, n_iter)
+
+
+def _local_search(A, B, L, perm, batch=64):
+    """Improve `perm` in place until no swap of two entries lowers the objective.
+
+    The gradient at `perm` gives the gain of every swap. The solver keeps it up to date for a
+    batch of swaps; recomputing it with matrix products after that is cheaper than going on.
+    """
+    vertex_gradient = _VertexGradient(A, B)
+    tolerance = 1e-12 * (1 + abs(_objective(A, B, L, perm)))  # rounding noise
+    for _ in range(len(perm) ** 2):  # a safeguard; every batch but the last is full
+        gradient = vertex_gradient.update(perm)
+        if L is not None:
+            gradient = gradient + L
+        moves = _qap_cpp.local_search(
+            A, B, vertex_gradient.At, vertex_gradient.Bt, gradient, perm, batch, tolerance
+        )
+        if moves < batch:
+            break
 
 
 class _IncrementalProduct:
@@ -743,7 +764,7 @@ def _branch_and_bound(
         else:
             start = _faq(A, B, maximize=maximize, partial_match=partial_match).col_ind
             perm = np.searchsorted(problem.nonseed_B, start[problem.nonseed_A]).astype(np.int64)
-        _qap_cpp.local_search(problem.A, problem.B, problem.L, perm, 100 * m * m)
+        _local_search(problem.A, problem.B, problem.L, perm)
 
     A, L = problem.A, problem.L
     if m < 8:

@@ -100,8 +100,10 @@ column prices and the assignment of the previous one. The gradients
 determine the step size.
 
 **The alternating algorithm** fixes one side of a bilinear relaxation and
-solves for the other. By default, a local search then tries pairwise swaps
-and updates the swap gains in $O(n^2)$ per move.
+solves for the other. By default, a local search then makes the best
+pairwise swap until no swap improves the score. It gets the gains of all
+swaps from the gradient with matrix products, then updates only the rows
+that may contain the next best swap.
 
 **Branch and bound** uses a Gilmore–Lawler lower bound computed with the
 linear assignment solver. Local search starts from the identity permutation
