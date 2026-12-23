@@ -95,6 +95,9 @@ shared_edges = best.fun // 2  # Each undirected edge contributes twice.
 
 ## How the methods work
 
+This is a short overview. [Inside the solvers](../internals/index.md) has the
+details, including derivations and measurements.
+
 **FAQ** relaxes the permutation to a doubly stochastic matrix. It updates
 the gradient incrementally. Each linear assignment problem starts from the
 column prices and the assignment of the previous one. The gradients
@@ -118,5 +121,5 @@ Passing `P0` replaces that initialization.
 
 **Brute force** enumerates all $k!$ permutations of the $k$ unmatched
 nodes. The interactions among the last four positions are computed in
-advance, so it scores 24 permutations at a time. Both search methods accept a positive `workers` count to control
-parallelism.
+advance, so it scores 24 permutations at a time. Both search methods accept a
+positive `workers` count to control parallelism.

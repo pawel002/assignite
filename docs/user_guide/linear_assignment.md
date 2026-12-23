@@ -74,7 +74,8 @@ shortlist of its cheapest columns and a lower bound on the others, so most
 search steps read a small part of the row. The result stays exact because
 the solver reads the rest whenever the bound does not rule it out. This
 helps most on large matrices. When many columns cost nearly the same, the
-search falls back to full rows.
+search falls back to full rows. [Inside the solvers](../internals/linear_assignment.md)
+explains each step in depth.
 
 Performance depends on matrix shape, dtype, cost distribution and hardware. Run the
 [community benchmarks](https://github.com/pawel002/assignite/blob/main/CONTRIBUTING.md#community-benchmarks)

@@ -239,3 +239,7 @@ benchmarks/html/
 
 # Sphinx
 docs/generated/
+
+# macos
+.DS_Store
+**/.DS_Store
