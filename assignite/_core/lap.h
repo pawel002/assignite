@@ -10,17 +10,22 @@
 //    rectangular optimality conditions require.
 //  - Augmenting row reduction gets a work budget. On smooth costs it can otherwise keep lowering
 //    prices by tiny amounts for a very long time.
-//  - The shortest path search is branch-free and vectorized: every step relaxes all columns at
-//    once. Visited columns drop out by giving them a price of -inf, which makes their reduced cost
-//    +inf. Predecessors are not stored; they are recovered for the few columns on the final path.
+//  - The shortest path search rarely looks at whole rows. Every row keeps a shortlist of the
+//    columns with its smallest reduced costs, and a lower bound for all the others. Prices only
+//    fall, so the bound stays valid, and the rest of a row is relaxed only if the search gets as
+//    far as that bound. The result is exact, whatever the shortlists contain.
+//  - Columns are handled in packs of simd::lanes. Visited columns drop out by giving them a price
+//    of -inf, which makes their reduced cost +inf. Predecessors are not stored; they are recovered
+//    for the few columns on the final path.
 #pragma once
 
 #include <algorithm>
+#include <cassert>
 #include <cmath>
 #include <cstdint>
-#include <initializer_list>
 #include <limits>
 #include <memory>
+#include <numeric>
 #include <utility>
 #include <vector>
 
@@ -44,8 +49,15 @@ public:
           row_stride_(row_stride),
           column_price_(row_stride, 0),
           row_of_column_(num_cols, -1),
-          column_of_row_(num_rows, -1)
+          column_of_row_(num_rows, -1),
+          num_packs_(row_stride / simd::lanes),
+          shortlist_size_(num_packs_ <= 3 * max_shortlist ? num_packs_ : max_shortlist),
+          shortlists_(num_rows * shortlist_size_),
+          outside_(num_rows, -infinity),
+          built_at_(num_rows, -1),
+          all_packs_(num_packs_)
     {
+        std::iota(all_packs_.begin(), all_packs_.end(), 0);
     }
 
     // Starts from these column prices instead of column reduction (square problems only).
@@ -72,16 +84,7 @@ public:
         if (num_rows_ == num_cols_ && !refine_prices(free_rows)) return false;
         if (free_rows.empty()) return true;
 
-        // Only unmatched rows need shortest paths. Most wide problems finish above.
-        distance_.resize(row_stride_);
-        free_penalty_.assign(row_stride_, infinity);
-        free_columns_.reserve(num_cols_ - num_rows_ + free_rows.size());
-        for (int64_t col = 0; col < num_cols_; ++col) {
-            if (row_of_column_[col] < 0) {
-                free_penalty_[col] = 0;
-                free_columns_.push_back(col);
-            }
-        }
+        prepare_search();
         for (int64_t row : free_rows) {
             if (!augment_along_shortest_path(row)) return false;
         }
@@ -98,31 +101,38 @@ private:
 
     static constexpr Cost infinity = std::numeric_limits<Cost>::infinity();
 
-    // Minima are tracked per block of columns, so the hot loops only keep running minima and
-    // the winning column is looked up afterwards inside one block.
-    static constexpr int64_t block_size = 8 * simd::lanes;
+    // Packs on a row's shortlist.
+    static constexpr int64_t max_shortlist = 6;
 
     // Augmenting row reduction may spend this many row scans per free row and pass.
     static constexpr int64_t row_reduction_budget = 2;
 
-    // Below one free column in this many, free columns are checked from a list rather than
-    // tracked in the vectorized pass.
-    static constexpr int64_t free_column_scan_ratio = 8;
-
     const Cost* row_costs(int64_t row) const { return cost_ + row * row_stride_; }
+
+    void prepare_search()
+    {
+        search_price_ = column_price_;
+        distance_.resize(row_stride_);
+        pack_distance_.resize((num_packs_ + simd::lanes - 1) / simd::lanes * simd::lanes);
+        free_penalty_.assign(row_stride_, infinity);
+        for (int64_t col = 0; col < num_cols_; ++col) {
+            if (row_of_column_[col] < 0) free_penalty_[col] = 0;
+        }
+    }
 
     // Column reduction and reduction transfer; square problems only.
     bool reduce_columns(std::vector<int64_t>& free_rows)
     {
-        std::vector<int64_t> cheapest_row(row_stride_, 0);
+        std::vector<simd::Index<Cost>> cheapest_row(row_stride_, 0);
         std::fill(column_price_.begin(), column_price_.begin() + num_cols_, infinity);
         for (int64_t row = 0; row < num_rows_; ++row) {
             const Cost* costs = row_costs(row);
             for (int64_t col = 0; col < row_stride_; col += simd::lanes) {
-                simd::update_min(costs + col, row, &column_price_[col], &cheapest_row[col]);
+                simd::update_min(simd::load(costs + col), static_cast<simd::Index<Cost>>(row), &column_price_[col],
+                                 &cheapest_row[col]);
             }
             // Prefer a diagonal entry on ties, so a constant matrix yields the identity.
-            if (costs[row] == column_price_[row]) cheapest_row[row] = row;
+            if (costs[row] == column_price_[row]) cheapest_row[row] = static_cast<simd::Index<Cost>>(row);
         }
 
         std::vector<bool> owns_one_column(num_rows_, true);
@@ -143,7 +153,10 @@ private:
                 continue;
             }
             if (!owns_one_column[row]) continue;
-            const Cost runner_up = best_alternative(row_costs(row), column_price_, own_col);
+            // The row's own column has a reduced cost of 0, which is the smallest possible.
+            Cost best, runner_up;
+            int64_t best_col, second_col;
+            find_two_cheapest(row, true, best, best_col, runner_up, second_col);
             if (runner_up != infinity) column_price_[own_col] -= runner_up;
         }
         return true;
@@ -181,9 +194,9 @@ private:
             free_rows.clear();
             return true;
         }
-
         Cost epsilon = price_step(free_rows) * (crowded ? num_cols_ / 2 : 32);
         if (!(epsilon > 0 && epsilon < infinity)) return true;
+        std::fill(outside_.begin(), outside_.end(), -infinity);  // The bids outdate every shortlist.
         const int passes = crowded ? 4 : 2;
         for (int pass = 0; pass < passes; ++pass) {
             if (!reduce_rows(free_rows, epsilon)) return false;
@@ -243,13 +256,13 @@ private:
 
     // Scale bids by a typical gap between the two cheapest columns, not
     // the row range: an expensive outlier can swamp meaningful differences.
-    Cost price_step(const std::vector<int64_t>& free_rows) const
+    Cost price_step(const std::vector<int64_t>& free_rows)
     {
         Cost gaps[8];
         for (int i = 0; i < 8; ++i) {
             Cost best, second;
             int64_t first_col, second_col;
-            find_two_cheapest(free_rows[i * free_rows.size() / 8], best, first_col, second, second_col);
+            find_two_cheapest(free_rows[i * free_rows.size() / 8], false, best, first_col, second, second_col);
             gaps[i] = second == infinity ? 0 : second - best;
         }
         std::sort(gaps, gaps + 8);
@@ -263,6 +276,7 @@ private:
         const int64_t num_free = static_cast<int64_t>(free_rows.size());
         const int64_t budget = epsilon > 0 ? num_rows_ * 4 : row_reduction_budget * num_free;
         int64_t next = 0, num_still_free = 0, scans = 0;
+        const bool use_shortlist = epsilon == 0 && num_rows_ == num_cols_ && !initial_prices_;
 
         while (next < num_free) {
             if (scans == budget) {
@@ -273,7 +287,7 @@ private:
             const int64_t row = free_rows[next++];
             Cost best, second;
             int64_t best_col, second_col;
-            find_two_cheapest(row, best, best_col, second, second_col);
+            find_two_cheapest(row, use_shortlist, best, best_col, second, second_col);
             if (best_col < 0) return false;
 
             int64_t evicted = row_of_column_[best_col];
@@ -300,190 +314,237 @@ private:
         return true;
     }
 
-    // Cheapest and second cheapest reduced cost in a row; ties are allowed.
-    void find_two_cheapest(int64_t row, Cost& best, int64_t& best_col, Cost& second, int64_t& second_col) const
+    // Cheapest and second cheapest reduced cost in a row; ties are allowed. `second_col` is only
+    // looked up for ties. Bids change the prices too quickly for shortlists to pay off.
+    void find_two_cheapest(int64_t row, bool use_shortlist, Cost& best, int64_t& best_col, Cost& second,
+                           int64_t& second_col)
     {
-        const Cost* costs = row_costs(row);
-        Pack low = simd::broadcast(infinity), next = low;
-        for (int64_t c = 0; c < row_stride_; c += simd::lanes) {
-            const Pack val = simd::load(costs + c) - simd::load(&column_price_[c]);
-            next = simd::min(next, simd::max(low, val));
-            low = simd::min(low, val);
-        }
-
-        best = simd::reduce_min(low);
-        best_col = best == infinity ? -1 : find_reduced_cost(costs, best, 0);
-        second_col = -1;
-        second = infinity;
-        if (best_col < 0) return;
-
-        // Remove one occurrence of the minimum. Its lane's runner-up is still eligible.
-        Cost minima[simd::lanes];
-        simd::store(minima, low);
-        minima[best_col % simd::lanes] = infinity;
-        second = simd::reduce_min(simd::min(simd::load(minima), next));
-        if (second == best) second_col = find_reduced_cost(costs, best, best_col + 1);
+        if (!use_shortlist) return scan_packs(row, all_packs_.data(), num_packs_, best, best_col, second, second_col);
+        if (outside_[row] == -infinity) build_shortlist(row);
+        scan_packs(row, shortlist(row), shortlist_size_, best, best_col, second, second_col);
+        if (second <= outside_[row]) return;
+        build_shortlist(row);
+        scan_packs(row, shortlist(row), shortlist_size_, best, best_col, second, second_col);
     }
 
-    int64_t find_reduced_cost(const Cost* costs, Cost value, int64_t start) const
+    void scan_packs(int64_t row, const int32_t* packs, int64_t count, Cost& best, int64_t& best_col, Cost& second,
+                    int64_t& second_col) const
     {
-        int64_t col = start;
-        for (; col + simd::lanes <= row_stride_; col += simd::lanes) {
-            const Pack reduced = simd::load(costs + col) - simd::load(&column_price_[col]);
-            if (simd::reduce_min(reduced) == value) break;
+        const Cost* costs = row_costs(row);
+        const auto reduced = [&](int64_t k) {
+            const int64_t col = packs[k] * simd::lanes;
+            return simd::load(costs + col) - simd::load(&column_price_[col]);
+        };
+        Pack low = simd::broadcast(infinity), next = low;
+        for (int64_t k = 0; k < count; ++k) {
+            const Pack value = reduced(k);
+            next = simd::min(next, simd::max(low, value));
+            low = simd::min(low, value);
         }
-        for (; col < num_cols_; ++col) {
-            if (costs[col] - column_price_[col] == value) return col;
+        best = simd::reduce_min(low);
+        second = infinity;
+        best_col = second_col = -1;
+        if (best == infinity) return;
+
+        for (int64_t k = 0; k < count && second_col < 0; ++k) {
+            const Pack value = reduced(k);
+            if (simd::reduce_min(value) != best) continue;
+            for (int64_t lane = 0; lane < simd::lanes; ++lane) {
+                if (simd::lane(value, lane) != best) continue;
+                const int64_t col = packs[k] * simd::lanes + lane;
+                if (best_col >= 0) {
+                    second_col = col;
+                    break;
+                }
+                best_col = col;
+            }
+            if (second_col < 0 && second == infinity) {
+                // Remove the winner. Its lane's runner-up is still eligible.
+                Cost minima[simd::lanes];
+                simd::store(minima, low);
+                minima[best_col % simd::lanes] = infinity;
+                second = simd::reduce_min(simd::min(simd::load(minima), next));
+                if (second != best) return;
+            }
         }
-        return -1;
+        second = best;
     }
 
     // A column reached by the shortest path search.
     struct Visit {
         int64_t col;
         int64_t row;  // the row assigned to `col`, relaxed next
-        Cost price;   // price of `col` before the search
         Cost distance;
         Cost offset;  // subtracted from the reduced costs of `row` when relaxing it
     };
 
-    struct ClosestColumns {
-        Cost distance = infinity;
-        int64_t col = -1;
-        Cost free_distance = infinity;
-        int64_t free_col = -1;
+    // A relaxed row whose packs outside the shortlist were skipped. They all lie at `distance`
+    // or further, so they only matter once the search gets that far.
+    struct Skipped {
+        Cost distance;
+        int64_t row;
+        Cost offset;
+        bool operator<(const Skipped& other) const { return distance > other.distance; }  // min-heap
     };
 
-    // Lowers the distance of every column through one row and finds the closest columns.
-    // When free columns are common they are tracked in the same pass; otherwise they are
-    // checked from the list afterwards.
-    template <bool track_free_in_pass>
-    ClosestColumns relax(const Cost* costs, Cost offset)
-    {
-        const Pack offset_pack = simd::broadcast(offset);
-        ClosestColumns closest;
-        int64_t closest_block = -1, closest_free_block = -1;
-
-        for (int64_t block = 0; block < row_stride_; block += block_size) {
-            const int64_t block_end = std::min(block + block_size, row_stride_);
-            Pack block_min = simd::broadcast(infinity), block_free_min = block_min;
-            for (int64_t col = block; col < block_end; col += simd::lanes) {
-                const Pack reduced = simd::load(costs + col) - simd::load(&column_price_[col]) - offset_pack;
-                const Pack distance = simd::min(simd::load(&distance_[col]), reduced);
-                simd::store(&distance_[col], distance);
-                block_min = simd::min(block_min, distance);
-                if constexpr (track_free_in_pass) {
-                    block_free_min = simd::min(block_free_min, distance + simd::load(&free_penalty_[col]));
-                }
-            }
-            const Cost smallest = simd::reduce_min(block_min);
-            if (smallest < closest.distance) {
-                closest.distance = smallest;
-                closest_block = block;
-            }
-            if constexpr (track_free_in_pass) {
-                const Cost smallest_free = simd::reduce_min(block_free_min);
-                if (smallest_free < closest.free_distance) {
-                    closest.free_distance = smallest_free;
-                    closest_free_block = block;
-                }
-            }
-        }
-
-        closest.col = find_distance(closest_block, closest.distance, false);
-        if constexpr (track_free_in_pass) {
-            if (closest.free_distance == closest.distance) {
-                closest.free_col = find_distance(closest_free_block, closest.free_distance, true);
-            }
-        } else {
-            for (int64_t col : free_columns_) {
-                if (distance_[col] < closest.free_distance) {
-                    closest.free_distance = distance_[col];
-                    closest.free_col = col;
-                }
-            }
-        }
-        return closest;
-    }
-
-    int64_t find_distance(int64_t block, Cost value, bool free_only) const
-    {
-        if (block < 0) return -1;
-        const int64_t block_end = std::min(block + block_size, row_stride_);
-        for (int64_t col = block; col < block_end; ++col) {
-            const Cost distance = free_only ? distance_[col] + free_penalty_[col] : distance_[col];
-            if (distance == value) return col;
-        }
-        return -1;
-    }
-
+    // Dijkstra from `start_row` to the nearest free column, then augments the matching along the
+    // path and updates the prices. Returns false if no free column can be reached.
     bool augment_along_shortest_path(int64_t start_row)
     {
-        const bool many_free_columns = static_cast<int64_t>(free_columns_.size()) * free_column_scan_ratio > num_cols_;
-        const int64_t sink = many_free_columns ? shortest_path<true>(start_row) : shortest_path<false>(start_row);
-        if (sink < 0) return false;
+        std::fill(distance_.begin(), distance_.end(), infinity);
+        std::fill(pack_distance_.begin(), pack_distance_.end(), infinity);
+        visits_.clear();
+        skipped_.clear();
+        free_distance_ = infinity;
 
+        relax(start_row, 0);
+        while (true) {
+            Cost closest = closest_distance();
+            while (!skipped_.empty() && skipped_.front().distance <= closest &&
+                   skipped_.front().distance < free_distance_) {
+                relax_skipped();
+                closest = closest_distance();
+            }
+            if (free_distance_ <= closest) break;
+
+            const int64_t col = find_closest(closest);
+            const int64_t row = row_of_column_[col];
+            const Cost offset = row_costs(row)[col] - column_price_[col] - closest;
+            visits_.push_back({col, row, closest, offset});
+            // Visited columns drop out: a price of -inf makes their reduced cost +inf.
+            search_price_[col] = -infinity;
+            distance_[col] = infinity;
+            const int64_t pack = col / simd::lanes;
+            pack_distance_[pack] = simd::reduce_min(simd::load(&distance_[pack * simd::lanes]));
+            relax(row, offset);
+        }
+        if (free_distance_ == infinity) return false;
+
+        int64_t sink = 0;
+        while (distance_[sink] + free_penalty_[sink] != free_distance_) ++sink;
+        augment(start_row, sink, free_distance_);
         free_penalty_[sink] = infinity;
-        free_columns_.erase(std::find(free_columns_.begin(), free_columns_.end(), sink));
         return true;
     }
 
-    // Dijkstra from `start_row` to the nearest free column; returns it, or -1 if none is reachable.
-    // Augments the matching and updates the column prices.
-    template <bool track_free_in_pass>
-    int64_t shortest_path(int64_t start_row)
+    // Lowers the distances of the columns on the row's shortlist.
+    void relax(int64_t row, Cost offset)
     {
-        std::fill(distance_.begin(), distance_.end(), infinity);
-        visits_.clear();
+        // On smooth costs too many columns are similarly close for shortlists to help.
+        ++num_relaxed_;
+        if (num_too_short_ > 16 + num_relaxed_ / 16) return relax_packs(row, offset, all_packs_.data(), num_packs_);
 
-        ClosestColumns closest = relax<track_free_in_pass>(row_costs(start_row), 0);
-        int64_t sink = -1;
-        while (closest.distance != infinity) {
-            if (closest.free_distance == closest.distance) {
-                sink = closest.free_col;
-                break;
-            }
-            const int64_t col = closest.col;
-            const int64_t row = row_of_column_[col];
-            const Cost* costs = row_costs(row);
-            const Cost offset = costs[col] - column_price_[col] - closest.distance;
-            visits_.push_back({col, row, column_price_[col], closest.distance, offset});
-            column_price_[col] = -infinity;
-            distance_[col] = infinity;
-            closest = relax<track_free_in_pass>(costs, offset);
+        if (outside_[row] == -infinity) build_shortlist(row);
+        relax_packs(row, offset, shortlist(row), shortlist_size_);
+        const Cost distance = outside_[row] - offset;
+        if (distance < free_distance_) {
+            skipped_.push_back({distance, row, offset});
+            std::push_heap(skipped_.begin(), skipped_.end());
         }
-
-        if (sink < 0) return -1;
-        augment(start_row, sink, closest.distance);
-        return sink;
     }
 
-    // A predecessor must have been visited earlier. Trace long paths backwards
-    // in one pass, then prefer the first predecessor on ties in a short prefix.
+    // The nearest skipped columns may now be the closest ones. An outdated shortlist is renewed
+    // first; if that does not push the skipped ones far enough away, the whole row is relaxed.
+    void relax_skipped()
+    {
+        std::pop_heap(skipped_.begin(), skipped_.end());
+        const auto [distance, row, offset] = skipped_.back();
+        skipped_.pop_back();
+        ++num_too_short_;
+        if (built_at_[row] != num_price_changes_) {
+            build_shortlist(row);
+            relax(row, offset);
+        } else {
+            relax_packs(row, offset, all_packs_.data(), num_packs_);
+        }
+    }
+
+    void relax_packs(int64_t row, Cost offset, const int32_t* packs, int64_t count)
+    {
+        const Cost* costs = row_costs(row);
+        const Pack offset_pack = simd::broadcast(offset);
+        Pack closest_free = simd::broadcast(infinity);
+        for (int64_t k = 0; k < count; ++k) {
+            const int64_t col = packs[k] * simd::lanes;
+            const Pack reduced = simd::load(costs + col) - simd::load(&search_price_[col]) - offset_pack;
+            const Pack distance = simd::min(simd::load(&distance_[col]), reduced);
+            simd::store(&distance_[col], distance);
+            pack_distance_[packs[k]] = simd::reduce_min(distance);
+            closest_free = simd::min(closest_free, distance + simd::load(&free_penalty_[col]));
+        }
+        free_distance_ = std::min(free_distance_, simd::reduce_min(closest_free));
+    }
+
+    Cost closest_distance() const
+    {
+        Pack closest = simd::broadcast(infinity);
+        for (size_t i = 0; i < pack_distance_.size(); i += simd::lanes) {
+            closest = simd::min(closest, simd::load(&pack_distance_[i]));
+        }
+        return simd::reduce_min(closest);
+    }
+
+    int64_t find_closest(Cost distance) const
+    {
+        int64_t group = 0;
+        while (simd::reduce_min(simd::load(&pack_distance_[group])) != distance) group += simd::lanes;
+        const int64_t pack = group + simd::find_lane(&pack_distance_[group], distance);
+        return pack * simd::lanes + simd::find_lane(&distance_[pack * simd::lanes], distance);
+    }
+
+    // Keeps the packs of columns with the smallest reduced costs. Prices only ever fall, which
+    // raises reduced costs, so `outside_` stays a lower bound for all the other packs.
+    void build_shortlist(int64_t row)
+    {
+        built_at_[row] = num_price_changes_;
+        if (shortlist_size_ == num_packs_) {
+            std::copy(all_packs_.begin(), all_packs_.end(), shortlist(row));
+            outside_[row] = infinity;
+            return;
+        }
+        const Cost* costs = row_costs(row);
+        // The best packs in increasing order, and one more for the bound.
+        Cost lowest[max_shortlist + 1];
+        int32_t packs[max_shortlist + 1];
+        std::fill_n(lowest, shortlist_size_ + 1, infinity);
+        std::fill_n(packs, shortlist_size_ + 1, 0);
+        for (int64_t pack = 0; pack < num_packs_; ++pack) {
+            const int64_t col = pack * simd::lanes;
+            const Cost cost = simd::reduce_min(simd::load(costs + col) - simd::load(&column_price_[col]));
+            if (!(cost < lowest[shortlist_size_])) continue;
+            int64_t k = shortlist_size_;
+            for (; k > 0 && cost < lowest[k - 1]; --k) {
+                lowest[k] = lowest[k - 1];
+                packs[k] = packs[k - 1];
+            }
+            lowest[k] = cost;
+            packs[k] = static_cast<int32_t>(pack);
+        }
+        std::copy_n(packs, shortlist_size_, shortlist(row));
+        outside_[row] = lowest[shortlist_size_];
+    }
+
+    int32_t* shortlist(int64_t row) { return &shortlists_[row * shortlist_size_]; }
+
+    // Predecessors are not stored: a row reached `col` if relaxing it reproduces the distance
+    // exactly. A predecessor must have been visited earlier, so one backward pass suffices.
     void augment(int64_t start_row, int64_t sink, Cost length)
     {
-        for (const Visit& v : visits_) column_price_[v.col] = v.price + (v.distance - length);
         int64_t col = sink;
-        Cost price = column_price_[sink];
         Cost distance = length;
-        auto end = visits_.end();
-        while (end != visits_.begin() && row_costs(start_row)[col] - price != distance) {
-            // Reproduce relax's arithmetic using the prices before this search.
-            auto reaches = [&](const Visit& v) { return row_costs(v.row)[col] - price - v.offset == distance; };
-            if (end - visits_.begin() <= 32) {
-                const auto pred = std::find_if(visits_.begin(), end, reaches);
-                if (pred == end) break;
-                end = pred;
-            } else {
-                --end;
-                if (!reaches(*end)) continue;
-            }
-            assign(end->row, col);
-            col = end->col;
-            price = end->price;
-            distance = end->distance;
+        for (auto visit = visits_.rbegin(); visit != visits_.rend(); ++visit) {
+            if (row_costs(visit->row)[col] - column_price_[col] - visit->offset != distance) continue;
+            assign(visit->row, col);
+            col = visit->col;
+            distance = visit->distance;
         }
+        assert(row_costs(start_row)[col] - column_price_[col] == distance);
         assign(start_row, col);
+        for (const Visit& visit : visits_) {
+            column_price_[visit.col] += visit.distance - length;
+            search_price_[visit.col] = column_price_[visit.col];
+        }
+        ++num_price_changes_;
     }
 
     void assign(int64_t row, int64_t col)
@@ -498,13 +559,26 @@ private:
 
     // Padded to row_stride_ so the vectorized loops need no tail handling.
     std::vector<Cost> column_price_;
-    std::vector<Cost> distance_;
-    std::vector<Cost> free_penalty_;  // 0 for free columns, +inf otherwise
-
     std::vector<int64_t> row_of_column_;
     std::vector<int64_t> column_of_row_;
-    std::vector<int64_t> free_columns_;
+
+    // Shortest path search.
+    std::vector<Cost> search_price_;  // column prices, -inf for visited columns
+    std::vector<Cost> distance_;
+    std::vector<Cost> pack_distance_;  // minimum of each pack of distance_
+    std::vector<Cost> free_penalty_;   // 0 for free columns, +inf otherwise
+    Cost free_distance_ = infinity;    // distance of the closest free column
     std::vector<Visit> visits_;
+    std::vector<Skipped> skipped_;
+
+    // Shortlists: for every row, the packs of columns with the smallest reduced costs.
+    int64_t num_packs_, shortlist_size_;
+    int64_t num_price_changes_ = 0;
+    std::vector<int32_t> shortlists_;
+    std::vector<Cost> outside_;      // lower bound on the reduced costs outside the shortlist
+    std::vector<int64_t> built_at_;  // num_price_changes_ when the shortlist was built
+    std::vector<int32_t> all_packs_;
+    int64_t num_relaxed_ = 0, num_too_short_ = 0;
 };
 
 // True if any value is NaN, or -inf after the negation applied for maximization.

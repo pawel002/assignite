@@ -63,7 +63,9 @@ def linear_sum_assignment(cost_matrix, maximize=False):
     The solver follows the Jonker-Volgenant algorithm [2]_: column reduction
     (square matrices only) and augmenting row reduction assign most rows
     cheaply, and the remaining rows are assigned along shortest augmenting
-    paths, as in [3]_. The shortest path search is vectorized with SIMD.
+    paths, as in [3]_. The search is vectorized with SIMD. For each row it
+    keeps a shortlist of the cheapest columns and a lower bound on the others,
+    and reads the full row only when the bound does not rule them out.
 
     The solver uses single precision for ``float32`` input and converts
     other supported inputs to ``float64``. Rounding during the search can

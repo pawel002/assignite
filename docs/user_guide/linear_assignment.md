@@ -69,7 +69,13 @@ Different solvers may return different column indices.
 
 The Jonker–Volgenant solver uses column reduction for square matrices and
 augmenting row reduction for both square and rectangular matrices. It
-vectorizes the search for shortest augmenting paths. Performance depends
-on matrix shape, dtype, cost distribution and hardware. Run the
+vectorizes the search for shortest augmenting paths. Each row keeps a
+shortlist of its cheapest columns and a lower bound on the others, so most
+search steps read a small part of the row. The result stays exact because
+the solver reads the rest whenever the bound does not rule it out. This
+helps most on large matrices. When many columns cost nearly the same, the
+search falls back to full rows.
+
+Performance depends on matrix shape, dtype, cost distribution and hardware. Run the
 [community benchmarks](https://github.com/pawel002/assignite/blob/main/CONTRIBUTING.md#community-benchmarks)
 to compare assignite with SciPy and share your results.

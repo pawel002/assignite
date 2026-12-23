@@ -375,6 +375,17 @@ def test_sorted_candidate_needs_global_certificate():
     assert cost[rows, cols].sum() == cost[expected].sum()
 
 
+@pytest.mark.parametrize("shape", [(300, 300), (200, 700), (700, 200)])
+@pytest.mark.parametrize("kind", ["uniform", "ties", "forbidden", "spatial", "logarithmic"])
+def test_shortlists_match_scipy(shape, kind):
+    # Large enough for rows to keep a shortlist instead of all their columns.
+    scipy = pytest.importorskip("scipy.optimize")
+    cost = _cost_matrix(kind, shape, np.random.default_rng(7))
+    expected = scipy.linear_sum_assignment(cost)
+    result = linear_sum_assignment(cost)
+    assert_allclose(cost[result].sum(), cost[expected].sum(), rtol=1e-12)
+
+
 @pytest.mark.parametrize("dtype", [np.float32, np.float64])
 def test_unaligned_and_byte_swapped_costs(dtype):
     cost = np.ndarray(
