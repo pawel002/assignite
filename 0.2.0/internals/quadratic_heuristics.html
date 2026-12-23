@@ -1,0 +1,895 @@
+<!DOCTYPE html>
+
+
+<html lang="en" data-content_root="../" >
+
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+    <title>Quadratic heuristics &#8212; assignite</title>
+  
+  
+  
+  <script data-cfasync="false">
+    document.documentElement.dataset.mode = localStorage.getItem("mode") || "";
+    document.documentElement.dataset.theme = localStorage.getItem("theme") || "";
+  </script>
+  <!--
+    this give us a css class that will be invisible only if js is disabled
+  -->
+  <noscript>
+    <style>
+      .pst-js-only { display: none !important; }
+
+    </style>
+  </noscript>
+  
+  <!-- Loaded before other Sphinx assets -->
+  <link href="../_static/styles/theme.css?digest=635c5482e65e7b04ff08" rel="stylesheet" />
+<link href="../_static/styles/pydata-sphinx-theme.css?digest=635c5482e65e7b04ff08" rel="stylesheet" />
+
+    <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=8f2a1f02" />
+    <link rel="stylesheet" type="text/css" href="../_static/copybutton.css?v=76b2166b" />
+  
+  <!-- So that users can add custom icons -->
+  <script defer src="../_static/scripts/fontawesome.js?digest=635c5482e65e7b04ff08"></script>
+  <!-- Pre-loaded scripts that we'll load fully later -->
+  <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
+<link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
+
+    <script src="../_static/documentation_options.js?v=938c9ccc"></script>
+    <script src="../_static/doctools.js?v=fd6eb6e6"></script>
+    <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
+    <script src="../_static/copybutton.js?v=f281be69"></script>
+    <script>window.MathJax = {"options": {"processHtmlClass": "tex2jax_process|mathjax_process|math|output_area"}}</script>
+    <script defer="defer" src="https://cdn.jsdelivr.net/npm/mathjax@4/tex-mml-chtml.js"></script>
+    <script>DOCUMENTATION_OPTIONS.pagename = 'internals/quadratic_heuristics';</script>
+    <script>
+        DOCUMENTATION_OPTIONS.theme_version = '0.25.0';
+        DOCUMENTATION_OPTIONS.theme_switcher_json_url = 'https://pawel002.github.io/assignite/switcher.json';
+        DOCUMENTATION_OPTIONS.theme_switcher_version_match = '0.2.0';
+        DOCUMENTATION_OPTIONS.show_version_warning_banner =
+            true;
+        </script>
+    <script>DOCUMENTATION_OPTIONS.search_as_you_type = false;</script>
+    <link rel="index" title="Index" href="../genindex.html" />
+    <link rel="search" title="Search" href="../search.html" />
+    <link rel="next" title="Exact quadratic search" href="exact_search.html" />
+    <link rel="prev" title="Linear assignment" href="linear_assignment.html" />
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <meta name="color-scheme" content="light dark"/>
+  <meta name="docsearch:language" content="en"/>
+  <meta name="docsearch:version" content="0.2.0" />
+  
+    
+    <script src="../_static/searchtools.js"></script>
+    <script src="../_static/language_data.js"></script>
+    <script src="../searchindex.js"></script>
+  
+  </head>
+  <body data-default-mode="">
+  
+  
+  <div id="pst-skip-link" class="skip-link d-print-none"><a href="#main-content">Skip to main content</a></div>
+
+  
+  <div id="pst-scroll-pixel-helper"></div>
+  
+  <button type="button" class="btn rounded-pill" id="pst-back-to-top">
+    <i class="fa-solid fa-arrow-up"></i>Back to top</button>
+  
+  
+  
+  
+  <dialog id="pst-search-dialog">
+    
+<form class="bd-search d-flex align-items-center"
+      action="../search.html"
+      method="get">
+  <i class="fa-solid fa-magnifying-glass"></i>
+  <input type="search"
+         class="form-control"
+         name="q"
+         placeholder="Search the docs ..."
+         aria-label="Search the docs ..."
+         autocomplete="off"
+         autocorrect="off"
+         autocapitalize="off"
+         spellcheck="false"/>
+  <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd>K</kbd></span>
+</form>
+  </dialog>
+
+  <div class="pst-async-banner-revealer d-none">
+  <aside id="bd-header-version-warning" class="d-none d-print-none" aria-label="Version warning"></aside>
+</div>
+
+  
+    <header id="pst-header" class="bd-header navbar navbar-expand-lg bd-navbar d-print-none">
+<div class="bd-header__inner bd-page-width">
+  <button type="button" class="pst-navbar-icon sidebar-toggle primary-toggle" aria-label="Site navigation" aria-expanded="false" aria-controls="pst-primary-sidebar-modal">
+    <span class="fa-solid fa-bars"></span>
+  </button>
+  
+  
+  <div class="col-lg-3 navbar-header-items__start">
+    
+      <div class="navbar-item">
+
+  
+    
+  
+
+<a class="navbar-brand logo" href="../index.html">
+  
+  
+  
+  
+  
+  
+    <p class="title logo__title">assignite</p>
+  
+</a></div>
+    
+  </div>
+  
+  <div class="col-lg-9 navbar-header-items">
+    
+    <div class="me-auto navbar-header-items__center">
+      
+        <div class="navbar-item">
+<nav>
+  <ul class="bd-navbar-elements navbar-nav">
+    
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../installation.html">
+    Installation
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../user_guide/index.html">
+    User guide
+  </a>
+</li>
+
+
+<li class="nav-item current active">
+  <a class="nav-link nav-internal" href="index.html">
+    Inside the solvers
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../api.html">
+    API reference
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../benchmarks.html">
+    Community benchmarks
+  </a>
+</li>
+
+  </ul>
+</nav></div>
+      
+    </div>
+    
+    
+    <div class="navbar-header-items__end">
+      
+        <div class="navbar-item navbar-persistent--container">
+          
+
+<button type="button" class="btn search-button-field search-button__button pst-js-only" title="Search" aria-label="Search" data-bs-placement="bottom" data-bs-toggle="tooltip">
+ <i class="fa-solid fa-magnifying-glass"></i>
+ <span class="search-button__default-text">Search</span>
+ <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd class="kbd-shortcut__modifier">K</kbd></span>
+</button>
+        </div>
+      
+      
+        <div class="navbar-item">
+<div class="version-switcher__container dropdown pst-js-only">
+  <button id="pst-version-switcher-button-2"
+    type="button"
+    class="version-switcher__button btn btn-sm dropdown-toggle"
+    data-bs-toggle="dropdown"
+    aria-haspopup="listbox"
+    aria-controls="pst-version-switcher-list-2"
+    aria-label="Version switcher list"
+  >
+    Choose version  <!-- this text may get changed later by javascript -->
+    <span class="caret"></span>
+  </button>
+  <div id="pst-version-switcher-list-2"
+    class="version-switcher__menu dropdown-menu list-group-flush py-0"
+    role="listbox" aria-labelledby="pst-version-switcher-button-2">
+    <!-- dropdown will be populated by javascript on page load -->
+  </div>
+</div></div>
+      
+        <div class="navbar-item">
+
+<div class="theme-switch-container dropdown pst-js-only" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Color mode">
+  <button type="button" class="btn btn-sm nav-link pst-navbar-icon theme-switch-button dropdown-toggle" aria-label="Color mode" data-bs-toggle="dropdown">
+    <i class="theme-switch fa-solid fa-sun fa-lg" data-mode="light" title="Light"></i>
+    <i class="theme-switch fa-solid fa-moon fa-lg" data-mode="dark" title="Dark"></i>
+    <i class="theme-switch fa-solid fa-circle-half-stroke fa-lg" data-mode="auto" title="System Settings"></i>
+  </button>
+  <ul class="dropdown-menu dropdown-menu-end">
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="auto"><i class="fa-solid fa-circle-half-stroke fa-lg me-1"></i>System Settings</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="light"><i class="fa-solid fa-sun fa-lg me-1"></i>Light</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="dark"><i class="fa-solid fa-moon fa-lg me-1"></i>Dark</button></li>
+  </ul>
+</div></div>
+      
+        <div class="navbar-item"><ul class="navbar-icon-links"
+    aria-label="Icon Links">
+        <li class="nav-item">
+          
+          
+          
+          
+          
+          
+          
+          
+          <a href="https://github.com/pawel002/assignite" title="GitHub" class="nav-link pst-navbar-icon" rel="noopener" target="_blank" data-bs-toggle="tooltip" data-bs-placement="bottom"><i class="fa-brands fa-square-github fa-lg" aria-hidden="true"></i><span class="visually-hidden">GitHub</span></a>
+        </li>
+</ul></div>
+      
+    </div>
+    
+  </div>
+  
+  
+    <div class="navbar-persistent--mobile">
+
+<button type="button" class="btn search-button-field search-button__button pst-js-only" title="Search" aria-label="Search" data-bs-placement="bottom" data-bs-toggle="tooltip">
+ <i class="fa-solid fa-magnifying-glass"></i>
+ <span class="search-button__default-text">Search</span>
+ <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd class="kbd-shortcut__modifier">K</kbd></span>
+</button>
+    </div>
+  
+
+  
+    <button type="button" class="pst-navbar-icon sidebar-toggle secondary-toggle" aria-label="On this page" aria-expanded="false" aria-controls="pst-secondary-sidebar-modal">
+      <span class="fa-solid fa-outdent"></span>
+    </button>
+  
+</div>
+
+    </header>
+  
+
+  <div class="bd-container">
+    <div class="bd-container__inner bd-page-width">
+      
+      
+      
+      <dialog id="pst-primary-sidebar-modal" tabindex="-1"></dialog>
+      <div id="pst-primary-sidebar" class="bd-sidebar-primary bd-sidebar">
+        
+
+  
+  <div class="sidebar-header-items sidebar-primary__section">
+    
+    
+      <div class="sidebar-header-items__center">
+        
+          
+          
+            <div class="navbar-item">
+<nav>
+  <ul class="bd-navbar-elements navbar-nav">
+    
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../installation.html">
+    Installation
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../user_guide/index.html">
+    User guide
+  </a>
+</li>
+
+
+<li class="nav-item current active">
+  <a class="nav-link nav-internal" href="index.html">
+    Inside the solvers
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../api.html">
+    API reference
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../benchmarks.html">
+    Community benchmarks
+  </a>
+</li>
+
+  </ul>
+</nav></div>
+          
+        
+      </div>
+    
+    
+    
+      <div class="sidebar-header-items__end">
+        
+          <div class="navbar-item">
+<div class="version-switcher__container dropdown pst-js-only">
+  <button id="pst-version-switcher-button-3"
+    type="button"
+    class="version-switcher__button btn btn-sm dropdown-toggle"
+    data-bs-toggle="dropdown"
+    aria-haspopup="listbox"
+    aria-controls="pst-version-switcher-list-3"
+    aria-label="Version switcher list"
+  >
+    Choose version  <!-- this text may get changed later by javascript -->
+    <span class="caret"></span>
+  </button>
+  <div id="pst-version-switcher-list-3"
+    class="version-switcher__menu dropdown-menu list-group-flush py-0"
+    role="listbox" aria-labelledby="pst-version-switcher-button-3">
+    <!-- dropdown will be populated by javascript on page load -->
+  </div>
+</div></div>
+        
+          <div class="navbar-item">
+
+<div class="theme-switch-container dropdown pst-js-only" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Color mode">
+  <button type="button" class="btn btn-sm nav-link pst-navbar-icon theme-switch-button dropdown-toggle" aria-label="Color mode" data-bs-toggle="dropdown">
+    <i class="theme-switch fa-solid fa-sun fa-lg" data-mode="light" title="Light"></i>
+    <i class="theme-switch fa-solid fa-moon fa-lg" data-mode="dark" title="Dark"></i>
+    <i class="theme-switch fa-solid fa-circle-half-stroke fa-lg" data-mode="auto" title="System Settings"></i>
+  </button>
+  <ul class="dropdown-menu dropdown-menu-end">
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="auto"><i class="fa-solid fa-circle-half-stroke fa-lg me-1"></i>System Settings</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="light"><i class="fa-solid fa-sun fa-lg me-1"></i>Light</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="dark"><i class="fa-solid fa-moon fa-lg me-1"></i>Dark</button></li>
+  </ul>
+</div></div>
+        
+          <div class="navbar-item"><ul class="navbar-icon-links"
+    aria-label="Icon Links">
+        <li class="nav-item">
+          
+          
+          
+          
+          
+          
+          
+          
+          <a href="https://github.com/pawel002/assignite" title="GitHub" class="nav-link pst-navbar-icon" rel="noopener" target="_blank" data-bs-toggle="tooltip" data-bs-placement="bottom"><i class="fa-brands fa-square-github fa-lg" aria-hidden="true"></i><span class="visually-hidden">GitHub</span></a>
+        </li>
+</ul></div>
+        
+      </div>
+    
+  </div>
+  
+    <div class="sidebar-primary-items__start sidebar-primary__section">
+        <div class="sidebar-primary-item pst-sidebar-collapse"><button type="button" id="pst-collapse-sidebar-button" aria-expanded="true" aria-controls="pst-primary-sidebar">
+  <svg class="pst-icon" role="img" aria-hidden="true" focusable="false" viewBox="0 0 16 16" xmlns="http://www.w3.org/2000/svg">
+    <path fill="currentColor" d="M3 15.5C2.36232 15.5 1.74874 15.2564 1.28478 14.8189C0.820828 14.3815 0.541576 13.7832 0.504167 13.1467L0.5 13L0.5 3C0.499965 2.36232 0.743605 1.74874 1.18107 1.28478C1.61854 0.820828 2.21676 0.541576 2.85333 0.504167L3 0.5L13 0.5C13.6377 0.499965 14.2513 0.743605 14.7152 1.18107C15.1792 1.61854 15.4584 2.21676 15.4958 2.85333L15.5 3L15.5 13C15.5 13.6377 15.2564 14.2513 14.8189 14.7152C14.3815 15.1792 13.7832 15.4584 13.1467 15.4958L13 15.5L3 15.5ZM3 13.8333L10.5 13.8333L10.5 2.16667L3 2.16667C2.79589 2.16669 2.59889 2.24163 2.44636 2.37726C2.29383 2.5129 2.19638 2.69979 2.1725 2.9025L2.16667 3L2.16667 13C2.16669 13.2041 2.24163 13.4011 2.37726 13.5536C2.5129 13.7062 2.69979 13.8036 2.9025 13.8275L3 13.8333ZM6.65583 10.325L6.5775 10.2558L4.91083 8.58917C4.76735 8.44567 4.68116 8.25476 4.66843 8.05223C4.65569 7.84971 4.71729 7.6495 4.84167 7.48917L4.91083 7.41083L6.5775 5.74417C6.72747 5.59471 6.9287 5.50794 7.14032 5.50148C7.35194 5.49502 7.55809 5.56935 7.7169 5.70937C7.8757 5.8494 7.97525 6.04463 7.99533 6.25539C8.01541 6.46616 7.95451 6.67667 7.825 6.84417L7.75583 6.9225L6.67917 8L7.75583 9.0775C7.89931 9.22099 7.98551 9.41191 7.99824 9.61443C8.01097 9.81695 7.94938 10.0172 7.825 10.1775L7.75583 10.2558C7.61234 10.3993 7.42142 10.4855 7.2189 10.4982C7.01638 10.511 6.81617 10.4494 6.65583 10.325Z"/>
+  </svg>
+  <span class="pst-collapse-sidebar-label">Collapse Sidebar</span>
+  <span class="pst-expand-sidebar-label">Expand Sidebar</span>
+</button></div>
+        <div class="sidebar-primary-item">
+
+<nav class="bd-docs-nav bd-links"
+     aria-label="Section Navigation">
+  <p class="bd-links__title" role="heading" aria-level="1">Section Navigation</p>
+  <div class="bd-toc-item navbar-nav"><ul class="current nav bd-sidenav">
+<li class="toctree-l1"><a class="reference internal" href="linear_assignment.html">Linear assignment</a></li>
+<li class="toctree-l1 current active"><a aria-current="page" class="current reference internal" href="#">Quadratic heuristics</a></li>
+<li class="toctree-l1"><a class="reference internal" href="exact_search.html">Exact quadratic search</a></li>
+<li class="toctree-l1"><a class="reference internal" href="vectorization.html">Vectorization and memory</a></li>
+</ul>
+</div>
+</nav></div>
+    </div>
+  
+  
+  <div class="sidebar-primary-items__end sidebar-primary__section">
+      <div class="sidebar-primary-item">
+<div id="ethical-ad-placement"
+      class="flat"
+      data-ea-publisher="readthedocs"
+      data-ea-type="readthedocs-sidebar"
+      data-ea-manual="true">
+</div></div>
+  </div>
+
+
+      </div>
+      
+      <main id="main-content" class="bd-main" role="main">
+        
+        
+          <div class="bd-content">
+            <div class="bd-article-container">
+              
+              <div class="bd-header-article d-print-none">
+<div class="header-article-items header-article__inner">
+  
+    <div class="header-article-items__start">
+      
+        <div class="header-article-item">
+
+<nav aria-label="Breadcrumb" class="d-print-none">
+  <ul class="bd-breadcrumbs">
+    
+    <li class="breadcrumb-item breadcrumb-home">
+      <a href="../index.html" class="nav-link" aria-label="Home">
+        <i class="fa-solid fa-house"></i>
+      </a>
+    </li>
+    
+    <li class="breadcrumb-item"><a href="index.html" class="nav-link">Inside the solvers</a></li>
+    
+    <li class="breadcrumb-item active" aria-current="page"><span class="ellipsis">Quadratic heuristics</span></li>
+  </ul>
+</nav>
+</div>
+      
+    </div>
+  
+  
+</div>
+</div>
+              
+              
+              
+                
+<div id="searchbox"></div>
+                <article class="bd-article">
+                  
+  <section class="tex2jax_ignore mathjax_ignore" id="quadratic-heuristics">
+<h1>Quadratic heuristics<a class="headerlink" href="#quadratic-heuristics" title="Link to this heading">#</a></h1>
+<p>FAQ and the alternating algorithm reduce a quadratic problem to a sequence
+of linear ones. A local search over swaps then improves the result of the
+alternating algorithm, and prepares the starting solution of branch and
+bound. One matrix, the gradient, drives all three. Most of the
+optimizations on this page are about computing it less often or with less
+work.</p>
+<section id="qap-notation">
+<span id="notation"></span><h2>Notation<a class="headerlink" href="#qap-notation" title="Link to this heading">#</a></h2>
+<p>A permutation <span class="math notranslate nohighlight">\(p\)</span> is written as a matrix <span class="math notranslate nohighlight">\(P\)</span> with <span class="math notranslate nohighlight">\(P_{i\,p(i)} = 1\)</span> and
+zeros elsewhere. The <em>positions</em> <span class="math notranslate nohighlight">\(i\)</span> are the nodes of <span class="math notranslate nohighlight">\(A\)</span>, the <em>values</em>
+<span class="math notranslate nohighlight">\(p(i)\)</span> are the nodes of <span class="math notranslate nohighlight">\(B\)</span>. With <span class="math notranslate nohighlight">\(\langle X, Y \rangle = \sum_{ij} X_{ij}
+Y_{ij}\)</span>, all solvers minimize</p>
+<div class="math notranslate nohighlight">
+\[f(P) = \langle A, P B P^T \rangle + \langle L, P \rangle .\]</div>
+<p>The matrix <span class="math notranslate nohighlight">\(L\)</span> holds the interactions with the fixed pairs of
+<code class="docutils literal notranslate"><span class="pre">partial_match</span></code>. It is absent if there are none. Maximization negates <span class="math notranslate nohighlight">\(B\)</span>
+and <span class="math notranslate nohighlight">\(L\)</span>, so the rest of the code only ever minimizes.</p>
+<p>The gradient of <span class="math notranslate nohighlight">\(f\)</span> is</p>
+<div class="math notranslate nohighlight">
+\[G(P) = A P B^T + A^T P B + L .\]</div>
+<p>The entry <span class="math notranslate nohighlight">\(G_{iv}\)</span> is the first-order cost of putting value <span class="math notranslate nohighlight">\(v\)</span> at position
+<span class="math notranslate nohighlight">\(i\)</span> while everything else stays in place.</p>
+</section>
+<section id="the-gradient-at-a-permutation">
+<h2>The gradient at a permutation<a class="headerlink" href="#the-gradient-at-a-permutation" title="Link to this heading">#</a></h2>
+<p>For a general <span class="math notranslate nohighlight">\(P\)</span> the gradient takes four matrix products. For a permutation
+matrix <span class="math notranslate nohighlight">\(Q\)</span> it takes two, because multiplying by <span class="math notranslate nohighlight">\(Q\)</span> only reorders rows. The
+product <span class="math notranslate nohighlight">\(A Q B^T\)</span> is <code class="docutils literal notranslate"><span class="pre">A</span> <span class="pre">&#64;</span> <span class="pre">B.T[q]</span></code>. If <span class="math notranslate nohighlight">\(A\)</span> and <span class="math notranslate nohighlight">\(B\)</span> are both symmetric, the
+two terms are equal and one product is enough.</p>
+<p>Successive permutations also resemble each other. If only <span class="math notranslate nohighlight">\(k\)</span> entries
+differ, then only <span class="math notranslate nohighlight">\(k\)</span> rows of <code class="docutils literal notranslate"><span class="pre">B.T[q]</span></code> differ, and the change of the product
+has rank <span class="math notranslate nohighlight">\(k\)</span>. It costs <span class="math notranslate nohighlight">\(O(k n^2)\)</span> instead of <span class="math notranslate nohighlight">\(O(n^3)\)</span>. The code takes this
+route when at most half of the entries changed:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="k">def</span><span class="w"> </span><span class="nf">update</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">cols</span><span class="p">):</span>
+    <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">cols</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">or</span> <span class="mi">2</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">count_nonzero</span><span class="p">(</span><span class="n">cols</span> <span class="o">!=</span> <span class="bp">self</span><span class="o">.</span><span class="n">cols</span><span class="p">)</span> <span class="o">&gt;</span> <span class="nb">len</span><span class="p">(</span><span class="n">cols</span><span class="p">):</span>
+        <span class="n">value</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">A</span> <span class="o">@</span> <span class="bp">self</span><span class="o">.</span><span class="n">Bt</span><span class="p">[</span><span class="n">cols</span><span class="p">]</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">value</span> <span class="o">=</span> <span class="mi">2</span> <span class="o">*</span> <span class="n">value</span> <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">symmetric</span> <span class="k">else</span> <span class="n">value</span> <span class="o">+</span> <span class="bp">self</span><span class="o">.</span><span class="n">At</span> <span class="o">@</span> <span class="bp">self</span><span class="o">.</span><span class="n">B</span><span class="p">[</span><span class="n">cols</span><span class="p">]</span>
+    <span class="k">else</span><span class="p">:</span>
+        <span class="n">changed</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">flatnonzero</span><span class="p">(</span><span class="n">cols</span> <span class="o">!=</span> <span class="bp">self</span><span class="o">.</span><span class="n">cols</span><span class="p">)</span>
+        <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">changed</span><span class="p">):</span>
+            <span class="n">new</span><span class="p">,</span> <span class="n">old</span> <span class="o">=</span> <span class="n">cols</span><span class="p">[</span><span class="n">changed</span><span class="p">],</span> <span class="bp">self</span><span class="o">.</span><span class="n">cols</span><span class="p">[</span><span class="n">changed</span><span class="p">]</span>
+            <span class="n">change</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">A</span><span class="p">[:,</span> <span class="n">changed</span><span class="p">]</span> <span class="o">@</span> <span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">Bt</span><span class="p">[</span><span class="n">new</span><span class="p">]</span> <span class="o">-</span> <span class="bp">self</span><span class="o">.</span><span class="n">Bt</span><span class="p">[</span><span class="n">old</span><span class="p">])</span>
+            <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">symmetric</span><span class="p">:</span>
+                <span class="n">change</span> <span class="o">*=</span> <span class="mi">2</span>
+            <span class="k">else</span><span class="p">:</span>
+                <span class="n">change</span> <span class="o">+=</span> <span class="bp">self</span><span class="o">.</span><span class="n">At</span><span class="p">[:,</span> <span class="n">changed</span><span class="p">]</span> <span class="o">@</span> <span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">B</span><span class="p">[</span><span class="n">new</span><span class="p">]</span> <span class="o">-</span> <span class="bp">self</span><span class="o">.</span><span class="n">B</span><span class="p">[</span><span class="n">old</span><span class="p">])</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">value</span> <span class="o">+=</span> <span class="n">change</span>
+    <span class="bp">self</span><span class="o">.</span><span class="n">cols</span> <span class="o">=</span> <span class="n">cols</span><span class="o">.</span><span class="n">copy</span><span class="p">()</span>
+    <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">value</span>
+</pre></div>
+</div>
+<p>NumPy passes the products to BLAS, which is hard to beat for dense matrices.</p>
+</section>
+<section id="faq">
+<h2>FAQ<a class="headerlink" href="#faq" title="Link to this heading">#</a></h2>
+<p>FAQ (Vogelstein et al., 2015) lets <span class="math notranslate nohighlight">\(P\)</span> be any doubly stochastic matrix, a
+matrix with non-negative entries whose rows and columns sum to one. It then
+runs the Frank-Wolfe method. Each iteration</p>
+<ol class="arabic simple">
+<li><p>finds the permutation <span class="math notranslate nohighlight">\(Q\)</span> that minimizes <span class="math notranslate nohighlight">\(\langle G(P), Q \rangle\)</span>, a
+linear assignment problem,</p></li>
+<li><p>finds the best point on the line between <span class="math notranslate nohighlight">\(P\)</span> and <span class="math notranslate nohighlight">\(Q\)</span>,</p></li>
+<li><p>moves <span class="math notranslate nohighlight">\(P\)</span> there.</p></li>
+</ol>
+<p>At the end, another linear assignment problem turns <span class="math notranslate nohighlight">\(P\)</span> into a permutation.</p>
+<section id="one-gradient-per-iteration">
+<h3>One gradient per iteration<a class="headerlink" href="#one-gradient-per-iteration" title="Link to this heading">#</a></h3>
+<p><span class="math notranslate nohighlight">\(P\)</span> is dense, so computing <span class="math notranslate nohighlight">\(G(P)\)</span> directly takes four full products. From the
+second iteration on this is never necessary. The new point is <span class="math notranslate nohighlight">\(\alpha P +
+(1 - \alpha) Q\)</span>, and since <span class="math notranslate nohighlight">\(G\)</span> is linear up to a constant,</p>
+<div class="math notranslate nohighlight">
+\[G(\alpha P + (1 - \alpha) Q) = \alpha\, G(P) + (1 - \alpha)\, G(Q) .\]</div>
+<p>The gradient at <span class="math notranslate nohighlight">\(P\)</span> is already known from the previous iteration. Only the
+gradient at the permutation <span class="math notranslate nohighlight">\(Q\)</span> is new, and the previous section shows how
+to get it cheaply.</p>
+<p>The two gradients also give the exact line search. With <span class="math notranslate nohighlight">\(R = P - Q\)</span>,</p>
+<div class="math notranslate nohighlight">
+\[\begin{split}\begin{aligned}
+f(Q + \alpha R) &amp;= f(Q) + b \alpha + a \alpha^2, \\
+a &amp;= \tfrac{1}{2} \langle R, G(P) - G(Q) \rangle, \\
+b &amp;= \langle R, G(Q) \rangle .
+\end{aligned}\end{split}\]</div>
+<p>The minimum over <span class="math notranslate nohighlight">\(0 \le \alpha \le 1\)</span> is at <span class="math notranslate nohighlight">\(-b / 2a\)</span> if the parabola opens
+upwards and this point lies in range. Otherwise it is at one of the ends.
+The kernel <code class="docutils literal notranslate"><span class="pre">faq_step</span></code> computes the inner products in one pass over the
+matrices and updates <span class="math notranslate nohighlight">\(P\)</span> and the gradient in a second one.</p>
+</section>
+<section id="the-first-step-is-a-sort">
+<h3>The first step is a sort<a class="headerlink" href="#the-first-step-is-a-sort" title="Link to this heading">#</a></h3>
+<p>By default, FAQ starts from the barycenter, where every entry of <span class="math notranslate nohighlight">\(P\)</span> is
+<span class="math notranslate nohighlight">\(1/n\)</span>. The gradient there depends only on row and column sums. If <span class="math notranslate nohighlight">\(r_A, c_A\)</span>
+are the row and column sums of <span class="math notranslate nohighlight">\(A\)</span>, and <span class="math notranslate nohighlight">\(r_B, c_B\)</span> those of <span class="math notranslate nohighlight">\(B\)</span>,</p>
+<div class="math notranslate nohighlight">
+\[G = \tfrac{1}{n} \left( r_A r_B^T + c_A c_B^T \right) .\]</div>
+<p>If <span class="math notranslate nohighlight">\(A\)</span> is symmetric, then <span class="math notranslate nohighlight">\(r_A = c_A\)</span> and this is a single outer product
+<span class="math notranslate nohighlight">\(x y^T\)</span> with <span class="math notranslate nohighlight">\(x = r_A\)</span> and <span class="math notranslate nohighlight">\(y = (r_B + c_B) / n\)</span>. The same works for a
+symmetric <span class="math notranslate nohighlight">\(B\)</span>. Minimizing <span class="math notranslate nohighlight">\(\sum_i x_i y_{q(i)}\)</span> needs no assignment solver.
+By the rearrangement inequality, the largest <span class="math notranslate nohighlight">\(x\)</span> goes with the smallest <span class="math notranslate nohighlight">\(y\)</span>,
+the second largest with the second smallest, and so on. Two sorts replace
+the first linear assignment problem, from 64 nodes on and without fixed
+pairs. The sorted order also yields column prices, which give the second
+problem a warm start.</p>
+</section>
+<section id="warm-starts">
+<h3>Warm starts<a class="headerlink" href="#warm-starts" title="Link to this heading">#</a></h3>
+<p>The gradient changes less from one iteration to the next as FAQ converges.
+Each linear assignment problem therefore starts from the prices and the
+assignment of the previous one. The page on the linear solver
+<a class="reference internal" href="linear_assignment.html#lap-warm-starts"><span class="std std-ref">explains how that works</span></a>.</p>
+</section>
+<section id="the-last-step">
+<h3>The last step<a class="headerlink" href="#the-last-step" title="Link to this heading">#</a></h3>
+<p>If the last line search ends at <span class="math notranslate nohighlight">\(\alpha = 0\)</span>, then <span class="math notranslate nohighlight">\(P\)</span> equals the
+permutation <span class="math notranslate nohighlight">\(Q\)</span> and the final assignment problem is skipped.</p>
+</section>
+<section id="where-the-time-goes">
+<h3>Where the time goes<a class="headerlink" href="#where-the-time-goes" title="Link to this heading">#</a></h3>
+<p>The table shows the default 30 iterations on 1000 nodes. “Uniform” has
+independent uniform weights in both matrices. “Layout” has sparse flows in
+<span class="math notranslate nohighlight">\(A\)</span> and distances on a grid in <span class="math notranslate nohighlight">\(B\)</span>.</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Problem</p></th>
+<th class="head"><p>Total</p></th>
+<th class="head"><p>Gradient</p></th>
+<th class="head"><p>Assignment problems</p></th>
+<th class="head"><p>Line search and update</p></th>
+<th class="head"><p>Full products</p></th>
+<th class="head"><p>Low-rank updates</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>Uniform</p></td>
+<td><p>209 ms</p></td>
+<td><p>67%</p></td>
+<td><p>19%</p></td>
+<td><p>9%</p></td>
+<td><p>7</p></td>
+<td><p>23</p></td>
+</tr>
+<tr class="row-odd"><td><p>Layout</p></td>
+<td><p>210 ms</p></td>
+<td><p>62%</p></td>
+<td><p>24%</p></td>
+<td><p>9%</p></td>
+<td><p>21</p></td>
+<td><p>9</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>On the uniform problem, all 1000 entries of <span class="math notranslate nohighlight">\(Q\)</span> change in each of the first
+two updates. In the last three iterations fewer than 100 do. On the layout
+problem <span class="math notranslate nohighlight">\(Q\)</span> keeps changing in many places, so most products are full ones.</p>
+</section>
+</section>
+<section id="the-alternating-algorithm">
+<h2>The alternating algorithm<a class="headerlink" href="#the-alternating-algorithm" title="Link to this heading">#</a></h2>
+<p>This method splits the two occurrences of the permutation into <span class="math notranslate nohighlight">\(s\)</span> and <span class="math notranslate nohighlight">\(t\)</span>:</p>
+<div class="math notranslate nohighlight">
+\[g(s, t) = \sum_{ij} A_{ij} B_{s(i)\,t(j)}
++ \tfrac{1}{2} \sum_i \left( L_{i\,s(i)} + L_{i\,t(i)} \right) .\]</div>
+<p>For <span class="math notranslate nohighlight">\(s = t\)</span> this is the original objective. If one of the two is fixed, the
+other is the solution of a linear assignment problem. The cost of
+<span class="math notranslate nohighlight">\(s(i) = u\)</span> for a given <span class="math notranslate nohighlight">\(t\)</span> is entry <span class="math notranslate nohighlight">\((i, u)\)</span> of <code class="docutils literal notranslate"><span class="pre">A</span> <span class="pre">&#64;</span> <span class="pre">B.T[t]</span> <span class="pre">+</span> <span class="pre">L</span> <span class="pre">/</span> <span class="pre">2</span></code>, and
+similarly for <span class="math notranslate nohighlight">\(t\)</span>. The algorithm alternates between the two sides until <span class="math notranslate nohighlight">\(g\)</span>
+stops falling. It cannot rise, because each step finds an exact minimum.</p>
+<p>The same techniques as in FAQ apply. The cost matrices are products with a
+permutation, so they are updated by low-rank products when few entries
+change. Each side has its own sequence of warm-started assignment problems.
+The first permutation comes from the barycenter and is found by sorting
+when possible.</p>
+<p>In the end <span class="math notranslate nohighlight">\(s\)</span> and <span class="math notranslate nohighlight">\(t\)</span> can differ. The one with the smaller objective wins
+and goes to the local search.</p>
+</section>
+<section id="qap-local-search">
+<span id="local-search"></span><h2>Local search<a class="headerlink" href="#qap-local-search" title="Link to this heading">#</a></h2>
+<p>The search exchanges the values of two positions, always picks the swap
+that lowers the objective the most, and stops when no swap helps. A
+straightforward implementation computes the effect of each of the <span class="math notranslate nohighlight">\(n(n-1)/2\)</span>
+swaps in <span class="math notranslate nohighlight">\(O(n)\)</span>, which makes the first step an <span class="math notranslate nohighlight">\(O(n^3)\)</span> scalar loop.</p>
+<section id="gains-from-the-gradient">
+<h3>Gains from the gradient<a class="headerlink" href="#gains-from-the-gradient" title="Link to this heading">#</a></h3>
+<p>Suppose positions <span class="math notranslate nohighlight">\(i\)</span> and <span class="math notranslate nohighlight">\(j\)</span> hold <span class="math notranslate nohighlight">\(u = p(i)\)</span> and <span class="math notranslate nohighlight">\(v = p(j)\)</span> and exchange
+them. The permutation matrix changes by <span class="math notranslate nohighlight">\(D = (e_i - e_j)(e_v - e_u)^T\)</span>,
+where <span class="math notranslate nohighlight">\(e_k\)</span> is the <span class="math notranslate nohighlight">\(k\)</span>-th unit vector. The objective is quadratic, so</p>
+<div class="math notranslate nohighlight">
+\[f(P + D) - f(P) = \langle G(P), D \rangle + \langle A, D B D^T \rangle .\]</div>
+<p><span class="math notranslate nohighlight">\(D\)</span> has only four non-zero entries and rank one, and both terms collapse:</p>
+<div class="math notranslate nohighlight">
+\[\begin{split}\begin{aligned}
+\delta_{ij} = {} &amp; G_{iv} - G_{iu} + G_{ju} - G_{jv} \\
+&amp; + (A_{ii} + A_{jj} - A_{ij} - A_{ji}) (B_{uu} + B_{vv} - B_{uv} - B_{vu}) .
+\end{aligned}\end{split}\]</div>
+<p>Given the gradient, every swap costs <span class="math notranslate nohighlight">\(O(1)\)</span>. The expensive part has moved
+into the gradient, and that is a matrix product again.</p>
+</section>
+<section id="updating-after-a-swap">
+<h3>Updating after a swap<a class="headerlink" href="#updating-after-a-swap" title="Link to this heading">#</a></h3>
+<p>After positions <span class="math notranslate nohighlight">\(r\)</span> and <span class="math notranslate nohighlight">\(s\)</span> exchange their values, all other <span class="math notranslate nohighlight">\(\delta_{ij}\)</span>
+change too. The change of the gradient has rank two, and inserting it into
+the formula gives an update due to Taillard (1991). For <span class="math notranslate nohighlight">\(i, j \notin
+\{r, s\}\)</span>,</p>
+<div class="math notranslate nohighlight">
+\[\delta_{ij} \leftarrow \delta_{ij} + (x_i - x_j)(y_i - y_j) + (z_i - z_j)(w_i - w_j)\]</div>
+<p>with, for the permutation <span class="math notranslate nohighlight">\(p\)</span> after the swap,</p>
+<div class="math notranslate nohighlight">
+\[\begin{split}\begin{aligned}
+x_k &amp;= A_{rk} - A_{sk}, &amp; y_k &amp;= B_{p(s)\,p(k)} - B_{p(r)\,p(k)}, \\
+z_k &amp;= A_{kr} - A_{ks}, &amp; w_k &amp;= B_{p(k)\,p(s)} - B_{p(k)\,p(r)} .
+\end{aligned}\end{split}\]</div>
+<p>If both matrices are symmetric, the two products are equal and only one is
+computed. The pairs that involve <span class="math notranslate nohighlight">\(r\)</span> or <span class="math notranslate nohighlight">\(s\)</span> follow from the gain formula. It
+needs row <span class="math notranslate nohighlight">\(r\)</span> and column <span class="math notranslate nohighlight">\(p(r)\)</span> of the current gradient, and the same for
+<span class="math notranslate nohighlight">\(s\)</span>. The solver keeps the gradient of the last matrix product and adds the
+rank-two changes of all swaps since. That costs <span class="math notranslate nohighlight">\(O(n)\)</span> for each of these
+swaps, so the work grows with their number. After 64 swaps, Python computes
+a fresh gradient, by a low-rank update if possible, and the search
+continues.</p>
+</section>
+<section id="updating-rows-only-when-they-compete">
+<h3>Updating rows only when they compete<a class="headerlink" href="#updating-rows-only-when-they-compete" title="Link to this heading">#</a></h3>
+<p>The update above touches every pair after every swap. Many rows have no
+chance of containing the next best swap, so the solver postpones their
+updates. It keeps a lower bound on the smallest entry of each row. A swap
+can lower an entry of row <span class="math notranslate nohighlight">\(i\)</span> by a limited amount. For the first product,
+the minimum over all <span class="math notranslate nohighlight">\(j\)</span> is at least</p>
+<div class="math notranslate nohighlight">
+\[\min \bigl( (x_i - x_{\min})(y_i - y_{\max}),\; (x_i - x_{\max})(y_i - y_{\min}) \bigr) ,\]</div>
+<p>which takes <span class="math notranslate nohighlight">\(O(1)\)</span> per row once the extreme values of <span class="math notranslate nohighlight">\(x\)</span> and <span class="math notranslate nohighlight">\(y\)</span> are known.
+The second product has the same bound. A row catches up on the swaps it has
+missed only if its bound is not above the smallest known entry of the
+up-to-date rows. The search picks exactly the same swaps as if every row
+were current.</p>
+<p>The gain is modest, and it is worth seeing why. The table shows the first
+swaps on uniform random matrices with 1000 nodes.</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Matrices</p></th>
+<th class="head"><p>Rows updated per swap</p></th>
+<th class="head"><p>Missed swaps per update</p></th>
+<th class="head"><p>Time per swap</p></th>
+<th class="head"><p>With all rows updated</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>Symmetric</p></td>
+<td><p>225</p></td>
+<td><p>4.2</p></td>
+<td><p>161 µs</p></td>
+<td><p>185 µs</p></td>
+</tr>
+<tr class="row-odd"><td><p>General</p></td>
+<td><p>304</p></td>
+<td><p>3.2</p></td>
+<td><p>253 µs</p></td>
+<td><p>259 µs</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>Fewer than a third of the rows are updated per swap. But each of them has
+three or four swaps to catch up on, so the amount of arithmetic is almost
+the same as before. What remains is the saving in memory traffic, because a
+row is loaded once for several swaps. That pays for symmetric matrices, whose
+update is cheap compared to loading the row. At 3000 nodes the search takes
+25% less time per swap on symmetric matrices, and 8% less on general ones.</p>
+</section>
+<section id="rounding">
+<h3>Rounding<a class="headerlink" href="#rounding" title="Link to this heading">#</a></h3>
+<p>A swap must lower the objective by more than <span class="math notranslate nohighlight">\(10^{-12} (1 + |f|)\)</span>, where <span class="math notranslate nohighlight">\(f\)</span>
+is the objective at the start of the search. Smaller gains may be rounding
+noise, and following them could make the search run in circles.</p>
+</section>
+</section>
+<section id="references">
+<h2>References<a class="headerlink" href="#references" title="Link to this heading">#</a></h2>
+<ul class="simple">
+<li><p>J. T. Vogelstein et al. Fast approximate quadratic programming for graph
+matching. <em>PLoS ONE</em> 10(4), e0121002, 2015.
+<a class="extlink-doi reference external" href="https://doi.org/10.1371/journal.pone.0121002">doi:10.1371/journal.pone.0121002</a></p></li>
+<li><p>É. D. Taillard. Robust taboo search for the quadratic assignment problem.
+<em>Parallel Computing</em> 17, 443–455, 1991.
+<a class="extlink-doi reference external" href="https://doi.org/10.1016/S0167-8191(05)80147-4">doi:10.1016/S0167-8191(05)80147-4</a></p></li>
+</ul>
+</section>
+</section>
+
+
+                </article>
+              
+              
+              
+              
+              
+                <footer class="prev-next-footer d-print-none">
+                  
+<div class="prev-next-area">
+    <a class="left-prev"
+       href="linear_assignment.html"
+       title="previous page">
+      <i class="fa-solid fa-angle-left"></i>
+      <div class="prev-next-info">
+        <p class="prev-next-subtitle">previous</p>
+        <p class="prev-next-title">Linear assignment</p>
+      </div>
+    </a>
+    <a class="right-next"
+       href="exact_search.html"
+       title="next page">
+      <div class="prev-next-info">
+        <p class="prev-next-subtitle">next</p>
+        <p class="prev-next-title">Exact quadratic search</p>
+      </div>
+      <i class="fa-solid fa-angle-right"></i>
+    </a>
+</div>
+                </footer>
+              
+            </div>
+            
+            
+              
+                <dialog id="pst-secondary-sidebar-modal" tabindex="-1"></dialog>
+                <div id="pst-secondary-sidebar" class="bd-sidebar-secondary bd-toc"><div class="sidebar-secondary-items sidebar-secondary__inner">
+
+
+  <div class="sidebar-secondary-item">
+<div
+    id="pst-page-navigation-heading-2"
+    class="page-toc tocsection onthispage">
+    <i class="fa-solid fa-list"></i> On this page
+  </div>
+  <nav id="pst-page-toc-nav" class="page-toc" aria-labelledby="pst-page-navigation-heading-2">
+    <ul class="pst-show_toc_level nav section-nav flex-column">
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#qap-notation">Notation</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#the-gradient-at-a-permutation">The gradient at a permutation</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#faq">FAQ</a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#one-gradient-per-iteration">One gradient per iteration</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#the-first-step-is-a-sort">The first step is a sort</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#warm-starts">Warm starts</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#the-last-step">The last step</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#where-the-time-goes">Where the time goes</a></li>
+</ul>
+</li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#the-alternating-algorithm">The alternating algorithm</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#qap-local-search">Local search</a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#gains-from-the-gradient">Gains from the gradient</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#updating-after-a-swap">Updating after a swap</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#updating-rows-only-when-they-compete">Updating rows only when they compete</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#rounding">Rounding</a></li>
+</ul>
+</li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#references">References</a></li>
+</ul>
+  </nav></div>
+
+  <div class="sidebar-secondary-item">
+
+  <div class="tocsection sourcelink">
+    <a href="../_sources/internals/quadratic_heuristics.md.txt">
+      <i class="fa-solid fa-file-lines"></i> Show Source
+    </a>
+  </div>
+</div>
+
+</div></div>
+              
+            
+          </div>
+          <footer class="bd-footer-content">
+            
+          </footer>
+        
+      </main>
+    </div>
+  </div>
+  
+  <!-- Scripts loaded after <body> so the DOM is not blocked -->
+  <script defer src="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08"></script>
+<script defer src="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08"></script>
+
+  <footer class="bd-footer">
+<div class="bd-footer__inner bd-page-width">
+  
+    <div class="footer-items__start">
+      
+        <div class="footer-item">
+
+  <p class="copyright">
+    
+      © Copyright 2026, Paweł Jarosz.
+      <br/>
+    
+  </p>
+</div>
+      
+        <div class="footer-item">
+
+  <p class="sphinx-version">
+    Created using <a href="https://www.sphinx-doc.org/">Sphinx</a> 9.2.0.
+  </p>
+</div>
+      
+    </div>
+  
+  
+  
+    <div class="footer-items__end">
+      
+        <div class="footer-item">
+<p class="theme-version">
+  <!-- # L10n: Setting the PST URL as an argument as this does not need to be localized -->
+  Built with the <a href="https://pydata-sphinx-theme.readthedocs.io/en/stable/index.html">PyData Sphinx Theme</a> 0.25.0.
+</p></div>
+      
+    </div>
+  
+</div>
+
+  </footer>
+  </body>
+</html>

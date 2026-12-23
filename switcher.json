@@ -5,10 +5,15 @@
     "url": "https://pawel002.github.io/assignite/dev/"
   },
   {
-    "name": "0.1.2 (stable)",
-    "version": "0.1.2",
-    "url": "https://pawel002.github.io/assignite/0.1.2/",
+    "name": "0.2.0 (stable)",
+    "version": "0.2.0",
+    "url": "https://pawel002.github.io/assignite/0.2.0/",
     "preferred": true
+  },
+  {
+    "name": "0.1.2",
+    "version": "0.1.2",
+    "url": "https://pawel002.github.io/assignite/0.1.2/"
   },
   {
     "name": "0.1.1",

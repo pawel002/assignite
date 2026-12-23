@@ -1,0 +1,828 @@
+<!DOCTYPE html>
+
+
+<html lang="en" data-content_root="../" >
+
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+    <title>Vectorization and memory &#8212; assignite</title>
+  
+  
+  
+  <script data-cfasync="false">
+    document.documentElement.dataset.mode = localStorage.getItem("mode") || "";
+    document.documentElement.dataset.theme = localStorage.getItem("theme") || "";
+  </script>
+  <!--
+    this give us a css class that will be invisible only if js is disabled
+  -->
+  <noscript>
+    <style>
+      .pst-js-only { display: none !important; }
+
+    </style>
+  </noscript>
+  
+  <!-- Loaded before other Sphinx assets -->
+  <link href="../_static/styles/theme.css?digest=635c5482e65e7b04ff08" rel="stylesheet" />
+<link href="../_static/styles/pydata-sphinx-theme.css?digest=635c5482e65e7b04ff08" rel="stylesheet" />
+
+    <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=8f2a1f02" />
+    <link rel="stylesheet" type="text/css" href="../_static/copybutton.css?v=76b2166b" />
+  
+  <!-- So that users can add custom icons -->
+  <script defer src="../_static/scripts/fontawesome.js?digest=635c5482e65e7b04ff08"></script>
+  <!-- Pre-loaded scripts that we'll load fully later -->
+  <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
+<link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
+
+    <script src="../_static/documentation_options.js?v=938c9ccc"></script>
+    <script src="../_static/doctools.js?v=fd6eb6e6"></script>
+    <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
+    <script src="../_static/copybutton.js?v=f281be69"></script>
+    <script>window.MathJax = {"options": {"processHtmlClass": "tex2jax_process|mathjax_process|math|output_area"}}</script>
+    <script defer="defer" src="https://cdn.jsdelivr.net/npm/mathjax@4/tex-mml-chtml.js"></script>
+    <script>DOCUMENTATION_OPTIONS.pagename = 'internals/vectorization';</script>
+    <script>
+        DOCUMENTATION_OPTIONS.theme_version = '0.25.0';
+        DOCUMENTATION_OPTIONS.theme_switcher_json_url = 'https://pawel002.github.io/assignite/switcher.json';
+        DOCUMENTATION_OPTIONS.theme_switcher_version_match = '0.2.0';
+        DOCUMENTATION_OPTIONS.show_version_warning_banner =
+            true;
+        </script>
+    <script>DOCUMENTATION_OPTIONS.search_as_you_type = false;</script>
+    <link rel="index" title="Index" href="../genindex.html" />
+    <link rel="search" title="Search" href="../search.html" />
+    <link rel="next" title="API reference" href="../api.html" />
+    <link rel="prev" title="Exact quadratic search" href="exact_search.html" />
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <meta name="color-scheme" content="light dark"/>
+  <meta name="docsearch:language" content="en"/>
+  <meta name="docsearch:version" content="0.2.0" />
+  
+    
+    <script src="../_static/searchtools.js"></script>
+    <script src="../_static/language_data.js"></script>
+    <script src="../searchindex.js"></script>
+  
+  </head>
+  <body data-default-mode="">
+  
+  
+  <div id="pst-skip-link" class="skip-link d-print-none"><a href="#main-content">Skip to main content</a></div>
+
+  
+  <div id="pst-scroll-pixel-helper"></div>
+  
+  <button type="button" class="btn rounded-pill" id="pst-back-to-top">
+    <i class="fa-solid fa-arrow-up"></i>Back to top</button>
+  
+  
+  
+  
+  <dialog id="pst-search-dialog">
+    
+<form class="bd-search d-flex align-items-center"
+      action="../search.html"
+      method="get">
+  <i class="fa-solid fa-magnifying-glass"></i>
+  <input type="search"
+         class="form-control"
+         name="q"
+         placeholder="Search the docs ..."
+         aria-label="Search the docs ..."
+         autocomplete="off"
+         autocorrect="off"
+         autocapitalize="off"
+         spellcheck="false"/>
+  <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd>K</kbd></span>
+</form>
+  </dialog>
+
+  <div class="pst-async-banner-revealer d-none">
+  <aside id="bd-header-version-warning" class="d-none d-print-none" aria-label="Version warning"></aside>
+</div>
+
+  
+    <header id="pst-header" class="bd-header navbar navbar-expand-lg bd-navbar d-print-none">
+<div class="bd-header__inner bd-page-width">
+  <button type="button" class="pst-navbar-icon sidebar-toggle primary-toggle" aria-label="Site navigation" aria-expanded="false" aria-controls="pst-primary-sidebar-modal">
+    <span class="fa-solid fa-bars"></span>
+  </button>
+  
+  
+  <div class="col-lg-3 navbar-header-items__start">
+    
+      <div class="navbar-item">
+
+  
+    
+  
+
+<a class="navbar-brand logo" href="../index.html">
+  
+  
+  
+  
+  
+  
+    <p class="title logo__title">assignite</p>
+  
+</a></div>
+    
+  </div>
+  
+  <div class="col-lg-9 navbar-header-items">
+    
+    <div class="me-auto navbar-header-items__center">
+      
+        <div class="navbar-item">
+<nav>
+  <ul class="bd-navbar-elements navbar-nav">
+    
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../installation.html">
+    Installation
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../user_guide/index.html">
+    User guide
+  </a>
+</li>
+
+
+<li class="nav-item current active">
+  <a class="nav-link nav-internal" href="index.html">
+    Inside the solvers
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../api.html">
+    API reference
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../benchmarks.html">
+    Community benchmarks
+  </a>
+</li>
+
+  </ul>
+</nav></div>
+      
+    </div>
+    
+    
+    <div class="navbar-header-items__end">
+      
+        <div class="navbar-item navbar-persistent--container">
+          
+
+<button type="button" class="btn search-button-field search-button__button pst-js-only" title="Search" aria-label="Search" data-bs-placement="bottom" data-bs-toggle="tooltip">
+ <i class="fa-solid fa-magnifying-glass"></i>
+ <span class="search-button__default-text">Search</span>
+ <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd class="kbd-shortcut__modifier">K</kbd></span>
+</button>
+        </div>
+      
+      
+        <div class="navbar-item">
+<div class="version-switcher__container dropdown pst-js-only">
+  <button id="pst-version-switcher-button-2"
+    type="button"
+    class="version-switcher__button btn btn-sm dropdown-toggle"
+    data-bs-toggle="dropdown"
+    aria-haspopup="listbox"
+    aria-controls="pst-version-switcher-list-2"
+    aria-label="Version switcher list"
+  >
+    Choose version  <!-- this text may get changed later by javascript -->
+    <span class="caret"></span>
+  </button>
+  <div id="pst-version-switcher-list-2"
+    class="version-switcher__menu dropdown-menu list-group-flush py-0"
+    role="listbox" aria-labelledby="pst-version-switcher-button-2">
+    <!-- dropdown will be populated by javascript on page load -->
+  </div>
+</div></div>
+      
+        <div class="navbar-item">
+
+<div class="theme-switch-container dropdown pst-js-only" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Color mode">
+  <button type="button" class="btn btn-sm nav-link pst-navbar-icon theme-switch-button dropdown-toggle" aria-label="Color mode" data-bs-toggle="dropdown">
+    <i class="theme-switch fa-solid fa-sun fa-lg" data-mode="light" title="Light"></i>
+    <i class="theme-switch fa-solid fa-moon fa-lg" data-mode="dark" title="Dark"></i>
+    <i class="theme-switch fa-solid fa-circle-half-stroke fa-lg" data-mode="auto" title="System Settings"></i>
+  </button>
+  <ul class="dropdown-menu dropdown-menu-end">
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="auto"><i class="fa-solid fa-circle-half-stroke fa-lg me-1"></i>System Settings</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="light"><i class="fa-solid fa-sun fa-lg me-1"></i>Light</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="dark"><i class="fa-solid fa-moon fa-lg me-1"></i>Dark</button></li>
+  </ul>
+</div></div>
+      
+        <div class="navbar-item"><ul class="navbar-icon-links"
+    aria-label="Icon Links">
+        <li class="nav-item">
+          
+          
+          
+          
+          
+          
+          
+          
+          <a href="https://github.com/pawel002/assignite" title="GitHub" class="nav-link pst-navbar-icon" rel="noopener" target="_blank" data-bs-toggle="tooltip" data-bs-placement="bottom"><i class="fa-brands fa-square-github fa-lg" aria-hidden="true"></i><span class="visually-hidden">GitHub</span></a>
+        </li>
+</ul></div>
+      
+    </div>
+    
+  </div>
+  
+  
+    <div class="navbar-persistent--mobile">
+
+<button type="button" class="btn search-button-field search-button__button pst-js-only" title="Search" aria-label="Search" data-bs-placement="bottom" data-bs-toggle="tooltip">
+ <i class="fa-solid fa-magnifying-glass"></i>
+ <span class="search-button__default-text">Search</span>
+ <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd class="kbd-shortcut__modifier">K</kbd></span>
+</button>
+    </div>
+  
+
+  
+    <button type="button" class="pst-navbar-icon sidebar-toggle secondary-toggle" aria-label="On this page" aria-expanded="false" aria-controls="pst-secondary-sidebar-modal">
+      <span class="fa-solid fa-outdent"></span>
+    </button>
+  
+</div>
+
+    </header>
+  
+
+  <div class="bd-container">
+    <div class="bd-container__inner bd-page-width">
+      
+      
+      
+      <dialog id="pst-primary-sidebar-modal" tabindex="-1"></dialog>
+      <div id="pst-primary-sidebar" class="bd-sidebar-primary bd-sidebar">
+        
+
+  
+  <div class="sidebar-header-items sidebar-primary__section">
+    
+    
+      <div class="sidebar-header-items__center">
+        
+          
+          
+            <div class="navbar-item">
+<nav>
+  <ul class="bd-navbar-elements navbar-nav">
+    
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../installation.html">
+    Installation
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../user_guide/index.html">
+    User guide
+  </a>
+</li>
+
+
+<li class="nav-item current active">
+  <a class="nav-link nav-internal" href="index.html">
+    Inside the solvers
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../api.html">
+    API reference
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../benchmarks.html">
+    Community benchmarks
+  </a>
+</li>
+
+  </ul>
+</nav></div>
+          
+        
+      </div>
+    
+    
+    
+      <div class="sidebar-header-items__end">
+        
+          <div class="navbar-item">
+<div class="version-switcher__container dropdown pst-js-only">
+  <button id="pst-version-switcher-button-3"
+    type="button"
+    class="version-switcher__button btn btn-sm dropdown-toggle"
+    data-bs-toggle="dropdown"
+    aria-haspopup="listbox"
+    aria-controls="pst-version-switcher-list-3"
+    aria-label="Version switcher list"
+  >
+    Choose version  <!-- this text may get changed later by javascript -->
+    <span class="caret"></span>
+  </button>
+  <div id="pst-version-switcher-list-3"
+    class="version-switcher__menu dropdown-menu list-group-flush py-0"
+    role="listbox" aria-labelledby="pst-version-switcher-button-3">
+    <!-- dropdown will be populated by javascript on page load -->
+  </div>
+</div></div>
+        
+          <div class="navbar-item">
+
+<div class="theme-switch-container dropdown pst-js-only" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Color mode">
+  <button type="button" class="btn btn-sm nav-link pst-navbar-icon theme-switch-button dropdown-toggle" aria-label="Color mode" data-bs-toggle="dropdown">
+    <i class="theme-switch fa-solid fa-sun fa-lg" data-mode="light" title="Light"></i>
+    <i class="theme-switch fa-solid fa-moon fa-lg" data-mode="dark" title="Dark"></i>
+    <i class="theme-switch fa-solid fa-circle-half-stroke fa-lg" data-mode="auto" title="System Settings"></i>
+  </button>
+  <ul class="dropdown-menu dropdown-menu-end">
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="auto"><i class="fa-solid fa-circle-half-stroke fa-lg me-1"></i>System Settings</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="light"><i class="fa-solid fa-sun fa-lg me-1"></i>Light</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="dark"><i class="fa-solid fa-moon fa-lg me-1"></i>Dark</button></li>
+  </ul>
+</div></div>
+        
+          <div class="navbar-item"><ul class="navbar-icon-links"
+    aria-label="Icon Links">
+        <li class="nav-item">
+          
+          
+          
+          
+          
+          
+          
+          
+          <a href="https://github.com/pawel002/assignite" title="GitHub" class="nav-link pst-navbar-icon" rel="noopener" target="_blank" data-bs-toggle="tooltip" data-bs-placement="bottom"><i class="fa-brands fa-square-github fa-lg" aria-hidden="true"></i><span class="visually-hidden">GitHub</span></a>
+        </li>
+</ul></div>
+        
+      </div>
+    
+  </div>
+  
+    <div class="sidebar-primary-items__start sidebar-primary__section">
+        <div class="sidebar-primary-item pst-sidebar-collapse"><button type="button" id="pst-collapse-sidebar-button" aria-expanded="true" aria-controls="pst-primary-sidebar">
+  <svg class="pst-icon" role="img" aria-hidden="true" focusable="false" viewBox="0 0 16 16" xmlns="http://www.w3.org/2000/svg">
+    <path fill="currentColor" d="M3 15.5C2.36232 15.5 1.74874 15.2564 1.28478 14.8189C0.820828 14.3815 0.541576 13.7832 0.504167 13.1467L0.5 13L0.5 3C0.499965 2.36232 0.743605 1.74874 1.18107 1.28478C1.61854 0.820828 2.21676 0.541576 2.85333 0.504167L3 0.5L13 0.5C13.6377 0.499965 14.2513 0.743605 14.7152 1.18107C15.1792 1.61854 15.4584 2.21676 15.4958 2.85333L15.5 3L15.5 13C15.5 13.6377 15.2564 14.2513 14.8189 14.7152C14.3815 15.1792 13.7832 15.4584 13.1467 15.4958L13 15.5L3 15.5ZM3 13.8333L10.5 13.8333L10.5 2.16667L3 2.16667C2.79589 2.16669 2.59889 2.24163 2.44636 2.37726C2.29383 2.5129 2.19638 2.69979 2.1725 2.9025L2.16667 3L2.16667 13C2.16669 13.2041 2.24163 13.4011 2.37726 13.5536C2.5129 13.7062 2.69979 13.8036 2.9025 13.8275L3 13.8333ZM6.65583 10.325L6.5775 10.2558L4.91083 8.58917C4.76735 8.44567 4.68116 8.25476 4.66843 8.05223C4.65569 7.84971 4.71729 7.6495 4.84167 7.48917L4.91083 7.41083L6.5775 5.74417C6.72747 5.59471 6.9287 5.50794 7.14032 5.50148C7.35194 5.49502 7.55809 5.56935 7.7169 5.70937C7.8757 5.8494 7.97525 6.04463 7.99533 6.25539C8.01541 6.46616 7.95451 6.67667 7.825 6.84417L7.75583 6.9225L6.67917 8L7.75583 9.0775C7.89931 9.22099 7.98551 9.41191 7.99824 9.61443C8.01097 9.81695 7.94938 10.0172 7.825 10.1775L7.75583 10.2558C7.61234 10.3993 7.42142 10.4855 7.2189 10.4982C7.01638 10.511 6.81617 10.4494 6.65583 10.325Z"/>
+  </svg>
+  <span class="pst-collapse-sidebar-label">Collapse Sidebar</span>
+  <span class="pst-expand-sidebar-label">Expand Sidebar</span>
+</button></div>
+        <div class="sidebar-primary-item">
+
+<nav class="bd-docs-nav bd-links"
+     aria-label="Section Navigation">
+  <p class="bd-links__title" role="heading" aria-level="1">Section Navigation</p>
+  <div class="bd-toc-item navbar-nav"><ul class="current nav bd-sidenav">
+<li class="toctree-l1"><a class="reference internal" href="linear_assignment.html">Linear assignment</a></li>
+<li class="toctree-l1"><a class="reference internal" href="quadratic_heuristics.html">Quadratic heuristics</a></li>
+<li class="toctree-l1"><a class="reference internal" href="exact_search.html">Exact quadratic search</a></li>
+<li class="toctree-l1 current active"><a aria-current="page" class="current reference internal" href="#">Vectorization and memory</a></li>
+</ul>
+</div>
+</nav></div>
+    </div>
+  
+  
+  <div class="sidebar-primary-items__end sidebar-primary__section">
+      <div class="sidebar-primary-item">
+<div id="ethical-ad-placement"
+      class="flat"
+      data-ea-publisher="readthedocs"
+      data-ea-type="readthedocs-sidebar"
+      data-ea-manual="true">
+</div></div>
+  </div>
+
+
+      </div>
+      
+      <main id="main-content" class="bd-main" role="main">
+        
+        
+          <div class="bd-content">
+            <div class="bd-article-container">
+              
+              <div class="bd-header-article d-print-none">
+<div class="header-article-items header-article__inner">
+  
+    <div class="header-article-items__start">
+      
+        <div class="header-article-item">
+
+<nav aria-label="Breadcrumb" class="d-print-none">
+  <ul class="bd-breadcrumbs">
+    
+    <li class="breadcrumb-item breadcrumb-home">
+      <a href="../index.html" class="nav-link" aria-label="Home">
+        <i class="fa-solid fa-house"></i>
+      </a>
+    </li>
+    
+    <li class="breadcrumb-item"><a href="index.html" class="nav-link">Inside the solvers</a></li>
+    
+    <li class="breadcrumb-item active" aria-current="page"><span class="ellipsis">Vectorization and memory</span></li>
+  </ul>
+</nav>
+</div>
+      
+    </div>
+  
+  
+</div>
+</div>
+              
+              
+              
+                
+<div id="searchbox"></div>
+                <article class="bd-article">
+                  
+  <section class="tex2jax_ignore mathjax_ignore" id="vectorization-and-memory">
+<h1>Vectorization and memory<a class="headerlink" href="#vectorization-and-memory" title="Link to this heading">#</a></h1>
+<p>The other pages explain how the solvers avoid work. This one is about doing
+the remaining work quickly: how the hot loops use SIMD instructions, how
+data is laid out for the cache, and what this means for rounding and
+threads.</p>
+<section id="packs">
+<h2>Packs<a class="headerlink" href="#packs" title="Link to this heading">#</a></h2>
+<p>All vectorized code is written in terms of one small type, <code class="docutils literal notranslate"><span class="pre">Pack&lt;T&gt;</span></code>, which
+holds eight numbers. <code class="docutils literal notranslate"><span class="pre">simd.h</span></code> defines it together with a handful of
+operations: load, store, broadcast, arithmetic, element-wise minimum and
+maximum, and the minimum of a pack.</p>
+<p>GCC and Clang provide vector types as a language extension, and <code class="docutils literal notranslate"><span class="pre">Pack&lt;T&gt;</span></code> is
+one of those. The compiler maps it to the registers of the target. With two
+doubles per register, on ARM and on x86-64 without extensions, a pack of
+doubles takes four registers. Other compilers get a plain array with loops
+over eight entries, which does the same calculations and leaves
+vectorization to the optimizer. There are no intrinsics and no assembly.</p>
+<p><strong>Why eight</strong> when a register holds two? A minimum has a latency of a few
+cycles, but the processor can start several of them per cycle. With a single
+register, each minimum would have to wait for the previous one. Four
+independent registers keep the processor busy. Larger packs brought no
+further gain, since the final minimum over the lanes of a pack takes longer.</p>
+<p>The wheels are built without processor-specific flags, so they run on every
+machine of the platform. On x86-64 this means SSE2 and not AVX. Building
+from source with other compiler flags changes this, and the code adapts
+without modification.</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Linear assignment</p></th>
+<th class="head"><p>Vectorized</p></th>
+<th class="head"><p>Scalar</p></th>
+<th class="head"><p>Ratio</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>Uniform, 256 × 256</p></td>
+<td><p>0.076 ms</p></td>
+<td><p>0.108 ms</p></td>
+<td><p>1.4</p></td>
+</tr>
+<tr class="row-odd"><td><p>Uniform, 1024 × 1024</p></td>
+<td><p>1.17 ms</p></td>
+<td><p>1.95 ms</p></td>
+<td><p>1.7</p></td>
+</tr>
+<tr class="row-even"><td><p>Uniform, 4096 × 4096</p></td>
+<td><p>21.6 ms</p></td>
+<td><p>32.9 ms</p></td>
+<td><p>1.5</p></td>
+</tr>
+<tr class="row-odd"><td><p>Distances, 1024 × 1024</p></td>
+<td><p>4.5 ms</p></td>
+<td><p>9.4 ms</p></td>
+<td><p>2.1</p></td>
+</tr>
+<tr class="row-even"><td><p>Offsets, 1024 × 1024</p></td>
+<td><p>6.3 ms</p></td>
+<td><p>12.9 ms</p></td>
+<td><p>2.0</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>The scalar column uses the array version with automatic vectorization
+turned off. Two lanes per register limit the ratio to about two. Compare
+this with the shortlists, which make the 4096 × 4096 problem almost seven
+times faster on their own. Vectorization is worth having, but skipping work
+matters more.</p>
+</section>
+<section id="no-leftovers">
+<h2>No leftovers<a class="headerlink" href="#no-leftovers" title="Link to this heading">#</a></h2>
+<p>A loop over packs usually needs a second, scalar loop for the last few
+entries. The linear assignment solver avoids this by padding every row to a
+multiple of eight with <span class="math notranslate nohighlight">\(+\infty\)</span>. Padding entries can never be a minimum, so
+no loop has to know about them.</p>
+<p>If the number of columns is already a multiple of eight, the solver reads
+the caller’s matrix in place. Otherwise it makes a padded copy. Tall
+matrices and maximization need a copy as well, to transpose or negate the
+costs.</p>
+</section>
+<section id="infinity-instead-of-conditions">
+<h2>Infinity instead of conditions<a class="headerlink" href="#infinity-instead-of-conditions" title="Link to this heading">#</a></h2>
+<p>Padding is one example of a more general trick. Conditions inside a
+vectorized loop are expensive, and special values can often take their
+place.</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Value</p></th>
+<th class="head"><p>Stands for</p></th>
+<th class="head"><p>Effect</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>Cost <span class="math notranslate nohighlight">\(+\infty\)</span></p></td>
+<td><p>Padding, or a pair that the caller forbids</p></td>
+<td><p>Never a minimum</p></td>
+</tr>
+<tr class="row-odd"><td><p>Price <span class="math notranslate nohighlight">\(-\infty\)</span></p></td>
+<td><p>A column that the search has visited</p></td>
+<td><p>Its reduced cost becomes <span class="math notranslate nohighlight">\(+\infty\)</span></p></td>
+</tr>
+<tr class="row-even"><td><p>Penalty <span class="math notranslate nohighlight">\(+\infty\)</span> or <span class="math notranslate nohighlight">\(0\)</span></p></td>
+<td><p>An assigned or an unassigned column</p></td>
+<td><p>The minimum of distance plus penalty is the closest unassigned column</p></td>
+</tr>
+<tr class="row-odd"><td><p>Bound <span class="math notranslate nohighlight">\(-\infty\)</span></p></td>
+<td><p>A shortlist that has not been built</p></td>
+<td><p>The bound rules nothing out, so the list is built first</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>The arithmetic needs care, because <span class="math notranslate nohighlight">\(\infty - \infty\)</span> is not a number. It
+cannot occur here. A cost of <span class="math notranslate nohighlight">\(-\infty\)</span> is rejected at the start. A column
+whose price would become <span class="math notranslate nohighlight">\(+\infty\)</span> has no finite cost at all, and a square
+problem with such a column is reported as infeasible.</p>
+<p>This also rules out compiler options such as <code class="docutils literal notranslate"><span class="pre">-ffast-math</span></code>, which assume
+that infinities do not exist.</p>
+</section>
+<section id="finding-a-minimum-and-its-position">
+<h2>Finding a minimum and its position<a class="headerlink" href="#finding-a-minimum-and-its-position" title="Link to this heading">#</a></h2>
+<p>Most loops look for a minimum and need to know where it is. Tracking both in
+the same loop doubles the work. There are three ways around it:</p>
+<p><strong>Value first, position later.</strong> One pass finds the minimum. The position
+follows from a second, short search for that value. The solver does this for
+row minima, and for the closest column in the shortest path search.
+Minima per pack narrow the search down to eight entries.</p>
+<p><strong>No branch at the end.</strong> Inside a pack, the position of a value is
+unpredictable. A loop that stops at the first match would often be
+mispredicted, so <code class="docutils literal notranslate"><span class="pre">find_lane</span></code> always compares all eight.</p>
+<p><strong>Indices as wide as the values.</strong> Column reduction has to track the
+position, since each column has its own minimum. The comparison of two packs
+yields a mask with one lane per value. If the indices have the same width as
+the costs, 64 bits for <code class="docutils literal notranslate"><span class="pre">double</span></code> and 32 bits for <code class="docutils literal notranslate"><span class="pre">float</span></code>, the mask can select
+them without conversion:</p>
+<div class="highlight-cpp notranslate"><div class="highlight"><pre><span></span><span class="c1">// Updates running minima and the owners of their values, retaining the first owner on ties.</span>
+<span class="k">template</span><span class="w"> </span><span class="o">&lt;</span><span class="k">typename</span><span class="w"> </span><span class="nc">T</span><span class="o">&gt;</span>
+<span class="kr">inline</span><span class="w"> </span><span class="kt">void</span><span class="w"> </span><span class="n">update_min</span><span class="p">(</span><span class="n">Pack</span><span class="o">&lt;</span><span class="n">T</span><span class="o">&gt;</span><span class="w"> </span><span class="n">value</span><span class="p">,</span><span class="w"> </span><span class="n">Index</span><span class="o">&lt;</span><span class="n">T</span><span class="o">&gt;</span><span class="w"> </span><span class="n">owner</span><span class="p">,</span><span class="w"> </span><span class="n">T</span><span class="o">*</span><span class="w"> </span><span class="n">minima</span><span class="p">,</span><span class="w"> </span><span class="n">Index</span><span class="o">&lt;</span><span class="n">T</span><span class="o">&gt;*</span><span class="w"> </span><span class="n">owners</span><span class="p">)</span>
+<span class="p">{</span>
+<span class="w">    </span><span class="k">const</span><span class="w"> </span><span class="k">auto</span><span class="w"> </span><span class="n">minimum</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">load</span><span class="p">(</span><span class="n">minima</span><span class="p">);</span>
+<span class="w">    </span><span class="k">const</span><span class="w"> </span><span class="k">auto</span><span class="w"> </span><span class="n">better</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">value</span><span class="w"> </span><span class="o">&lt;</span><span class="w"> </span><span class="n">minimum</span><span class="p">;</span>
+<span class="w">    </span><span class="n">store</span><span class="o">&lt;</span><span class="n">Index</span><span class="o">&lt;</span><span class="n">T</span><span class="o">&gt;&gt;</span><span class="p">(</span><span class="n">owners</span><span class="p">,</span><span class="w"> </span><span class="n">better</span><span class="w"> </span><span class="o">?</span><span class="w"> </span><span class="n">broadcast</span><span class="p">(</span><span class="n">owner</span><span class="p">)</span><span class="w"> </span><span class="o">:</span><span class="w"> </span><span class="n">load</span><span class="p">(</span><span class="n">owners</span><span class="p">));</span>
+<span class="w">    </span><span class="n">store</span><span class="p">(</span><span class="n">minima</span><span class="p">,</span><span class="w"> </span><span class="n">min</span><span class="p">(</span><span class="n">value</span><span class="p">,</span><span class="w"> </span><span class="n">minimum</span><span class="p">));</span>
+<span class="p">}</span>
+</pre></div>
+</div>
+</section>
+<section id="working-with-the-cache">
+<h2>Working with the cache<a class="headerlink" href="#working-with-the-cache" title="Link to this heading">#</a></h2>
+<p>Once a matrix no longer fits into the cache, loading it takes longer than
+computing with it. The solvers follow a few simple rules:</p>
+<ul class="simple">
+<li><p><strong>Go along rows.</strong> Matrices are stored by rows. The column reduction finds
+the minimum of every column, but it does so row by row, updating all
+columns at once.</p></li>
+<li><p><strong>Do everything while a row is at hand.</strong> A warm start needs two passes
+over each row. They run one after the other, not one after the whole
+matrix. <code class="docutils literal notranslate"><span class="pre">faq_step</span></code> computes three inner products in one loop.</p></li>
+<li><p><strong>Keep small summaries.</strong> Minima per pack, shortlists and row bounds are
+compact and stay in the cache. They decide which parts of a large matrix
+are worth loading.</p></li>
+</ul>
+<section id="transposing-without-cache-conflicts">
+<span id="id1"></span><h3>Transposing without cache conflicts<a class="headerlink" href="#transposing-without-cache-conflicts" title="Link to this heading">#</a></h3>
+<p>Tall matrices are transposed into a new array in tiles of 32 × 32 entries,
+so that both the reads and the writes stay within a few cache lines. For
+some sizes this alone does not help. If a row of the new array is a large
+power of two long, the 32 rows of a tile start at addresses whose lower bits
+are all equal. The cache uses these bits to choose a location, so the rows
+keep evicting each other.</p>
+<p>If a row has a multiple of 512 entries, the solver makes it 32 entries
+longer. Neighboring rows then use different parts of the cache.</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Shape</p></th>
+<th class="head"><p>With the longer rows</p></th>
+<th class="head"><p>Without</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>4096 × 2048</p></td>
+<td><p>7.4 ms</p></td>
+<td><p>35.2 ms</p></td>
+</tr>
+<tr class="row-odd"><td><p>2048 × 1024</p></td>
+<td><p>1.7 ms</p></td>
+<td><p>9.0 ms</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>These are times for the whole solve. With 4088 instead of 4096 rows the
+problem does not occur in the first place.</p>
+</section>
+</section>
+<section id="rounding">
+<h2>Rounding<a class="headerlink" href="#rounding" title="Link to this heading">#</a></h2>
+<p>The solvers use ordinary floating-point arithmetic, <code class="docutils literal notranslate"><span class="pre">double</span></code> or, for
+<code class="docutils literal notranslate"><span class="pre">float32</span></code> cost matrices, <code class="docutils literal notranslate"><span class="pre">float</span></code>. Some techniques depend on how it rounds:</p>
+<ul class="simple">
+<li><p><strong>Rounding preserves order.</strong> If <span class="math notranslate nohighlight">\(a \le b\)</span>, then the rounded result of
+<span class="math notranslate nohighlight">\(a - c\)</span> is at most that of <span class="math notranslate nohighlight">\(b - c\)</span>. This is why the bounds of the
+shortlists remain valid.</p></li>
+<li><p><strong>Equal operations give equal results.</strong> The solver recovers the path of a
+search by repeating a computation and comparing for equality. It uses the
+same operands in the same order.</p></li>
+<li><p><strong>Sums depend on the order of their terms.</strong> By default compilers may not
+reorder them. One loop is exempt: the inner products of the line search in
+FAQ, where Clang may use several partial sums. A slightly different step
+size is harmless in a heuristic.</p></li>
+</ul>
+<p>The linear solver is deterministic. The same build returns the same
+assignment whenever it gets the same input. FAQ and the alternating algorithm
+also depend on the BLAS library that NumPy uses. A different library, or a
+different number of threads in it, can change the last bits of a product and
+with them the outcome of a tie.</p>
+</section>
+<section id="threads">
+<h2>Threads<a class="headerlink" href="#threads" title="Link to this heading">#</a></h2>
+<p>A single linear assignment problem runs on one thread. The solver
+alternates between short scans, each of which depends on the one before.
+Handing such small pieces of work to other threads would take longer than
+doing them.</p>
+<p>The bindings release the GIL while a kernel runs, so a program can solve
+independent problems in several Python threads. The kernels share no state.
+Within a single quadratic problem, brute force and branch and bound spread
+their tree over the available processors, and BLAS may parallelize the
+matrix products of the heuristics.</p>
+</section>
+</section>
+
+
+                </article>
+              
+              
+              
+              
+              
+                <footer class="prev-next-footer d-print-none">
+                  
+<div class="prev-next-area">
+    <a class="left-prev"
+       href="exact_search.html"
+       title="previous page">
+      <i class="fa-solid fa-angle-left"></i>
+      <div class="prev-next-info">
+        <p class="prev-next-subtitle">previous</p>
+        <p class="prev-next-title">Exact quadratic search</p>
+      </div>
+    </a>
+    <a class="right-next"
+       href="../api.html"
+       title="next page">
+      <div class="prev-next-info">
+        <p class="prev-next-subtitle">next</p>
+        <p class="prev-next-title">API reference</p>
+      </div>
+      <i class="fa-solid fa-angle-right"></i>
+    </a>
+</div>
+                </footer>
+              
+            </div>
+            
+            
+              
+                <dialog id="pst-secondary-sidebar-modal" tabindex="-1"></dialog>
+                <div id="pst-secondary-sidebar" class="bd-sidebar-secondary bd-toc"><div class="sidebar-secondary-items sidebar-secondary__inner">
+
+
+  <div class="sidebar-secondary-item">
+<div
+    id="pst-page-navigation-heading-2"
+    class="page-toc tocsection onthispage">
+    <i class="fa-solid fa-list"></i> On this page
+  </div>
+  <nav id="pst-page-toc-nav" class="page-toc" aria-labelledby="pst-page-navigation-heading-2">
+    <ul class="pst-show_toc_level nav section-nav flex-column">
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#packs">Packs</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#no-leftovers">No leftovers</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#infinity-instead-of-conditions">Infinity instead of conditions</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#finding-a-minimum-and-its-position">Finding a minimum and its position</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#working-with-the-cache">Working with the cache</a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#transposing-without-cache-conflicts">Transposing without cache conflicts</a></li>
+</ul>
+</li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#rounding">Rounding</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#threads">Threads</a></li>
+</ul>
+  </nav></div>
+
+  <div class="sidebar-secondary-item">
+
+  <div class="tocsection sourcelink">
+    <a href="../_sources/internals/vectorization.md.txt">
+      <i class="fa-solid fa-file-lines"></i> Show Source
+    </a>
+  </div>
+</div>
+
+</div></div>
+              
+            
+          </div>
+          <footer class="bd-footer-content">
+            
+          </footer>
+        
+      </main>
+    </div>
+  </div>
+  
+  <!-- Scripts loaded after <body> so the DOM is not blocked -->
+  <script defer src="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08"></script>
+<script defer src="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08"></script>
+
+  <footer class="bd-footer">
+<div class="bd-footer__inner bd-page-width">
+  
+    <div class="footer-items__start">
+      
+        <div class="footer-item">
+
+  <p class="copyright">
+    
+      © Copyright 2026, Paweł Jarosz.
+      <br/>
+    
+  </p>
+</div>
+      
+        <div class="footer-item">
+
+  <p class="sphinx-version">
+    Created using <a href="https://www.sphinx-doc.org/">Sphinx</a> 9.2.0.
+  </p>
+</div>
+      
+    </div>
+  
+  
+  
+    <div class="footer-items__end">
+      
+        <div class="footer-item">
+<p class="theme-version">
+  <!-- # L10n: Setting the PST URL as an argument as this does not need to be localized -->
+  Built with the <a href="https://pydata-sphinx-theme.readthedocs.io/en/stable/index.html">PyData Sphinx Theme</a> 0.25.0.
+</p></div>
+      
+    </div>
+  
+</div>
+
+  </footer>
+  </body>
+</html>

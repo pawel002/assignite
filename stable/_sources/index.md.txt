@@ -22,6 +22,7 @@ cost[row_ind, col_ind].sum()  # 5
 
 installation
 user_guide/index
+internals/index
 api
 benchmarks
 ```

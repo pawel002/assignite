@@ -38,7 +38,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../_static/documentation_options.js?v=92734c54"></script>
+    <script src="../_static/documentation_options.js?v=938c9ccc"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -49,7 +49,7 @@
     <script>
         DOCUMENTATION_OPTIONS.theme_version = '0.25.0';
         DOCUMENTATION_OPTIONS.theme_switcher_json_url = 'https://pawel002.github.io/assignite/switcher.json';
-        DOCUMENTATION_OPTIONS.theme_switcher_version_match = '0.1.2';
+        DOCUMENTATION_OPTIONS.theme_switcher_version_match = '0.2.0';
         DOCUMENTATION_OPTIONS.show_version_warning_banner =
             true;
         </script>
@@ -61,7 +61,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.2" />
+  <meta name="docsearch:version" content="0.2.0" />
   
     
     <script src="../_static/searchtools.js"></script>
@@ -153,6 +153,13 @@
 <li class="nav-item current active">
   <a class="nav-link nav-internal" href="index.html">
     User guide
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../internals/index.html">
+    Inside the solvers
   </a>
 </li>
 
@@ -295,6 +302,13 @@
 <li class="nav-item current active">
   <a class="nav-link nav-internal" href="index.html">
     User guide
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../internals/index.html">
+    Inside the solvers
   </a>
 </li>
 
@@ -531,8 +545,14 @@ Different solvers may return different column indices.</p>
 <h2>Performance<a class="headerlink" href="#performance" title="Link to this heading">#</a></h2>
 <p>The Jonker–Volgenant solver uses column reduction for square matrices and
 augmenting row reduction for both square and rectangular matrices. It
-vectorizes the search for shortest augmenting paths. Performance depends
-on matrix shape, dtype, cost distribution and hardware. Run the
+vectorizes the search for shortest augmenting paths. Each row keeps a
+shortlist of its cheapest columns and a lower bound on the others, so most
+search steps read a small part of the row. The result stays exact because
+the solver reads the rest whenever the bound does not rule it out. This
+helps most on large matrices. When many columns cost nearly the same, the
+search falls back to full rows. <a class="reference internal" href="../internals/linear_assignment.html"><span class="std std-doc">Inside the solvers</span></a>
+explains each step in depth.</p>
+<p>Performance depends on matrix shape, dtype, cost distribution and hardware. Run the
 <a class="reference external" href="https://github.com/pawel002/assignite/blob/main/CONTRIBUTING.md#community-benchmarks">community benchmarks</a>
 to compare assignite with SciPy and share your results.</p>
 </section>

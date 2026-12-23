@@ -38,7 +38,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../_static/documentation_options.js?v=92734c54"></script>
+    <script src="../_static/documentation_options.js?v=938c9ccc"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -49,7 +49,7 @@
     <script>
         DOCUMENTATION_OPTIONS.theme_version = '0.25.0';
         DOCUMENTATION_OPTIONS.theme_switcher_json_url = 'https://pawel002.github.io/assignite/switcher.json';
-        DOCUMENTATION_OPTIONS.theme_switcher_version_match = '0.1.2';
+        DOCUMENTATION_OPTIONS.theme_switcher_version_match = '0.2.0';
         DOCUMENTATION_OPTIONS.show_version_warning_banner =
             true;
         </script>
@@ -61,7 +61,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.2" />
+  <meta name="docsearch:version" content="0.2.0" />
   
     
     <script src="../_static/searchtools.js"></script>
@@ -153,6 +153,13 @@
 <li class="nav-item ">
   <a class="nav-link nav-internal" href="../user_guide/index.html">
     User guide
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../internals/index.html">
+    Inside the solvers
   </a>
 </li>
 
@@ -295,6 +302,13 @@
 <li class="nav-item ">
   <a class="nav-link nav-internal" href="../user_guide/index.html">
     User guide
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../internals/index.html">
+    Inside the solvers
   </a>
 </li>
 
@@ -483,8 +497,10 @@ result with a 2-exchange local search.</p>
 <dt><code class="docutils literal notranslate"><span class="pre">&quot;bf&quot;</span></code></dt><dd><p>Brute force enumerates all permutations of the unmatched nodes.
 See Notes for the numerical limits of both exact search methods.</p>
 </dd>
-<dt><code class="docutils literal notranslate"><span class="pre">&quot;bb&quot;</span></code></dt><dd><p>Branch and bound prunes with the Gilmore-Lawler bound. By default
-it starts from the FAQ solution improved by local search.</p>
+<dt><code class="docutils literal notranslate"><span class="pre">&quot;bb&quot;</span></code></dt><dd><p>Branch and bound prunes with the Gilmore-Lawler bound and skips
+branches that are equivalent by symmetry of <code class="docutils literal notranslate"><span class="pre">A</span></code> or <code class="docutils literal notranslate"><span class="pre">B</span></code>. By default,
+local search starts from the identity permutation for up to ten
+unmatched nodes and the FAQ solution for larger problems.</p>
 </dd>
 </dl>
 </dd>
@@ -527,13 +543,14 @@ the unmatched nodes. <code class="docutils literal notranslate"><span class="pre
 </dl>
 <p>Options for <code class="docutils literal notranslate"><span class="pre">&quot;bf&quot;</span></code> and <code class="docutils literal notranslate"><span class="pre">&quot;bb&quot;</span></code></p>
 <dl class="simple">
-<dt>workers<span class="classifier">int (default: number of CPUs)</span></dt><dd><p>Number of threads.</p>
+<dt>workers<span class="classifier">int, optional</span></dt><dd><p>Number of threads. By default, small searches use one thread
+and larger searches use up to the number of CPUs.</p>
 </dd>
 </dl>
 <p>Options for <code class="docutils literal notranslate"><span class="pre">&quot;bb&quot;</span></code></p>
 <dl class="simple">
 <dt>P0<span class="classifier">array of shape (m’,), optional</span></dt><dd><p>Initial permutation of <code class="docutils literal notranslate"><span class="pre">0,</span> <span class="pre">...,</span> <span class="pre">m'</span> <span class="pre">-</span> <span class="pre">1</span></code> in the sorted order of
-the unmatched nodes, instead of the FAQ solution.</p>
+the unmatched nodes. Replaces the default local search initialization.</p>
 </dd>
 </dl>
 </dd>
@@ -544,8 +561,8 @@ the unmatched nodes, instead of the FAQ solution.</p>
 <dt><strong>res</strong><span class="classifier"><code class="xref py py-obj docutils literal notranslate"><span class="pre">OptimizeResult</span></code></span></dt><dd><p><code class="docutils literal notranslate"><span class="pre">col_ind[i]</span></code> gives the node in B matched to node i in A.
 <code class="docutils literal notranslate"><span class="pre">fun</span></code> is the score of that permutation on the original inputs.
 <code class="docutils literal notranslate"><span class="pre">nit</span></code> counts heuristic iterations, permutations evaluated by
-<code class="docutils literal notranslate"><span class="pre">&quot;bf&quot;</span></code>, or search nodes visited by <code class="docutils literal notranslate"><span class="pre">&quot;bb&quot;</span></code>, including enumeration
-within subtrees. It is zero when all nodes are fixed.</p>
+<code class="docutils literal notranslate"><span class="pre">&quot;bf&quot;</span></code>, or search nodes visited by <code class="docutils literal notranslate"><span class="pre">&quot;bb&quot;</span></code>, where an enumerated
+subtree counts as one node. It is zero when all nodes are fixed.</p>
 </dd>
 </dl>
 </dd>
@@ -579,9 +596,10 @@ and uses the full matrix size, including fixed nodes. The reported
 objective always uses the original matrices.</p>
 <p>FAQ updates its gradient from the new permutation matrix <code class="docutils literal notranslate"><span class="pre">Q</span></code>. When
 only <code class="docutils literal notranslate"><span class="pre">k</span></code> positions change, the update costs <code class="docutils literal notranslate"><span class="pre">O(k</span> <span class="pre">n^2)</span></code>. The two
-gradients determine the step size. Successive linear assignment
-subproblems reuse column prices. Tie-breaking and rounding can change
-the sequence of iterations compared with SciPy.</p>
+gradients determine the step size. Each linear assignment subproblem
+starts from the column prices and the assignment of the previous one.
+Tie-breaking and rounding can change the sequence of iterations
+compared with SciPy.</p>
 <p class="rubric">References</p>
 <div role="list" class="citation-list">
 <div class="citation" id="r09344cd2507f-1" role="doc-biblioentry">

@@ -1,0 +1,900 @@
+<!DOCTYPE html>
+
+
+<html lang="en" data-content_root="../" >
+
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+    <title>Exact quadratic search &#8212; assignite</title>
+  
+  
+  
+  <script data-cfasync="false">
+    document.documentElement.dataset.mode = localStorage.getItem("mode") || "";
+    document.documentElement.dataset.theme = localStorage.getItem("theme") || "";
+  </script>
+  <!--
+    this give us a css class that will be invisible only if js is disabled
+  -->
+  <noscript>
+    <style>
+      .pst-js-only { display: none !important; }
+
+    </style>
+  </noscript>
+  
+  <!-- Loaded before other Sphinx assets -->
+  <link href="../_static/styles/theme.css?digest=635c5482e65e7b04ff08" rel="stylesheet" />
+<link href="../_static/styles/pydata-sphinx-theme.css?digest=635c5482e65e7b04ff08" rel="stylesheet" />
+
+    <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=8f2a1f02" />
+    <link rel="stylesheet" type="text/css" href="../_static/copybutton.css?v=76b2166b" />
+  
+  <!-- So that users can add custom icons -->
+  <script defer src="../_static/scripts/fontawesome.js?digest=635c5482e65e7b04ff08"></script>
+  <!-- Pre-loaded scripts that we'll load fully later -->
+  <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
+<link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
+
+    <script src="../_static/documentation_options.js?v=938c9ccc"></script>
+    <script src="../_static/doctools.js?v=fd6eb6e6"></script>
+    <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
+    <script src="../_static/copybutton.js?v=f281be69"></script>
+    <script>window.MathJax = {"options": {"processHtmlClass": "tex2jax_process|mathjax_process|math|output_area"}}</script>
+    <script defer="defer" src="https://cdn.jsdelivr.net/npm/mathjax@4/tex-mml-chtml.js"></script>
+    <script>DOCUMENTATION_OPTIONS.pagename = 'internals/exact_search';</script>
+    <script>
+        DOCUMENTATION_OPTIONS.theme_version = '0.25.0';
+        DOCUMENTATION_OPTIONS.theme_switcher_json_url = 'https://pawel002.github.io/assignite/switcher.json';
+        DOCUMENTATION_OPTIONS.theme_switcher_version_match = '0.2.0';
+        DOCUMENTATION_OPTIONS.show_version_warning_banner =
+            true;
+        </script>
+    <script>DOCUMENTATION_OPTIONS.search_as_you_type = false;</script>
+    <link rel="index" title="Index" href="../genindex.html" />
+    <link rel="search" title="Search" href="../search.html" />
+    <link rel="next" title="Vectorization and memory" href="vectorization.html" />
+    <link rel="prev" title="Quadratic heuristics" href="quadratic_heuristics.html" />
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <meta name="color-scheme" content="light dark"/>
+  <meta name="docsearch:language" content="en"/>
+  <meta name="docsearch:version" content="0.2.0" />
+  
+    
+    <script src="../_static/searchtools.js"></script>
+    <script src="../_static/language_data.js"></script>
+    <script src="../searchindex.js"></script>
+  
+  </head>
+  <body data-default-mode="">
+  
+  
+  <div id="pst-skip-link" class="skip-link d-print-none"><a href="#main-content">Skip to main content</a></div>
+
+  
+  <div id="pst-scroll-pixel-helper"></div>
+  
+  <button type="button" class="btn rounded-pill" id="pst-back-to-top">
+    <i class="fa-solid fa-arrow-up"></i>Back to top</button>
+  
+  
+  
+  
+  <dialog id="pst-search-dialog">
+    
+<form class="bd-search d-flex align-items-center"
+      action="../search.html"
+      method="get">
+  <i class="fa-solid fa-magnifying-glass"></i>
+  <input type="search"
+         class="form-control"
+         name="q"
+         placeholder="Search the docs ..."
+         aria-label="Search the docs ..."
+         autocomplete="off"
+         autocorrect="off"
+         autocapitalize="off"
+         spellcheck="false"/>
+  <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd>K</kbd></span>
+</form>
+  </dialog>
+
+  <div class="pst-async-banner-revealer d-none">
+  <aside id="bd-header-version-warning" class="d-none d-print-none" aria-label="Version warning"></aside>
+</div>
+
+  
+    <header id="pst-header" class="bd-header navbar navbar-expand-lg bd-navbar d-print-none">
+<div class="bd-header__inner bd-page-width">
+  <button type="button" class="pst-navbar-icon sidebar-toggle primary-toggle" aria-label="Site navigation" aria-expanded="false" aria-controls="pst-primary-sidebar-modal">
+    <span class="fa-solid fa-bars"></span>
+  </button>
+  
+  
+  <div class="col-lg-3 navbar-header-items__start">
+    
+      <div class="navbar-item">
+
+  
+    
+  
+
+<a class="navbar-brand logo" href="../index.html">
+  
+  
+  
+  
+  
+  
+    <p class="title logo__title">assignite</p>
+  
+</a></div>
+    
+  </div>
+  
+  <div class="col-lg-9 navbar-header-items">
+    
+    <div class="me-auto navbar-header-items__center">
+      
+        <div class="navbar-item">
+<nav>
+  <ul class="bd-navbar-elements navbar-nav">
+    
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../installation.html">
+    Installation
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../user_guide/index.html">
+    User guide
+  </a>
+</li>
+
+
+<li class="nav-item current active">
+  <a class="nav-link nav-internal" href="index.html">
+    Inside the solvers
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../api.html">
+    API reference
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../benchmarks.html">
+    Community benchmarks
+  </a>
+</li>
+
+  </ul>
+</nav></div>
+      
+    </div>
+    
+    
+    <div class="navbar-header-items__end">
+      
+        <div class="navbar-item navbar-persistent--container">
+          
+
+<button type="button" class="btn search-button-field search-button__button pst-js-only" title="Search" aria-label="Search" data-bs-placement="bottom" data-bs-toggle="tooltip">
+ <i class="fa-solid fa-magnifying-glass"></i>
+ <span class="search-button__default-text">Search</span>
+ <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd class="kbd-shortcut__modifier">K</kbd></span>
+</button>
+        </div>
+      
+      
+        <div class="navbar-item">
+<div class="version-switcher__container dropdown pst-js-only">
+  <button id="pst-version-switcher-button-2"
+    type="button"
+    class="version-switcher__button btn btn-sm dropdown-toggle"
+    data-bs-toggle="dropdown"
+    aria-haspopup="listbox"
+    aria-controls="pst-version-switcher-list-2"
+    aria-label="Version switcher list"
+  >
+    Choose version  <!-- this text may get changed later by javascript -->
+    <span class="caret"></span>
+  </button>
+  <div id="pst-version-switcher-list-2"
+    class="version-switcher__menu dropdown-menu list-group-flush py-0"
+    role="listbox" aria-labelledby="pst-version-switcher-button-2">
+    <!-- dropdown will be populated by javascript on page load -->
+  </div>
+</div></div>
+      
+        <div class="navbar-item">
+
+<div class="theme-switch-container dropdown pst-js-only" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Color mode">
+  <button type="button" class="btn btn-sm nav-link pst-navbar-icon theme-switch-button dropdown-toggle" aria-label="Color mode" data-bs-toggle="dropdown">
+    <i class="theme-switch fa-solid fa-sun fa-lg" data-mode="light" title="Light"></i>
+    <i class="theme-switch fa-solid fa-moon fa-lg" data-mode="dark" title="Dark"></i>
+    <i class="theme-switch fa-solid fa-circle-half-stroke fa-lg" data-mode="auto" title="System Settings"></i>
+  </button>
+  <ul class="dropdown-menu dropdown-menu-end">
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="auto"><i class="fa-solid fa-circle-half-stroke fa-lg me-1"></i>System Settings</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="light"><i class="fa-solid fa-sun fa-lg me-1"></i>Light</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="dark"><i class="fa-solid fa-moon fa-lg me-1"></i>Dark</button></li>
+  </ul>
+</div></div>
+      
+        <div class="navbar-item"><ul class="navbar-icon-links"
+    aria-label="Icon Links">
+        <li class="nav-item">
+          
+          
+          
+          
+          
+          
+          
+          
+          <a href="https://github.com/pawel002/assignite" title="GitHub" class="nav-link pst-navbar-icon" rel="noopener" target="_blank" data-bs-toggle="tooltip" data-bs-placement="bottom"><i class="fa-brands fa-square-github fa-lg" aria-hidden="true"></i><span class="visually-hidden">GitHub</span></a>
+        </li>
+</ul></div>
+      
+    </div>
+    
+  </div>
+  
+  
+    <div class="navbar-persistent--mobile">
+
+<button type="button" class="btn search-button-field search-button__button pst-js-only" title="Search" aria-label="Search" data-bs-placement="bottom" data-bs-toggle="tooltip">
+ <i class="fa-solid fa-magnifying-glass"></i>
+ <span class="search-button__default-text">Search</span>
+ <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd class="kbd-shortcut__modifier">K</kbd></span>
+</button>
+    </div>
+  
+
+  
+    <button type="button" class="pst-navbar-icon sidebar-toggle secondary-toggle" aria-label="On this page" aria-expanded="false" aria-controls="pst-secondary-sidebar-modal">
+      <span class="fa-solid fa-outdent"></span>
+    </button>
+  
+</div>
+
+    </header>
+  
+
+  <div class="bd-container">
+    <div class="bd-container__inner bd-page-width">
+      
+      
+      
+      <dialog id="pst-primary-sidebar-modal" tabindex="-1"></dialog>
+      <div id="pst-primary-sidebar" class="bd-sidebar-primary bd-sidebar">
+        
+
+  
+  <div class="sidebar-header-items sidebar-primary__section">
+    
+    
+      <div class="sidebar-header-items__center">
+        
+          
+          
+            <div class="navbar-item">
+<nav>
+  <ul class="bd-navbar-elements navbar-nav">
+    
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../installation.html">
+    Installation
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../user_guide/index.html">
+    User guide
+  </a>
+</li>
+
+
+<li class="nav-item current active">
+  <a class="nav-link nav-internal" href="index.html">
+    Inside the solvers
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../api.html">
+    API reference
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../benchmarks.html">
+    Community benchmarks
+  </a>
+</li>
+
+  </ul>
+</nav></div>
+          
+        
+      </div>
+    
+    
+    
+      <div class="sidebar-header-items__end">
+        
+          <div class="navbar-item">
+<div class="version-switcher__container dropdown pst-js-only">
+  <button id="pst-version-switcher-button-3"
+    type="button"
+    class="version-switcher__button btn btn-sm dropdown-toggle"
+    data-bs-toggle="dropdown"
+    aria-haspopup="listbox"
+    aria-controls="pst-version-switcher-list-3"
+    aria-label="Version switcher list"
+  >
+    Choose version  <!-- this text may get changed later by javascript -->
+    <span class="caret"></span>
+  </button>
+  <div id="pst-version-switcher-list-3"
+    class="version-switcher__menu dropdown-menu list-group-flush py-0"
+    role="listbox" aria-labelledby="pst-version-switcher-button-3">
+    <!-- dropdown will be populated by javascript on page load -->
+  </div>
+</div></div>
+        
+          <div class="navbar-item">
+
+<div class="theme-switch-container dropdown pst-js-only" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Color mode">
+  <button type="button" class="btn btn-sm nav-link pst-navbar-icon theme-switch-button dropdown-toggle" aria-label="Color mode" data-bs-toggle="dropdown">
+    <i class="theme-switch fa-solid fa-sun fa-lg" data-mode="light" title="Light"></i>
+    <i class="theme-switch fa-solid fa-moon fa-lg" data-mode="dark" title="Dark"></i>
+    <i class="theme-switch fa-solid fa-circle-half-stroke fa-lg" data-mode="auto" title="System Settings"></i>
+  </button>
+  <ul class="dropdown-menu dropdown-menu-end">
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="auto"><i class="fa-solid fa-circle-half-stroke fa-lg me-1"></i>System Settings</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="light"><i class="fa-solid fa-sun fa-lg me-1"></i>Light</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="dark"><i class="fa-solid fa-moon fa-lg me-1"></i>Dark</button></li>
+  </ul>
+</div></div>
+        
+          <div class="navbar-item"><ul class="navbar-icon-links"
+    aria-label="Icon Links">
+        <li class="nav-item">
+          
+          
+          
+          
+          
+          
+          
+          
+          <a href="https://github.com/pawel002/assignite" title="GitHub" class="nav-link pst-navbar-icon" rel="noopener" target="_blank" data-bs-toggle="tooltip" data-bs-placement="bottom"><i class="fa-brands fa-square-github fa-lg" aria-hidden="true"></i><span class="visually-hidden">GitHub</span></a>
+        </li>
+</ul></div>
+        
+      </div>
+    
+  </div>
+  
+    <div class="sidebar-primary-items__start sidebar-primary__section">
+        <div class="sidebar-primary-item pst-sidebar-collapse"><button type="button" id="pst-collapse-sidebar-button" aria-expanded="true" aria-controls="pst-primary-sidebar">
+  <svg class="pst-icon" role="img" aria-hidden="true" focusable="false" viewBox="0 0 16 16" xmlns="http://www.w3.org/2000/svg">
+    <path fill="currentColor" d="M3 15.5C2.36232 15.5 1.74874 15.2564 1.28478 14.8189C0.820828 14.3815 0.541576 13.7832 0.504167 13.1467L0.5 13L0.5 3C0.499965 2.36232 0.743605 1.74874 1.18107 1.28478C1.61854 0.820828 2.21676 0.541576 2.85333 0.504167L3 0.5L13 0.5C13.6377 0.499965 14.2513 0.743605 14.7152 1.18107C15.1792 1.61854 15.4584 2.21676 15.4958 2.85333L15.5 3L15.5 13C15.5 13.6377 15.2564 14.2513 14.8189 14.7152C14.3815 15.1792 13.7832 15.4584 13.1467 15.4958L13 15.5L3 15.5ZM3 13.8333L10.5 13.8333L10.5 2.16667L3 2.16667C2.79589 2.16669 2.59889 2.24163 2.44636 2.37726C2.29383 2.5129 2.19638 2.69979 2.1725 2.9025L2.16667 3L2.16667 13C2.16669 13.2041 2.24163 13.4011 2.37726 13.5536C2.5129 13.7062 2.69979 13.8036 2.9025 13.8275L3 13.8333ZM6.65583 10.325L6.5775 10.2558L4.91083 8.58917C4.76735 8.44567 4.68116 8.25476 4.66843 8.05223C4.65569 7.84971 4.71729 7.6495 4.84167 7.48917L4.91083 7.41083L6.5775 5.74417C6.72747 5.59471 6.9287 5.50794 7.14032 5.50148C7.35194 5.49502 7.55809 5.56935 7.7169 5.70937C7.8757 5.8494 7.97525 6.04463 7.99533 6.25539C8.01541 6.46616 7.95451 6.67667 7.825 6.84417L7.75583 6.9225L6.67917 8L7.75583 9.0775C7.89931 9.22099 7.98551 9.41191 7.99824 9.61443C8.01097 9.81695 7.94938 10.0172 7.825 10.1775L7.75583 10.2558C7.61234 10.3993 7.42142 10.4855 7.2189 10.4982C7.01638 10.511 6.81617 10.4494 6.65583 10.325Z"/>
+  </svg>
+  <span class="pst-collapse-sidebar-label">Collapse Sidebar</span>
+  <span class="pst-expand-sidebar-label">Expand Sidebar</span>
+</button></div>
+        <div class="sidebar-primary-item">
+
+<nav class="bd-docs-nav bd-links"
+     aria-label="Section Navigation">
+  <p class="bd-links__title" role="heading" aria-level="1">Section Navigation</p>
+  <div class="bd-toc-item navbar-nav"><ul class="current nav bd-sidenav">
+<li class="toctree-l1"><a class="reference internal" href="linear_assignment.html">Linear assignment</a></li>
+<li class="toctree-l1"><a class="reference internal" href="quadratic_heuristics.html">Quadratic heuristics</a></li>
+<li class="toctree-l1 current active"><a aria-current="page" class="current reference internal" href="#">Exact quadratic search</a></li>
+<li class="toctree-l1"><a class="reference internal" href="vectorization.html">Vectorization and memory</a></li>
+</ul>
+</div>
+</nav></div>
+    </div>
+  
+  
+  <div class="sidebar-primary-items__end sidebar-primary__section">
+      <div class="sidebar-primary-item">
+<div id="ethical-ad-placement"
+      class="flat"
+      data-ea-publisher="readthedocs"
+      data-ea-type="readthedocs-sidebar"
+      data-ea-manual="true">
+</div></div>
+  </div>
+
+
+      </div>
+      
+      <main id="main-content" class="bd-main" role="main">
+        
+        
+          <div class="bd-content">
+            <div class="bd-article-container">
+              
+              <div class="bd-header-article d-print-none">
+<div class="header-article-items header-article__inner">
+  
+    <div class="header-article-items__start">
+      
+        <div class="header-article-item">
+
+<nav aria-label="Breadcrumb" class="d-print-none">
+  <ul class="bd-breadcrumbs">
+    
+    <li class="breadcrumb-item breadcrumb-home">
+      <a href="../index.html" class="nav-link" aria-label="Home">
+        <i class="fa-solid fa-house"></i>
+      </a>
+    </li>
+    
+    <li class="breadcrumb-item"><a href="index.html" class="nav-link">Inside the solvers</a></li>
+    
+    <li class="breadcrumb-item active" aria-current="page"><span class="ellipsis">Exact quadratic search</span></li>
+  </ul>
+</nav>
+</div>
+      
+    </div>
+  
+  
+</div>
+</div>
+              
+              
+              
+                
+<div id="searchbox"></div>
+                <article class="bd-article">
+                  
+  <section class="tex2jax_ignore mathjax_ignore" id="exact-quadratic-search">
+<h1>Exact quadratic search<a class="headerlink" href="#exact-quadratic-search" title="Link to this heading">#</a></h1>
+<p>Brute force and branch and bound walk the same tree. Brute force visits all
+of it and makes each visit as cheap as possible. Branch and bound spends
+more time per node to visit far fewer of them. The notation is the same as
+on the <a class="reference internal" href="quadratic_heuristics.html#qap-notation"><span class="std std-ref">previous page</span></a>.</p>
+<section id="the-search-tree">
+<h2>The search tree<a class="headerlink" href="#the-search-tree" title="Link to this heading">#</a></h2>
+<p>The search fills the positions <span class="math notranslate nohighlight">\(0, 1, \dots, n-1\)</span> in this order. A node at
+depth <span class="math notranslate nohighlight">\(d\)</span> has fixed the values of the first <span class="math notranslate nohighlight">\(d\)</span> positions, and each of its
+children tries one of the <span class="math notranslate nohighlight">\(r = n - d\)</span> remaining values for the next one.</p>
+<p>Every node keeps a small matrix <span class="math notranslate nohighlight">\(W\)</span>. The entry <span class="math notranslate nohighlight">\(W_{pv}\)</span> is the cost of
+putting value <span class="math notranslate nohighlight">\(v\)</span> at a remaining position <span class="math notranslate nohighlight">\(p\)</span>, counting only the
+interactions with positions that are already filled. Two things follow.
+Placing a value raises the objective by an amount that is read off directly,
+<span class="math notranslate nohighlight">\(W_{pv} + A_{pp} B_{vv}\)</span>. And the matrix of a child follows from that of its
+parent in <span class="math notranslate nohighlight">\(O(r^2)\)</span>: when value <span class="math notranslate nohighlight">\(x\)</span> goes to position <span class="math notranslate nohighlight">\(q\)</span>,</p>
+<div class="math notranslate nohighlight">
+\[W'_{pv} = W_{pv} + A_{pq} B_{vx} + A_{qp} B_{xv} .\]</div>
+<p>There are <span class="math notranslate nohighlight">\(n!/r!\)</span> nodes with <span class="math notranslate nohighlight">\(r\)</span> remaining positions, so the updates for the
+whole tree take</p>
+<div class="math notranslate nohighlight">
+\[\sum_{r} \frac{n!}{r!}\, r^2 \le 2e \cdot n!\]</div>
+<p>steps. That is a constant amount of work per permutation, although
+evaluating a single permutation from scratch takes <span class="math notranslate nohighlight">\(n^2\)</span>.</p>
+<p>The matrices of all depths are allocated once. For nodes with five or six
+remaining positions the size is a template parameter, so the compiler can
+unroll the loops.</p>
+</section>
+<section id="brute-force">
+<h2>Brute force<a class="headerlink" href="#brute-force" title="Link to this heading">#</a></h2>
+<section id="the-last-four-positions">
+<h3>The last four positions<a class="headerlink" href="#the-last-four-positions" title="Link to this heading">#</a></h3>
+<p>Almost all nodes of the tree lie near its leaves. The last levels therefore
+decide the speed, and the search replaces them by a table.</p>
+<p>With four positions left, 24 arrangements of four values remain. Their cost
+has two parts. The interactions with the filled positions are in <span class="math notranslate nohighlight">\(W\)</span>. The
+interactions among the last four positions depend only on which four values
+are left and how they are arranged, not on the rest of the permutation.
+There are only <span class="math notranslate nohighlight">\(\binom{n}{4}\)</span> sets of four values, so these scores are
+computed once, before the search starts.</p>
+<p>A node with four positions left then scores 24 permutations with about four
+additions each: three for the entries of <span class="math notranslate nohighlight">\(W\)</span> and one for the entry of the
+table. A vectorized minimum over the 24 scores tells whether any of them is
+an improvement.</p>
+<p>On one thread this takes 1.0 ns per permutation, and 3.6 ns without the
+table. At this rate all 479 million permutations of 12 nodes take half a
+second.</p>
+<p>The table has 2 MB at 24 nodes and grows with <span class="math notranslate nohighlight">\(n^4\)</span>. Larger problems, which
+only branch and bound can handle, compute the 24 scores when needed.</p>
+</section>
+<section id="threads-and-ties">
+<h3>Threads and ties<a class="headerlink" href="#threads-and-ties" title="Link to this heading">#</a></h3>
+<p>The first two positions split the tree into <span class="math notranslate nohighlight">\(n(n-1)\)</span> parts, and the threads
+take one part after another. Each part returns its best permutation. If
+several permutations are optimal, the result is always the lexicographically
+smallest, whatever the number of threads. Within a part, the search runs in
+lexicographic order and only accepts strict improvements. Afterwards, the
+first part with the smallest value wins. For floating-point input, rounding
+decides which scores count as equal.</p>
+</section>
+</section>
+<section id="branch-and-bound">
+<h2>Branch and bound<a class="headerlink" href="#branch-and-bound" title="Link to this heading">#</a></h2>
+<p>Branch and bound computes a lower bound on the objective of all permutations
+below a node. If the bound is not smaller than the best known solution, the
+<em>incumbent</em>, the whole subtree is skipped.</p>
+<section id="the-gilmore-lawler-bound">
+<h3>The Gilmore-Lawler bound<a class="headerlink" href="#the-gilmore-lawler-bound" title="Link to this heading">#</a></h3>
+<p>Consider a node with objective <span class="math notranslate nohighlight">\(c\)</span> so far. Suppose a completion puts value
+<span class="math notranslate nohighlight">\(v = p(i)\)</span> at the remaining position <span class="math notranslate nohighlight">\(i\)</span>. This position contributes</p>
+<div class="math notranslate nohighlight">
+\[W_{iv} + A_{ii} B_{vv} + \sum_{k \ne i} A_{ik} B_{v\,p(k)},\]</div>
+<p>where <span class="math notranslate nohighlight">\(k\)</span> runs over the other remaining positions. The sum pairs the entries
+of row <span class="math notranslate nohighlight">\(i\)</span> of <span class="math notranslate nohighlight">\(A\)</span> with the entries of row <span class="math notranslate nohighlight">\(v\)</span> of <span class="math notranslate nohighlight">\(B\)</span> in an unknown order. By
+the rearrangement inequality, it is smallest when one row is sorted in
+ascending and the other in descending order. This gives a cost <span class="math notranslate nohighlight">\(C_{iv}\)</span> that
+is never too high, whatever the completion looks like. Every completion
+selects one entry per row and column of <span class="math notranslate nohighlight">\(C\)</span>, so</p>
+<div class="math notranslate nohighlight">
+\[c + \min_{q} \sum_i C_{i\,q(i)}\]</div>
+<p>is a lower bound. It takes one linear assignment problem. This bound goes
+back to Gilmore (1962) and Lawler (1963).</p>
+<p>Computing <span class="math notranslate nohighlight">\(C\)</span> takes <span class="math notranslate nohighlight">\(O(r^3)\)</span> steps. Three details keep them fast:</p>
+<ul class="simple">
+<li><p><strong>Rows of <span class="math notranslate nohighlight">\(A\)</span> are sorted once per depth.</strong> The remaining positions are the
+same for all nodes at a depth, since positions are filled in a fixed order.</p></li>
+<li><p><strong>Rows of <span class="math notranslate nohighlight">\(B\)</span> are never sorted at a node.</strong> The remaining values differ
+from node to node, but each row of <span class="math notranslate nohighlight">\(B\)</span> is sorted once at the start. A node
+filters the sorted row down to the remaining values. The loop has no
+branches: it writes every entry and advances the output position only if
+the value is available, so the next entry overwrites an unavailable one.</p></li>
+<li><p><strong>The products are vectorized over the values.</strong> The sorted rows of <span class="math notranslate nohighlight">\(B\)</span>
+are stored by rank, so eight entries of <span class="math notranslate nohighlight">\(C\)</span> are updated at once.</p></li>
+</ul>
+</section>
+<section id="a-small-assignment-solver-that-can-stop-early">
+<h3>A small assignment solver that can stop early<a class="headerlink" href="#a-small-assignment-solver-that-can-stop-early" title="Link to this heading">#</a></h3>
+<p>The assignment problems have at most <span class="math notranslate nohighlight">\(n\)</span> rows, and there can be millions of
+them. Setting up the <a class="reference internal" href="linear_assignment.html"><span class="std std-doc">general solver</span></a> would take
+longer than solving them. <code class="docutils literal notranslate"><span class="pre">SmallAssignment</span></code> is a compact replacement: row
+and column reduction, then shortest augmenting paths on packs of eight
+columns.</p>
+<p>It maintains a row price <span class="math notranslate nohighlight">\(u_i\)</span> and a column price <span class="math notranslate nohighlight">\(v_j\)</span> with <span class="math notranslate nohighlight">\(u_i + v_j \le
+C_{ij}\)</span> at every stage. Any such prices satisfy</p>
+<div class="math notranslate nohighlight">
+\[\sum_i u_i + \sum_j v_j \le \sum_i C_{i\,q(i)} \quad \text{for every } q,\]</div>
+<p>so their sum is a valid lower bound at any time, not only at the end. It
+never falls, and most steps raise it. As soon as it reaches the incumbent, the
+node is known to be useless and the solver stops. In the instances below,
+between 73% and 83% of the assignment problems stopped early.</p>
+</section>
+<section id="bounds-inherited-from-the-parent">
+<h3>Bounds inherited from the parent<a class="headerlink" href="#bounds-inherited-from-the-parent" title="Link to this heading">#</a></h3>
+<p>The final prices contain more information than the bound itself. The reduced
+cost <span class="math notranslate nohighlight">\(C_{ij} - u_i - v_j \ge 0\)</span> is the least amount by which the bound rises
+if row <span class="math notranslate nohighlight">\(i\)</span> must use column <span class="math notranslate nohighlight">\(j\)</span>. The first row of <span class="math notranslate nohighlight">\(C\)</span> is the position that the
+children fill. For each child, bound plus reduced cost is thus a lower bound
+that costs one addition. If it reaches the incumbent, the child is skipped
+without building its matrix <span class="math notranslate nohighlight">\(W\)</span>, let alone <span class="math notranslate nohighlight">\(C\)</span>.</p>
+<p>This rules out 38% of the children on random problems and about half on the
+grid and QAPLIB instances. The remaining children get their own bound and are
+explored in order of these bounds, best first. The incumbent may improve in
+the meantime, so the bound is checked again before a child is entered.</p>
+<p>At nodes with six or fewer remaining positions the bound no longer pays
+off. Children that survive the inherited bound are enumerated, using the
+table for the last four positions.</p>
+</section>
+<section id="symmetry">
+<h3>Symmetry<a class="headerlink" href="#symmetry" title="Link to this heading">#</a></h3>
+<p>Many quadratic problems are symmetric. Facilities are often placed on a grid,
+and turning or reflecting the grid does not change any distance. Each layout
+then has several equivalent copies, and a search without knowledge of this
+proves the same fact again for each of them.</p>
+<p>A <em>symmetry</em> is a relabeling <span class="math notranslate nohighlight">\(g\)</span> of the values with</p>
+<div class="math notranslate nohighlight">
+\[B_{g(u)\,g(v)} = B_{uv} \quad \text{and} \quad L_{i\,g(v)} = L_{iv}
+\quad \text{for all } i, u, v .\]</div>
+<p>If <span class="math notranslate nohighlight">\(p\)</span> is a permutation, <span class="math notranslate nohighlight">\(g(p(\cdot))\)</span> has the same objective. The search
+uses this rule: <em>skip value <span class="math notranslate nohighlight">\(v\)</span> at a node if some symmetry leaves all values
+placed so far unchanged and maps <span class="math notranslate nohighlight">\(v\)</span> to a smaller value.</em></p>
+<p><img alt="A 4 by 4 grid. The sixteen cells fall into three classes, corners, edgesand center, and one cell of each class is marked as the only first choicethat is explored." src="../_images/grid_symmetry.svg" /></p>
+<p>For the first position on a 4 × 4 grid, 3 of 16 values remain: a corner, an
+edge and a center cell.</p>
+<p><strong>Why the rule is safe.</strong> Take a skipped value <span class="math notranslate nohighlight">\(v\)</span> and its symmetry <span class="math notranslate nohighlight">\(g\)</span>.
+Since <span class="math notranslate nohighlight">\(g\)</span> leaves the placed values unchanged, it maps the permutations in the
+subtree of <span class="math notranslate nohighlight">\(v\)</span> one to one to those in the subtree of <span class="math notranslate nohighlight">\(g(v)\)</span>, with equal
+objectives. Both subtrees have the same best value. If <span class="math notranslate nohighlight">\(g(v)\)</span> is skipped as
+well, the argument repeats with an even smaller value. This must end,
+necessarily at a value that is not skipped. So the best objective among all
+children is also attained by a child that is explored.</p>
+<p>The proof needs no particular set of symmetries. An incomplete set only means
+less pruning, so the solver can stop looking for them at any time. It builds
+symmetries value by value with backtracking. A value and its image must have
+the same diagonal entry, the same column of <span class="math notranslate nohighlight">\(L\)</span> and, up to their order, the
+same entries in their rows and columns. The image must also agree with all
+earlier choices. This search ends after 2000 symmetries or 200,000
+comparisons.</p>
+<p>With each placed value, the symmetries that move it drop out of the list.
+After a few levels usually none are left, and the check costs almost nothing.</p>
+<p><strong>Symmetries of <span class="math notranslate nohighlight">\(A\)</span></strong> are equally useful. Exchanging the roles of <span class="math notranslate nohighlight">\(A\)</span> and <span class="math notranslate nohighlight">\(B\)</span>
+inverts the permutation and transposes <span class="math notranslate nohighlight">\(L\)</span>, but keeps the objective. The
+solver looks for symmetries in both matrices and puts the one with fewer
+distinct first choices in the role of <span class="math notranslate nohighlight">\(B\)</span>.</p>
+</section>
+<section id="the-order-of-the-positions">
+<h3>The order of the positions<a class="headerlink" href="#the-order-of-the-positions" title="Link to this heading">#</a></h3>
+<p>The order in which positions are filled is free, and the search prunes more if
+the important decisions come first. The solver sorts the positions by how
+much their entries in <span class="math notranslate nohighlight">\(A\)</span> deviate from the mean, largest first. In a flow
+matrix, these are the facilities with unusually strong connections. The rows
+of <span class="math notranslate nohighlight">\(A\)</span> that remain for later vary less. The bound suffers less from pairing
+their entries freely. For a constant row, every pairing even gives the same
+sum.</p>
+<p>Problems with fewer than eight nodes use neither symmetries nor a special
+order. They are solved faster than the preparation would take.</p>
+</section>
+<section id="the-starting-solution">
+<h3>The starting solution<a class="headerlink" href="#the-starting-solution" title="Link to this heading">#</a></h3>
+<p>A good incumbent prunes from the first node on. For more than ten nodes, the
+search starts from the result of FAQ followed by the
+<a class="reference internal" href="quadratic_heuristics.html#qap-local-search"><span class="std std-ref">local search</span></a>. For up to ten nodes
+the local search alone is good enough. In both cases a starting solution of
+the caller takes precedence.</p>
+</section>
+<section id="threads">
+<h3>Threads<a class="headerlink" href="#threads" title="Link to this heading">#</a></h3>
+<p>As in brute force, the first two positions split the tree. Prefixes that are
+redundant by symmetry, or whose bound already reaches the incumbent, are
+dropped. The others are sorted by their bounds, so that the most promising
+parts run first and improve the incumbent early. The threads share its value
+through an atomic variable, so an improvement found by one of them helps all
+others.</p>
+<p>The optimal value does not depend on the number of threads. The number of
+visited nodes does, since it depends on when an improvement is found. If
+several permutations are optimal, the returned one may vary too.</p>
+</section>
+</section>
+<section id="exact-results-for-integers">
+<h2>Exact results for integers<a class="headerlink" href="#exact-results-for-integers" title="Link to this heading">#</a></h2>
+<p>The search computes in <code class="docutils literal notranslate"><span class="pre">float64</span></code>, which represents all integers up to
+<span class="math notranslate nohighlight">\(2^{53}\)</span>. If both matrices are integers and <span class="math notranslate nohighlight">\(n^2 \max|A| \max|B| \le 2^{49}\)</span>,
+every partial sum, bound and price is an integer within that range. No
+rounding takes place, and the result is exactly optimal. The remaining four
+bits are a reserve for the prices inside the assignment solver.</p>
+<p>If the matrices exceed the limit, the solver tries to shrink them. A constant
+subtracted from all off-diagonal entries changes the score of every
+permutation by the same amount, and so does a constant subtracted from the
+diagonal. Afterwards, each matrix is divided by the greatest common divisor
+of its entries. If that is not enough, the solver raises an error instead of
+returning a result that may be wrong. For floating-point input, permutations
+whose scores differ by less than the rounding error cannot be told apart.</p>
+</section>
+<section id="what-each-technique-contributes">
+<h2>What each technique contributes<a class="headerlink" href="#what-each-technique-contributes" title="Link to this heading">#</a></h2>
+<p>One thread, starting from an optimal solution, in milliseconds. The search
+then only has to prove optimality. “Random” problems have independent uniform
+entries, “tai12a” is from QAPLIB, and “Grid” places 16 facilities with sparse
+flows on a 4 × 4 grid.</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Problem</p></th>
+<th class="head"><p>Nodes</p></th>
+<th class="head"><p>Full solver</p></th>
+<th class="head"><p>No inherited bounds</p></th>
+<th class="head"><p>No early stop</p></th>
+<th class="head"><p>No symmetry</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>Random, 12 nodes</p></td>
+<td><p>21,226</p></td>
+<td><p>38</p></td>
+<td><p>51</p></td>
+<td><p>45</p></td>
+<td><p>38</p></td>
+</tr>
+<tr class="row-odd"><td><p>Random, 14 nodes</p></td>
+<td><p>355,425</p></td>
+<td><p>960</p></td>
+<td><p>1296</p></td>
+<td><p>1162</p></td>
+<td><p>998</p></td>
+</tr>
+<tr class="row-even"><td><p>tai12a</p></td>
+<td><p>468</p></td>
+<td><p>1.6</p></td>
+<td><p>2.4</p></td>
+<td><p>1.7</p></td>
+<td><p>1.6</p></td>
+</tr>
+<tr class="row-odd"><td><p>Grid, 16 nodes</p></td>
+<td><p>1,158</p></td>
+<td><p>7.1</p></td>
+<td><p>12.8</p></td>
+<td><p>8.3</p></td>
+<td><p>55.8</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>The number of nodes shows how much depends on the problem itself. Random
+matrices have no structure that a bound could use, and two more nodes take 25
+times longer. Real layouts are often much easier.</p>
+</section>
+<section id="tried-and-dropped">
+<h2>Tried and dropped<a class="headerlink" href="#tried-and-dropped" title="Link to this heading">#</a></h2>
+<ul class="simple">
+<li><p><strong>A stronger bound.</strong> The dual ascent bound of Hahn and Grant (1998)
+improves the Gilmore-Lawler bound by moving costs between subproblems. An
+unoptimized prototype visited 2 to 9 times fewer nodes, but each node took
+so much longer that it lost on every problem tried, with up to 18 nodes. On
+the QAPLIB instance had16 it took 9.5 s instead of 0.5 s. Such bounds pay
+off on larger problems, which this package does not aim to solve exactly.</p></li>
+<li><p><strong>Choosing the next position or value at each node</strong> instead of a fixed
+order. It brought no overall speedup, and on grids it increased the number
+of nodes.</p></li>
+</ul>
+</section>
+<section id="references">
+<h2>References<a class="headerlink" href="#references" title="Link to this heading">#</a></h2>
+<ul class="simple">
+<li><p>P. C. Gilmore. Optimal and suboptimal algorithms for the quadratic
+assignment problem. <em>Journal of the Society for Industrial and Applied
+Mathematics</em> 10(2), 305–313, 1962. <a class="extlink-doi reference external" href="https://doi.org/10.1137/0110022">doi:10.1137/0110022</a></p></li>
+<li><p>E. L. Lawler. The quadratic assignment problem. <em>Management Science</em> 9(4),
+586–599, 1963. <a class="extlink-doi reference external" href="https://doi.org/10.1287/mnsc.9.4.586">doi:10.1287/mnsc.9.4.586</a></p></li>
+<li><p>P. Hahn and T. Grant. Lower bounds for the quadratic assignment problem
+based upon a dual formulation. <em>Operations Research</em> 46(6), 912–922, 1998.
+<a class="extlink-doi reference external" href="https://doi.org/10.1287/opre.46.6.912">doi:10.1287/opre.46.6.912</a></p></li>
+</ul>
+</section>
+</section>
+
+
+                </article>
+              
+              
+              
+              
+              
+                <footer class="prev-next-footer d-print-none">
+                  
+<div class="prev-next-area">
+    <a class="left-prev"
+       href="quadratic_heuristics.html"
+       title="previous page">
+      <i class="fa-solid fa-angle-left"></i>
+      <div class="prev-next-info">
+        <p class="prev-next-subtitle">previous</p>
+        <p class="prev-next-title">Quadratic heuristics</p>
+      </div>
+    </a>
+    <a class="right-next"
+       href="vectorization.html"
+       title="next page">
+      <div class="prev-next-info">
+        <p class="prev-next-subtitle">next</p>
+        <p class="prev-next-title">Vectorization and memory</p>
+      </div>
+      <i class="fa-solid fa-angle-right"></i>
+    </a>
+</div>
+                </footer>
+              
+            </div>
+            
+            
+              
+                <dialog id="pst-secondary-sidebar-modal" tabindex="-1"></dialog>
+                <div id="pst-secondary-sidebar" class="bd-sidebar-secondary bd-toc"><div class="sidebar-secondary-items sidebar-secondary__inner">
+
+
+  <div class="sidebar-secondary-item">
+<div
+    id="pst-page-navigation-heading-2"
+    class="page-toc tocsection onthispage">
+    <i class="fa-solid fa-list"></i> On this page
+  </div>
+  <nav id="pst-page-toc-nav" class="page-toc" aria-labelledby="pst-page-navigation-heading-2">
+    <ul class="pst-show_toc_level nav section-nav flex-column">
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#the-search-tree">The search tree</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#brute-force">Brute force</a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#the-last-four-positions">The last four positions</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#threads-and-ties">Threads and ties</a></li>
+</ul>
+</li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#branch-and-bound">Branch and bound</a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#the-gilmore-lawler-bound">The Gilmore-Lawler bound</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#a-small-assignment-solver-that-can-stop-early">A small assignment solver that can stop early</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#bounds-inherited-from-the-parent">Bounds inherited from the parent</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#symmetry">Symmetry</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#the-order-of-the-positions">The order of the positions</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#the-starting-solution">The starting solution</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#threads">Threads</a></li>
+</ul>
+</li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#exact-results-for-integers">Exact results for integers</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#what-each-technique-contributes">What each technique contributes</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#tried-and-dropped">Tried and dropped</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#references">References</a></li>
+</ul>
+  </nav></div>
+
+  <div class="sidebar-secondary-item">
+
+  <div class="tocsection sourcelink">
+    <a href="../_sources/internals/exact_search.md.txt">
+      <i class="fa-solid fa-file-lines"></i> Show Source
+    </a>
+  </div>
+</div>
+
+</div></div>
+              
+            
+          </div>
+          <footer class="bd-footer-content">
+            
+          </footer>
+        
+      </main>
+    </div>
+  </div>
+  
+  <!-- Scripts loaded after <body> so the DOM is not blocked -->
+  <script defer src="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08"></script>
+<script defer src="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08"></script>
+
+  <footer class="bd-footer">
+<div class="bd-footer__inner bd-page-width">
+  
+    <div class="footer-items__start">
+      
+        <div class="footer-item">
+
+  <p class="copyright">
+    
+      © Copyright 2026, Paweł Jarosz.
+      <br/>
+    
+  </p>
+</div>
+      
+        <div class="footer-item">
+
+  <p class="sphinx-version">
+    Created using <a href="https://www.sphinx-doc.org/">Sphinx</a> 9.2.0.
+  </p>
+</div>
+      
+    </div>
+  
+  
+  
+    <div class="footer-items__end">
+      
+        <div class="footer-item">
+<p class="theme-version">
+  <!-- # L10n: Setting the PST URL as an argument as this does not need to be localized -->
+  Built with the <a href="https://pydata-sphinx-theme.readthedocs.io/en/stable/index.html">PyData Sphinx Theme</a> 0.25.0.
+</p></div>
+      
+    </div>
+  
+</div>
+
+  </footer>
+  </body>
+</html>
