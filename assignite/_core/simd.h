@@ -123,6 +123,12 @@ struct Pack {
         return a;
     }
 
+    friend Pack operator*(Pack a, Pack b)
+    {
+        for (int64_t i = 0; i < lanes; ++i) a.value[i] *= b.value[i];
+        return a;
+    }
+
     friend Pack operator-(Pack a, Pack b)
     {
         for (int64_t i = 0; i < lanes; ++i) a.value[i] -= b.value[i];

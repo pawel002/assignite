@@ -106,8 +106,11 @@ pairwise swap until no swap improves the score. It gets the gains of all
 swaps from the gradient with matrix products, then updates only the rows
 that may contain the next best swap.
 
-**Branch and bound** uses a Gilmore–Lawler lower bound computed with the
-linear assignment solver. Local search starts from the identity permutation
+**Branch and bound** uses a Gilmore–Lawler lower bound, the optimum of a
+linear assignment problem. Solving it stops as soon as the node cannot
+improve on the best solution found so far. Its reduced costs also bound the
+children of the node, which rules out many of them before they are
+evaluated. Local search starts from the identity permutation
 for up to ten unmatched nodes and from the FAQ solution for larger problems.
 Passing `P0` replaces that initialization.
 

@@ -18,7 +18,6 @@
 #include <utility>
 #include <vector>
 
-#include "lap.h"
 #include "simd.h"
 
 namespace assignite::qap {
@@ -58,6 +57,127 @@ inline double min_of(const double* values, int64_t count)
     for (; i < count; ++i) result = std::min(result, values[i]);
     return result;
 }
+
+// Shortest augmenting paths for the tiny assignment problems inside the branch and bound, where
+// setting up the general solver would dominate. Keeps its workspace between calls.
+class SmallAssignment {
+public:
+    explicit SmallAssignment(int64_t max_size)
+        : row_price_(max_size),
+          col_of_(max_size),
+          row_of_(max_size),
+          col_price_(stride(max_size)),
+          distance_(stride(max_size)),
+          previous_(stride(max_size))
+    {
+    }
+
+    // Rows of costs are padded with +inf to whole packs.
+    static int64_t stride(int64_t size) { return (size + simd::lanes - 1) / simd::lanes * simd::lanes; }
+
+    // Finds optimal prices: cost[i][j] >= row_price(i) + col_price(j), with equality in the
+    // optimal assignment, whose cost is the sum of all prices. That sum grows with every step;
+    // the search stops early once it reaches `limit`. Returns the sum.
+    double solve(const double* cost, int64_t size, double limit)
+    {
+        cost_ = cost;
+        stride_ = stride(size);
+        double total = 0;
+
+        // Row reduction, then column reduction.
+        std::fill_n(distance_.begin(), stride_, infinity);
+        for (int64_t i = 0; i < size; ++i) {
+            row_price_[i] = min_of(row(i), size);
+            total += row_price_[i];
+            const Pack price = simd::broadcast(row_price_[i]);
+            for (int64_t j = 0; j < stride_; j += simd::lanes) {
+                simd::update_min(simd::load(row(i) + j) - price, i, &distance_[j], &previous_[j]);
+            }
+        }
+        std::fill_n(col_of_.begin(), size, -1);
+        for (int64_t j = 0; j < size; ++j) {
+            total += distance_[j];
+            col_price_[j] = distance_[j];
+            const int64_t cheapest = previous_[j];
+            row_of_[j] = col_of_[cheapest] < 0 ? cheapest : -1;
+            if (row_of_[j] >= 0) col_of_[cheapest] = j;
+        }
+        for (int64_t i = 0; i < size && total < limit; ++i) {
+            if (col_of_[i] < 0) total += augment(i);
+        }
+        return total;
+    }
+
+    double row_price(int64_t i) const { return row_price_[i]; }
+    double col_price(int64_t j) const { return col_price_[j]; }
+
+private:
+    using Pack = simd::Pack<double>;
+
+    static constexpr double infinity = std::numeric_limits<double>::infinity();
+
+    const double* row(int64_t i) const { return cost_ + i * stride_; }
+
+    // Assigns row `start` along a shortest path; returns the path's length.
+    double augment(int64_t start)
+    {
+        std::fill_n(distance_.begin(), stride_, infinity);
+        scanned_.clear();
+        relax(start, 0);
+        int64_t col = 0;
+        double closest;
+        while (true) {
+            closest = infinity;
+            for (int64_t j = 0; j < stride_; j += simd::lanes) {
+                const double smallest = simd::reduce_min(simd::load(&distance_[j]));
+                if (smallest < closest) {
+                    closest = smallest;
+                    col = j;
+                }
+            }
+            col += simd::find_lane(&distance_[col], closest);
+            if (row_of_[col] < 0) break;
+            scanned_.push_back({col, closest, col_price_[col]});
+            distance_[col] = infinity;
+            col_price_[col] = -infinity;  // drops out of the following relaxations
+            relax(row_of_[col], closest);
+        }
+
+        row_price_[start] += closest;
+        for (const auto& [j, distance, price] : scanned_) {
+            row_price_[row_of_[j]] += closest - distance;
+            col_price_[j] = price - (closest - distance);
+        }
+        while (true) {
+            const int64_t i = previous_[col];
+            row_of_[col] = i;
+            std::swap(col, col_of_[i]);
+            if (i == start) return closest;
+        }
+    }
+
+    void relax(int64_t i, double distance)
+    {
+        const Pack base = simd::broadcast(distance - row_price_[i]);
+        for (int64_t j = 0; j < stride_; j += simd::lanes) {
+            simd::update_min(simd::load(row(i) + j) - simd::load(&col_price_[j]) + base, i, &distance_[j],
+                             &previous_[j]);
+        }
+    }
+
+    struct Scanned {
+        int64_t col;
+        double distance, price;
+    };
+
+    const double* cost_ = nullptr;
+    int64_t stride_ = 0;
+    std::vector<double> row_price_;
+    std::vector<int64_t> col_of_, row_of_;
+    std::vector<double> col_price_, distance_;  // padded to whole packs
+    std::vector<int64_t> previous_;             // the row that reached each column
+    std::vector<Scanned> scanned_;
+};
 
 // The best solution found so far, shared by the threads of a branch and bound.
 class SharedIncumbent {
@@ -185,7 +305,8 @@ public:
           to_value_(n_),
           from_value_(n_),
           perm_(n_),
-          best_perm_(n_)
+          best_perm_(n_),
+          assignment_(n_)
     {
         for (int64_t depth = 0; depth <= n_; ++depth) {
             const int64_t remaining = n_ - depth;
@@ -217,7 +338,9 @@ public:
         prepare_bounds();
         const int64_t depth = descend_prefix(prefix);
         nodes_ = 0;
-        branch(depth, prefix_partial_);
+        std::vector<double> next_bounds(n_);
+        lower_bound(depth, prefix_partial_, next_bounds.data());
+        branch(depth, prefix_partial_, next_bounds.data());
     }
 
     // Lower bound on every permutation that starts with `prefix`.
@@ -225,7 +348,8 @@ public:
     {
         prepare_bounds();
         const int64_t depth = descend_prefix(prefix);
-        return lower_bound(depth, prefix_partial_);
+        std::vector<double> next_bounds(n_);
+        return lower_bound(depth, prefix_partial_, next_bounds.data());
     }
 
     double best_value() const { return best_value_; }
@@ -234,7 +358,7 @@ public:
 
 private:
     // Below this many remaining positions, enumerating is cheaper than bounding.
-    static constexpr int64_t enumerate_below = 6;
+    static constexpr int64_t enumerate_below = 7;
 
     double incumbent() const { return shared_ ? std::min(best_value_, shared_->value()) : best_value_; }
 
@@ -387,18 +511,29 @@ private:
         int64_t choice;
     };
 
-    void branch(int64_t depth, double partial)
+    // `next_bounds[choice]` is a lower bound for placing that choice at `depth`, known from
+    // bounding this node. It rules out many children before any work is spent on them.
+    void branch(int64_t depth, double partial, const double* next_bounds)
     {
         const int64_t remaining = n_ - depth;
         ++nodes_;
-        if (remaining < enumerate_below) return enumerate(depth, partial);
+        if (remaining < enumerate_below) {
+            for (int64_t choice = 0; choice < remaining; ++choice) {
+                if (!can_improve(next_bounds[choice])) continue;
+                const double increase = place(depth, choice);
+                enumerate(depth + 1, partial + increase);
+            }
+            return;
+        }
 
         // Bound every child, then explore the promising ones best first.
         std::vector<Child> children;
         children.reserve(remaining);
+        next_bounds_[depth + 1].resize(remaining * (remaining - 1));
         for (int64_t choice = 0; choice < remaining; ++choice) {
+            if (!can_improve(next_bounds[choice])) continue;
             const double increase = place(depth, choice);
-            const double bound = lower_bound(depth + 1, partial + increase);
+            const double bound = lower_bound(depth + 1, partial + increase, child_bounds(depth, choice));
             if (can_improve(bound)) children.push_back({bound, choice});
         }
         std::sort(children.begin(), children.end(), [](const Child& a, const Child& b) { return a.bound < b.bound; });
@@ -406,8 +541,13 @@ private:
         for (const Child& child : children) {
             if (!can_improve(child.bound)) break;  // Later children have equal or higher bounds.
             const double increase = place(depth, child.choice);
-            branch(depth + 1, partial + increase);
+            branch(depth + 1, partial + increase, child_bounds(depth, child.choice));
         }
+    }
+
+    double* child_bounds(int64_t depth, int64_t choice)
+    {
+        return next_bounds_[depth + 1].data() + choice * (n_ - depth - 1);
     }
 
     // Sorted rows of A over the remaining positions depend only on the depth (the remaining
@@ -435,97 +575,65 @@ private:
             for (int64_t u = 0; u < n_; ++u) order[u] = u;
             std::sort(order, order + n_, [&](int64_t x, int64_t y) { return problem_.b(v, x) > problem_.b(v, y); });
         }
-        available_.assign(n_, false);
-        sorted_b_rows_.resize(n_ * n_);
-        bound_costs_.resize(n_ * n_);
-        bound_row_ind_.resize(n_);
-        bound_col_ind_.resize(n_);
+        available_.assign(n_, 0);
+        sorted_b_.resize((n_ + 1) * SmallAssignment::stride(n_));
+        bound_costs_.resize(n_ * SmallAssignment::stride(n_));
+        next_bounds_.resize(n_ + 1);
     }
 
-    // Tiny bounds need only the LAP cost. Subset DP avoids setting up a
-    // full solver and reconstructing a permutation for each search child.
-    static constexpr int subset_limit = 7;
-
-    double subset_bound(int64_t n) const
-    {
-        constexpr int capacity = 1 << subset_limit;
-        static constexpr auto count = [] {
-            std::array<int, capacity> sizes{};
-            for (int i = 1; i < capacity; ++i) sizes[i] = sizes[i / 2] + (i & 1);
-            return sizes;
-        }();
-
-        // dp[mask] assigns the first count[mask] rows to exactly these columns.
-        double dp[capacity];
-        dp[0] = 0;
-        const int end = 1 << n;
-        for (int mask = 1; mask < end; ++mask) {
-            const double* row = &bound_costs_[(count[mask] - 1) * n];
-            double best = std::numeric_limits<double>::infinity();
-            for (int bits = mask; bits; bits &= bits - 1) {
-                const int bit = bits & -bits;
-                const int col = count[bit - 1];  // number of bits below this column
-                best = std::min(best, dp[mask ^ bit] + row[col]);
-            }
-            dp[mask] = best;
-        }
-        return dp[end - 1];
-    }
-
-    // Gilmore-Lawler bound on the total cost at a node at `depth` (W already built).
-    double lower_bound(int64_t depth, double partial)
+    // Gilmore-Lawler bound on the total cost at a node at `depth` (W already built). If the node
+    // can improve on the incumbent, `next_bounds` receives a bound for each choice at `depth`.
+    double lower_bound(int64_t depth, double partial, double* next_bounds)
     {
         const int64_t remaining = n_ - depth;
         if (remaining == 0) return partial;
+        const std::vector<int64_t>& values = values_[depth];
         if (remaining == 1) {
-            const int64_t v = values_[depth][0];
-            return partial + (weights_[depth][0] + problem_.a(depth, depth) * problem_.b(v, v));
+            next_bounds[0] =
+                partial + (weights_[depth][0] + problem_.a(depth, depth) * problem_.b(values[0], values[0]));
+            return next_bounds[0];
         }
         const int64_t others = remaining - 1;
-        const std::vector<int64_t>& values = values_[depth];
+        const int64_t stride = SmallAssignment::stride(remaining);
 
-        // B's rows over the other remaining values, sorted descending.
-        for (int64_t v : values) available_[v] = true;
+        // B's rows over the other remaining values, sorted descending: sorted_b_[rank][value].
+        for (int64_t v : values) available_[v] = 1;
         for (int64_t j = 0; j < remaining; ++j) {
             const int64_t v = values[j];
-            const int64_t* order = &b_order_[v * n_];
-            double* row = &sorted_b_rows_[j * others];
-            for (int64_t k = 0, filled = 0; filled < others; ++k) {
-                const int64_t u = order[k];
-                if (u != v && available_[u]) row[filled++] = problem_.b(v, u);
+            available_[v] = 0;
+            // Without branches: unavailable values are overwritten by the next one.
+            for (int64_t k = 0, rank = 0; k < n_; ++k) {
+                const int64_t u = b_order_[v * n_ + k];
+                sorted_b_[rank * stride + j] = problem_.b(v, u);
+                rank += available_[u];
             }
+            available_[v] = 1;
         }
-        for (int64_t v : values) available_[v] = false;
+        for (int64_t v : values) available_[v] = 0;
 
-        const std::vector<double>& weights = weights_[depth];
+        const double* weights = weights_[depth].data();
         const double* a_rows = sorted_a_rows_[depth].data();
         for (int64_t i = 0; i < remaining; ++i) {
-            const int64_t p = depth + i;
-            const double* a_row = &a_rows[i * others];
+            const double a_pp = problem_.a(depth + i, depth + i);
+            double* costs = &bound_costs_[i * stride];
+            std::fill_n(costs, stride, std::numeric_limits<double>::infinity());
             for (int64_t j = 0; j < remaining; ++j) {
-                const int64_t v = values[j];
-                const double* b_row = &sorted_b_rows_[j * others];
-                double interaction = 0;
-                for (int64_t k = 0; k < others; ++k) interaction += a_row[k] * b_row[k];
-                bound_costs_[i * remaining + j] =
-                    weights[i * remaining + j] + problem_.a(p, p) * problem_.b(v, v) + interaction;
+                costs[j] = weights[i * remaining + j] + a_pp * problem_.b(values[j], values[j]);
+            }
+            for (int64_t k = 0; k < others; ++k) {
+                const auto a = simd::broadcast(a_rows[i * others + k]);
+                for (int64_t j = 0; j < stride; j += simd::lanes) {
+                    simd::store(costs + j, simd::load(costs + j) + a * simd::load(&sorted_b_[k * stride + j]));
+                }
             }
         }
 
-        // Relax column uniqueness first. Often this already rules out the child.
-        double row_bound = 0;
-        for (int64_t i = 0; i < remaining; ++i) {
-            const double* row = &bound_costs_[i * remaining];
-            row_bound += *std::min_element(row, row + remaining);
+        const double bound = partial + assignment_.solve(bound_costs_.data(), remaining, incumbent() - partial);
+        // Moving the first row to column j costs at least the reduced cost of that entry.
+        for (int64_t j = 0; j < remaining; ++j) {
+            next_bounds[j] = bound + (bound_costs_[j] - assignment_.row_price(0) - assignment_.col_price(j));
         }
-        if (!can_improve(partial + row_bound)) return partial + row_bound;
-
-        if (remaining <= subset_limit) return partial + subset_bound(remaining);
-        solve_linear_sum_assignment(bound_costs_.data(), remaining, remaining, false, bound_row_ind_.data(),
-                                    bound_col_ind_.data());
-        double bound = 0;
-        for (int64_t i = 0; i < remaining; ++i) bound += bound_costs_[i * remaining + bound_col_ind_[i]];
-        return partial + bound;
+        return bound;
     }
 
     const Problem& problem_;
@@ -544,9 +652,10 @@ private:
     // Bounding data (branch and bound only).
     std::vector<std::vector<double>> sorted_a_rows_;  // per depth
     std::vector<int64_t> b_order_;
-    std::vector<bool> available_;
-    std::vector<double> sorted_b_rows_, bound_costs_;
-    std::vector<int64_t> bound_row_ind_, bound_col_ind_;
+    std::vector<int8_t> available_;
+    std::vector<double> sorted_b_, bound_costs_;
+    SmallAssignment assignment_;
+    std::vector<std::vector<double>> next_bounds_;  // per depth: one row for every child
 };
 
 // Prefixes of the first two positions, so threads get enough independent subtrees.
