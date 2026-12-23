@@ -149,9 +149,10 @@ def quadratic_assignment(A, B, method="faq", options=None):
 
     FAQ updates its gradient from the new permutation matrix ``Q``. When
     only ``k`` positions change, the update costs ``O(k n^2)``. The two
-    gradients determine the step size. Successive linear assignment
-    subproblems reuse column prices. Tie-breaking and rounding can change
-    the sequence of iterations compared with SciPy.
+    gradients determine the step size. Each linear assignment subproblem
+    starts from the column prices and the assignment of the previous one.
+    Tie-breaking and rounding can change the sequence of iterations
+    compared with SciPy.
 
     References
     ----------
@@ -542,7 +543,7 @@ def _faq(
     vertex_gradient = _VertexGradient(A, B)
 
     first = None
-    prices = np.zeros(m)
+    prices, cols = np.zeros(m), np.arange(m)
     if isinstance(P0, str) and P0 == "barycenter":
         P = np.full((m, m), 1.0 / m)
         gradient, first = _barycenter(A, B, L, prices=prices)
@@ -561,7 +562,7 @@ def _faq(
         if n_iter == 1 and first is not None:
             cols = first
         else:
-            cols = _lap_cpp.linear_sum_assignment_warm(gradient, False, prices)
+            cols = _lap_cpp.linear_sum_assignment_warm(gradient, False, prices, cols)
         gradient_at_q = vertex_gradient.update(cols)
         if L is not None:
             gradient_at_q = gradient_at_q + L
@@ -638,11 +639,11 @@ def _alternating(
         cost_s = rows_side.update(t)
         if half_L is not None:
             cost_s = cost_s + half_L
-        s = _lap_cpp.linear_sum_assignment_warm(cost_s, False, prices_s)
+        s = _lap_cpp.linear_sum_assignment_warm(cost_s, False, prices_s, s)
         cost_t = cols_side.update(s)
         if half_L is not None:
             cost_t = cost_t + half_L
-        t = _lap_cpp.linear_sum_assignment_warm(cost_t, False, prices_t)
+        t = _lap_cpp.linear_sum_assignment_warm(cost_t, False, prices_t, t)
         value = cost_t[indices, t].sum()
         if half_L is not None:
             value += 0.5 * L[indices, s].sum()

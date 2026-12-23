@@ -395,3 +395,23 @@ def test_unaligned_and_byte_swapped_costs(dtype):
     expected = linear_sum_assignment(cost.copy())
     assert_array_equal(linear_sum_assignment(cost), expected)
     assert_array_equal(linear_sum_assignment(cost.astype(cost.dtype.newbyteorder())), expected)
+
+
+@pytest.mark.parametrize("n", [1, 7, 60, 300])
+@pytest.mark.parametrize("scale", [0, 1, 100])
+def test_warm_start_from_any_prices(n, scale):
+    # Bad starting prices and partners may cost time, but must not change the optimum.
+    from assignite import _lap_cpp
+
+    rng = np.random.default_rng(n)
+    prices, previous = rng.normal(0, 1, n) * scale, rng.permutation(n)
+    for high in [3, 1000]:
+        cost = rng.integers(0, high, (n, n)).astype(float)
+        rows, cols = linear_sum_assignment(cost)
+        warm = _lap_cpp.linear_sum_assignment_warm(cost, False, prices, previous)
+        assert_array_equal(np.sort(warm), rows)
+        assert cost[rows, warm].sum() == cost[rows, cols].sum()
+        # `prices` now holds optimal ones: every row gets one of its cheapest columns.
+        reduced = cost - prices
+        assert_allclose(reduced[rows, warm], reduced.min(axis=1), atol=1e-9)
+        previous = warm

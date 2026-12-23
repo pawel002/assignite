@@ -53,9 +53,10 @@ using Matrix = py::array_t<double, py::array::c_style>;
 using Vector = py::array_t<double, py::array::c_style>;
 using Indices = py::array_t<int64_t, py::array::c_style>;
 
-// LAP on a square float64 matrix, warm-started from `prices`, which receives the optimal ones.
+// LAP on a square float64 matrix, warm-started from the column prices and the assignment of a
+// similar one. `prices` receives the optimal prices.
 // Internal: used by the QAP solvers, which validate their inputs.
-Indices linear_sum_assignment_warm(const Matrix& cost, bool maximize, Vector prices)
+Indices linear_sum_assignment_warm(const Matrix& cost, bool maximize, Vector prices, const Indices& previous)
 {
     const int64_t n = cost.shape(0);
     Indices row_ind(n), col_ind(n);
@@ -63,6 +64,7 @@ Indices linear_sum_assignment_warm(const Matrix& cost, bool maximize, Vector pri
     int64_t* row_ptr = row_ind.mutable_data();
     int64_t* col_ptr = col_ind.mutable_data();
     double* prices_ptr = prices.mutable_data();
+    std::copy_n(previous.data(), n, col_ptr);
     assignite::LapStatus status;
     {
         py::gil_scoped_release release;
@@ -85,5 +87,5 @@ PYBIND11_MODULE(_lap_cpp, m, py::mod_gil_not_used())
     // noconvert() makes a wrong dtype or layout an error instead of a silent copy, which would
     // lose the updated prices.
     m.def("linear_sum_assignment_warm", &linear_sum_assignment_warm, py::arg("cost").noconvert(), py::arg("maximize"),
-          py::arg("prices").noconvert());
+          py::arg("prices").noconvert(), py::arg("previous").noconvert());
 }

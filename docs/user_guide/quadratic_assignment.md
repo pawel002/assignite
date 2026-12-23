@@ -95,8 +95,9 @@ shared_edges = best.fun // 2  # Each undirected edge contributes twice.
 ## How the methods work
 
 **FAQ** relaxes the permutation to a doubly stochastic matrix. It updates
-the gradient incrementally and reuses column prices across successive
-linear assignment problems. The gradients determine the step size.
+the gradient incrementally. Each linear assignment problem starts from the
+column prices and the assignment of the previous one. The gradients
+determine the step size.
 
 **The alternating algorithm** fixes one side of a bilinear relaxation and
 solves for the other. By default, a local search then tries pairwise swaps

@@ -60,19 +60,20 @@ public:
         std::iota(all_packs_.begin(), all_packs_.end(), 0);
     }
 
-    // Starts from these column prices instead of column reduction (square problems only).
-    // Prices from a similar, previously solved problem make the solve much cheaper.
-    void start_from_prices(const Cost* prices) { initial_prices_ = prices; }
+    // Bases the column reduction on the solution of a similar problem (square problems only),
+    // which makes the solve much cheaper: its column prices, and the partner of every row.
+    void start_from(const Cost* prices, const int64_t* partners)
+    {
+        initial_prices_ = prices;
+        initial_partners_ = partners;
+    }
 
     // Returns false if no assignment with finite cost exists.
     bool solve(int64_t assigned, const int64_t* columns)
     {
         std::vector<int64_t> free_rows;
         free_rows.reserve(num_rows_);
-        if (initial_prices_ && num_rows_ == num_cols_) {
-            std::copy(initial_prices_, initial_prices_ + num_cols_, column_price_.begin());
-            for (int64_t row = 0; row < num_rows_; ++row) free_rows.push_back(row);
-        } else if (num_rows_ == num_cols_) {
+        if (num_rows_ == num_cols_) {
             if (!reduce_columns(free_rows)) return false;
         } else {
             // Distinct row minima are optimal at zero prices. They can still be displaced.
@@ -127,12 +128,27 @@ private:
         std::fill(column_price_.begin(), column_price_.begin() + num_cols_, infinity);
         for (int64_t row = 0; row < num_rows_; ++row) {
             const Cost* costs = row_costs(row);
-            for (int64_t col = 0; col < row_stride_; col += simd::lanes) {
-                simd::update_min(simd::load(costs + col), static_cast<simd::Index<Cost>>(row), &column_price_[col],
-                                 &cheapest_row[col]);
+            // With starting prices, compare the rows by how much each column exceeds the row's
+            // cheapest one. This carries the prices over to costs that have changed since.
+            Cost offset = 0;
+            if (initial_prices_) {
+                Pack smallest = simd::broadcast(infinity);
+                for (int64_t col = 0; col < row_stride_; col += simd::lanes) {
+                    smallest = simd::min(smallest, simd::load(costs + col) - simd::load(&initial_prices_[col]));
+                }
+                offset = simd::reduce_min(smallest);
+                if (offset == infinity) return false;
             }
-            // Prefer a diagonal entry on ties, so a constant matrix yields the identity.
-            if (costs[row] == column_price_[row]) cheapest_row[row] = static_cast<simd::Index<Cost>>(row);
+            const Pack offset_pack = simd::broadcast(offset);
+            for (int64_t col = 0; col < row_stride_; col += simd::lanes) {
+                simd::update_min(simd::load(costs + col) - offset_pack, static_cast<simd::Index<Cost>>(row),
+                                 &column_price_[col], &cheapest_row[col]);
+            }
+            // Break ties in favor of the previous assignment, or of the diagonal, so that a constant
+            // matrix yields the identity.
+            const int64_t partner = initial_partners_ ? initial_partners_[row] : row;
+            if (costs[partner] - offset == column_price_[partner])
+                cheapest_row[partner] = static_cast<simd::Index<Cost>>(row);
         }
 
         std::vector<bool> owns_one_column(num_rows_, true);
@@ -153,11 +169,11 @@ private:
                 continue;
             }
             if (!owns_one_column[row]) continue;
-            // The row's own column has a reduced cost of 0, which is the smallest possible.
+            // No column has a smaller reduced cost than the row's own one.
             Cost best, runner_up;
             int64_t best_col, second_col;
-            find_two_cheapest(row, true, best, best_col, runner_up, second_col);
-            if (runner_up != infinity) column_price_[own_col] -= runner_up;
+            find_two_cheapest(row, !initial_prices_, best, best_col, runner_up, second_col);
+            if (runner_up != infinity) column_price_[own_col] -= runner_up - best;
         }
         return true;
     }
@@ -276,6 +292,7 @@ private:
         const int64_t num_free = static_cast<int64_t>(free_rows.size());
         const int64_t budget = epsilon > 0 ? num_rows_ * 6 : row_reduction_budget * num_free;
         int64_t next = 0, num_still_free = 0, scans = 0;
+        // Starting prices leave too few scans per row for shortlists to pay off, too.
         const bool use_shortlist = epsilon == 0 && num_rows_ == num_cols_ && !initial_prices_;
 
         while (next < num_free) {
@@ -555,6 +572,7 @@ private:
 
     const Cost* cost_;
     const Cost* initial_prices_ = nullptr;
+    const int64_t* initial_partners_ = nullptr;
     int64_t num_rows_, num_cols_, row_stride_;
 
     // Padded to row_stride_ so the vectorized loops need no tail handling.
@@ -673,12 +691,14 @@ void copy_costs(const Cost* cost, int64_t num_rows, int64_t num_cols, bool trans
 // `prices` (square problems only, may be null) warm-starts the solver: it is read as the
 // starting column prices and overwritten with the optimal ones. When solving a sequence of
 // similar problems with the same `maximize`, passing the same buffer each time saves work.
+// `col_ind` must then hold the previous assignment (any permutation the first time).
 template <typename Cost>
 LapStatus solve_linear_sum_assignment(const Cost* cost, int64_t num_rows, int64_t num_cols, bool maximize,
                                       int64_t* row_ind, int64_t* col_ind, Cost* prices = nullptr)
 {
     if (num_rows == 0 || num_cols == 0) return LapStatus::ok;
-    if (contains_invalid(cost, num_rows * num_cols, maximize)) return LapStatus::invalid;
+    // Repeated solves come from the QAP methods, which have validated their inputs.
+    if (!prices && contains_invalid(cost, num_rows * num_cols, maximize)) return LapStatus::invalid;
 
     // The solver minimizes, needs rows <= columns and a row stride padded to whole packs.
     const bool transpose = num_rows > num_cols;
@@ -705,7 +725,7 @@ LapStatus solve_linear_sum_assignment(const Cost* cost, int64_t num_rows, int64_
 
     LapSolver<Cost> solver(matrix, rows, cols, stride);
     const bool warm_start = prices && num_rows == num_cols;
-    if (warm_start) solver.start_from_prices(prices);
+    if (warm_start) solver.start_from(prices, col_ind);
     if (!solver.solve(assigned, col_ind)) return LapStatus::infeasible;
     if (warm_start) std::copy(solver.prices(), solver.prices() + cols, prices);
     const std::vector<int64_t>& column_of_row = solver.column_of_row();
