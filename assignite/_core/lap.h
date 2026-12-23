@@ -274,7 +274,7 @@ private:
     bool reduce_rows(std::vector<int64_t>& free_rows, Cost epsilon = 0)
     {
         const int64_t num_free = static_cast<int64_t>(free_rows.size());
-        const int64_t budget = epsilon > 0 ? num_rows_ * 4 : row_reduction_budget * num_free;
+        const int64_t budget = epsilon > 0 ? num_rows_ * 6 : row_reduction_budget * num_free;
         int64_t next = 0, num_still_free = 0, scans = 0;
         const bool use_shortlist = epsilon == 0 && num_rows_ == num_cols_ && !initial_prices_;
 
