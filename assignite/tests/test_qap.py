@@ -608,6 +608,51 @@ def test_branch_and_bound_partial_match(maximize):
     assert_allclose(res.fun, exhaustive(A, B, maximize, seeds))
 
 
+def symmetric_matrix(kind, n):
+    x, y = np.divmod(np.arange(n), 3 if n % 3 == 0 else 2)
+    index = np.arange(n)
+    return {
+        "grid": abs(x[:, None] - x) + abs(y[:, None] - y),
+        "cycle": np.isin((index[:, None] - index) % n, [1, n - 1]).astype(int),
+        "directed cycle": ((index[:, None] - index) % n == 1).astype(int),
+        "complete": 3 * (1 - np.eye(n, dtype=int)),
+    }[kind]
+
+
+@pytest.mark.parametrize("kind", ["grid", "cycle", "directed cycle", "complete"])
+@pytest.mark.parametrize("both", [False, True])
+@pytest.mark.parametrize("fixed", [0, 1])
+@pytest.mark.parametrize("maximize", [False, True])
+def test_branch_and_bound_with_symmetry(kind, both, fixed, maximize):
+    # Skipping equivalent branches must not lose the optimum, whichever matrix is symmetric and
+    # also when a fixed pair breaks some of the symmetry.
+    rng = np.random.default_rng(5)
+    n = 8 + fixed
+    A = symmetric_matrix(kind, n)
+    B = symmetric_matrix("grid", n) if both else rng.integers(0, 10, (n, n))
+    options = {"maximize": maximize}
+    if fixed:
+        options["partial_match"] = [[2, 5]]
+    for first, second in [(A, B), (B, A)]:
+        expected = quadratic_assignment(first, second, method="bf", options=options)
+        res = quadratic_assignment(first, second, method="bb", options=options)
+        assert res.fun == expected.fun
+        assert objective(first, second, res.col_ind) == res.fun
+
+
+def test_value_symmetries():
+    from assignite import _qap_cpp
+
+    grid = symmetric_matrix("grid", 6).astype(float)  # 2 x 3: two reflections and a rotation
+    symmetries = _qap_cpp.value_symmetries(grid, None)
+    assert len(symmetries) == 3
+    for relabeling in symmetries:
+        assert_array_equal(grid[np.ix_(relabeling, relabeling)], grid)
+    # Linear costs that differ between all values rule out every symmetry.
+    linear = np.tile(np.arange(6.0), (6, 1))
+    assert len(_qap_cpp.value_symmetries(grid, linear)) == 0
+
+
 def test_branch_and_bound_beyond_brute_force():
     # n = 13 has 6 billion permutations; branch and bound must still finish quickly and match
     # the best of many heuristic restarts or beat it.

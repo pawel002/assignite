@@ -179,6 +179,79 @@ private:
     std::vector<Scanned> scanned_;
 };
 
+// Finds relabelings of the values that change neither B nor the linear term, such as reflections
+// of a grid: B[g[u]][g[v]] = B[u][v] and L[i][g[v]] = L[i][v]. Applying one to a permutation
+// keeps its objective. The search is limited, so it may miss some.
+class SymmetryFinder {
+public:
+    explicit SymmetryFinder(const Problem& problem) : problem_(problem), n_(problem.n), image_(n_), used_(n_, 0)
+    {
+        for (int64_t v = 0; v < n_; ++v) signatures_.push_back(signature(v));
+    }
+
+    // All symmetries found except the identity, one after another.
+    std::vector<int64_t> find()
+    {
+        extend(0);
+        return found_;
+    }
+
+private:
+    static constexpr int64_t max_symmetries = 2000, max_steps = 200000;
+
+    // Equal for values that a symmetry can exchange.
+    std::vector<double> signature(int64_t v) const
+    {
+        std::vector<double> out, in, result{problem_.b(v, v)};
+        for (int64_t u = 0; u < n_; ++u) {
+            out.push_back(problem_.b(v, u));
+            in.push_back(problem_.b(u, v));
+            result.push_back(problem_.linear(u, v));
+        }
+        std::sort(out.begin(), out.end());
+        std::sort(in.begin(), in.end());
+        result.insert(result.end(), out.begin(), out.end());
+        result.insert(result.end(), in.begin(), in.end());
+        return result;
+    }
+
+    // Tries every image of value v that agrees with the images of the smaller values.
+    void extend(int64_t v)
+    {
+        if (static_cast<int64_t>(found_.size()) >= max_symmetries * n_ || steps_ > max_steps) return;
+        if (v == n_) {
+            bool identity = true;
+            for (int64_t u = 0; u < n_; ++u) identity &= image_[u] == u;
+            if (!identity) found_.insert(found_.end(), image_.begin(), image_.end());
+            return;
+        }
+        for (int64_t w = 0; w < n_; ++w) {
+            if (used_[w] || signatures_[w] != signatures_[v] || !consistent(v, w)) continue;
+            image_[v] = w;
+            used_[w] = 1;
+            extend(v + 1);
+            used_[w] = 0;
+        }
+    }
+
+    bool consistent(int64_t v, int64_t w)
+    {
+        for (int64_t u = 0; u < v; ++u) {
+            ++steps_;
+            if (problem_.b(u, v) != problem_.b(image_[u], w) || problem_.b(v, u) != problem_.b(w, image_[u]))
+                return false;
+        }
+        return true;
+    }
+
+    const Problem& problem_;
+    int64_t n_;
+    int64_t steps_ = 0;
+    std::vector<std::vector<double>> signatures_;
+    std::vector<int64_t> image_, found_;
+    std::vector<char> used_;
+};
+
 // The best solution found so far, shared by the threads of a branch and bound.
 class SharedIncumbent {
 public:
@@ -295,7 +368,9 @@ private:
 // over those costs.
 class TreeSearch {
 public:
-    TreeSearch(const Problem& problem, const TailScores& tail_scores, SharedIncumbent* shared = nullptr)
+    // `symmetries` holds relabelings of the values, n entries each (see SymmetryFinder).
+    TreeSearch(const Problem& problem, const TailScores& tail_scores, SharedIncumbent* shared = nullptr,
+               const std::vector<int64_t>& symmetries = {})
         : problem_(problem),
           tail_scores_(tail_scores),
           n_(problem.n),
@@ -306,13 +381,17 @@ public:
           from_value_(n_),
           perm_(n_),
           best_perm_(n_),
-          assignment_(n_)
+          assignment_(n_),
+          symmetries_(symmetries),
+          active_(n_ + 1)
     {
         for (int64_t depth = 0; depth <= n_; ++depth) {
             const int64_t remaining = n_ - depth;
             weights_[depth].resize(remaining * remaining);
             values_[depth].resize(remaining);
         }
+        for (size_t start = 0; start < symmetries_.size(); start += n_)
+            active_[0].push_back(static_cast<int64_t>(start));
     }
 
     // Starts from a known solution, so only strictly better ones are reported.
@@ -337,10 +416,21 @@ public:
     {
         prepare_bounds();
         const int64_t depth = descend_prefix(prefix);
+        for (int64_t d = 0; d < depth; ++d) keep_symmetries_fixing(d, prefix[d]);
         nodes_ = 0;
         std::vector<double> next_bounds(n_);
         lower_bound(depth, prefix_partial_, next_bounds.data());
         branch(depth, prefix_partial_, next_bounds.data());
+    }
+
+    // True if a symmetry maps `prefix` to one that is searched instead.
+    bool is_redundant(const std::vector<int64_t>& prefix)
+    {
+        for (int64_t depth = 0; depth < static_cast<int64_t>(prefix.size()); ++depth) {
+            if (is_redundant(depth, prefix[depth])) return true;
+            keep_symmetries_fixing(depth, prefix[depth]);
+        }
+        return false;
     }
 
     // Lower bound on every permutation that starts with `prefix`.
@@ -519,7 +609,7 @@ private:
         ++nodes_;
         if (remaining < enumerate_below) {
             for (int64_t choice = 0; choice < remaining; ++choice) {
-                if (!can_improve(next_bounds[choice])) continue;
+                if (!can_improve(next_bounds[choice]) || is_redundant(depth, values_[depth][choice])) continue;
                 const double increase = place(depth, choice);
                 enumerate(depth + 1, partial + increase);
             }
@@ -531,7 +621,7 @@ private:
         children.reserve(remaining);
         next_bounds_[depth + 1].resize(remaining * (remaining - 1));
         for (int64_t choice = 0; choice < remaining; ++choice) {
-            if (!can_improve(next_bounds[choice])) continue;
+            if (!can_improve(next_bounds[choice]) || is_redundant(depth, values_[depth][choice])) continue;
             const double increase = place(depth, choice);
             const double bound = lower_bound(depth + 1, partial + increase, child_bounds(depth, choice));
             if (can_improve(bound)) children.push_back({bound, choice});
@@ -541,7 +631,27 @@ private:
         for (const Child& child : children) {
             if (!can_improve(child.bound)) break;  // Later children have equal or higher bounds.
             const double increase = place(depth, child.choice);
+            keep_symmetries_fixing(depth, perm_[depth]);
             branch(depth + 1, partial + increase, child_bounds(depth, child.choice));
+        }
+    }
+
+    // Symmetries that fix every value placed so far map the subtrees of a node to each other. A
+    // choice is skipped if one of them maps it to a smaller value. Following such steps always
+    // ends at a choice that is not skipped and has the same best objective.
+    bool is_redundant(int64_t depth, int64_t value) const
+    {
+        for (int64_t start : active_[depth]) {
+            if (symmetries_[start + value] < value) return true;
+        }
+        return false;
+    }
+
+    void keep_symmetries_fixing(int64_t depth, int64_t value)
+    {
+        active_[depth + 1].clear();
+        for (int64_t start : active_[depth]) {
+            if (symmetries_[start + value] == value) active_[depth + 1].push_back(start);
         }
     }
 
@@ -656,6 +766,10 @@ private:
     std::vector<double> sorted_b_, bound_costs_;
     SmallAssignment assignment_;
     std::vector<std::vector<double>> next_bounds_;  // per depth: one row for every child
+
+    // Symmetries of the values (branch and bound only).
+    std::vector<int64_t> symmetries_;
+    std::vector<std::vector<int64_t>> active_;  // per depth: where those fixing all placed values start
 };
 
 // Prefixes of the first two positions, so threads get enough independent subtrees.
@@ -674,14 +788,13 @@ inline std::vector<std::vector<int64_t>> two_position_prefixes(int64_t n)
     return prefixes;
 }
 
-// Each worker owns a search workspace and reuses it across independent prefixes.
+// Runs `work(search, task)` for tasks 0..num_tasks-1. Each thread works on its own copy of `prepared`.
 template <typename Work>
-void run_tasks(const Problem& problem, const TailScores& tail_scores, SharedIncumbent* shared, int64_t num_tasks,
-               int num_threads, Work&& work)
+void run_tasks(const TreeSearch& prepared, int64_t num_tasks, int num_threads, Work&& work)
 {
     std::atomic<int64_t> next_task{0};
     auto worker = [&] {
-        TreeSearch search(problem, tail_scores, shared);
+        TreeSearch search = prepared;
         for (int64_t task = next_task++; task < num_tasks; task = next_task++) work(search, task);
     };
     num_threads = static_cast<int>(std::max<int64_t>(1, std::min<int64_t>(num_threads, num_tasks)));
@@ -702,7 +815,7 @@ inline double brute_force(const Problem& problem, int64_t* best_perm, int num_th
     std::vector<std::vector<int64_t>> task_perm(num_tasks);
 
     const TailScores tail_scores(problem);
-    run_tasks(problem, tail_scores, nullptr, num_tasks, num_threads, [&](TreeSearch& search, int64_t task) {
+    run_tasks(TreeSearch(problem, tail_scores), num_tasks, num_threads, [&](TreeSearch& search, int64_t task) {
         search.enumerate_from(prefixes[task]);
         task_value[task] = search.best_value();
         task_perm[task] = search.best_perm();
@@ -716,9 +829,11 @@ inline double brute_force(const Problem& problem, int64_t* best_perm, int num_th
 
 // Exact minimum by branch and bound, starting from the solution in `best_perm` (e.g. from a
 // heuristic), which is overwritten only by a strictly better one. Subtrees below the first two
-// positions are explored in order of their bounds, in parallel, sharing the incumbent.
+// positions are explored in order of their bounds, in parallel, sharing the incumbent. Of the
+// subtrees that `symmetries` of the values map to each other, only one is explored.
 // Returns the optimum; `nodes` receives the number of branching nodes visited.
-inline double branch_and_bound(const Problem& problem, int64_t* best_perm, int num_threads, int64_t& nodes)
+inline double branch_and_bound(const Problem& problem, const std::vector<int64_t>& symmetries, int64_t* best_perm,
+                               int num_threads, int64_t& nodes)
 {
     const int64_t n = problem.n;
     const double initial_value = objective(problem, best_perm);
@@ -727,12 +842,11 @@ inline double branch_and_bound(const Problem& problem, int64_t* best_perm, int n
     const TailScores tail_scores(problem);
     const auto prefixes = two_position_prefixes(n);
     std::vector<std::pair<double, int64_t>> order;
-    {
-        TreeSearch search(problem, tail_scores, &incumbent);
-        for (int64_t task = 0; task < static_cast<int64_t>(prefixes.size()); ++task) {
-            const double bound = search.prefix_bound(prefixes[task]);
-            if (bound < initial_value) order.emplace_back(bound, task);
-        }
+    TreeSearch prepared(problem, tail_scores, &incumbent, symmetries);
+    for (int64_t task = 0; task < static_cast<int64_t>(prefixes.size()); ++task) {
+        if (prepared.is_redundant(prefixes[task])) continue;
+        const double bound = prepared.prefix_bound(prefixes[task]);
+        if (bound < initial_value) order.emplace_back(bound, task);
     }
     nodes = 0;
     if (order.empty()) return initial_value;
@@ -742,7 +856,7 @@ inline double branch_and_bound(const Problem& problem, int64_t* best_perm, int n
     std::vector<std::vector<int64_t>> task_perm(num_tasks);
     std::vector<int64_t> task_nodes(num_tasks, 0);
 
-    run_tasks(problem, tail_scores, &incumbent, num_tasks, num_threads, [&](TreeSearch& search, int64_t task) {
+    run_tasks(prepared, num_tasks, num_threads, [&](TreeSearch& search, int64_t task) {
         const auto [bound, prefix] = order[task];
         if (bound >= incumbent.value()) return;
         search.set_incumbent(best_perm, initial_value);

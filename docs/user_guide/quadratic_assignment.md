@@ -110,7 +110,9 @@ that may contain the next best swap.
 linear assignment problem. Solving it stops as soon as the node cannot
 improve on the best solution found so far. Its reduced costs also bound the
 children of the node, which rules out many of them before they are
-evaluated. Local search starts from the identity permutation
+evaluated. When relabeling the nodes of A or B leaves the matrix unchanged,
+as reflecting a grid does for its distances, the search explores only one
+of the equivalent branches. Local search starts from the identity permutation
 for up to ten unmatched nodes and from the FAQ solution for larger problems.
 Passing `P0` replaces that initialization.
 

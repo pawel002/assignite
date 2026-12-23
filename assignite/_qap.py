@@ -56,7 +56,8 @@ def quadratic_assignment(A, B, method="faq", options=None):
             Brute force enumerates all permutations of the unmatched nodes.
             See Notes for the numerical limits of both exact search methods.
         ``"bb"``
-            Branch and bound prunes with the Gilmore-Lawler bound. By default,
+            Branch and bound prunes with the Gilmore-Lawler bound and skips
+            branches that are equivalent by symmetry of ``A`` or ``B``. By default,
             local search starts from the identity permutation for up to ten
             unmatched nodes and the FAQ solution for larger problems.
     options : dict, optional
@@ -766,19 +767,35 @@ def _branch_and_bound(
             perm = np.searchsorted(problem.nonseed_B, start[problem.nonseed_A]).astype(np.int64)
         _local_search(problem.A, problem.B, problem.L, perm)
 
-    A, L = problem.A, problem.L
+    A, B, L = problem.A, problem.B, problem.L
     if m < 8:
-        _, nodes = _qap_cpp.branch_and_bound(A, problem.B, L, perm, workers)
-    else:
-        # Fix positions with unusually strong or weak interactions early
-        # so the remaining assignment bounds can prune more branches.
-        order = _branch_order(A)
-        start = perm[order]
-        _, nodes = _qap_cpp.branch_and_bound(
-            A[np.ix_(order, order)], problem.B, None if L is None else L[order], start, workers
-        )
-        perm[order] = start
-    return problem.result(perm, nodes)
+        symmetries = np.empty((0, m), dtype=np.int64)
+        _, nodes = _qap_cpp.branch_and_bound(A, B, L, symmetries, perm, workers)
+        return problem.result(perm, nodes)
+
+    # The search skips equivalent values, so the more symmetric matrix belongs in the role of B.
+    # Swapping the roles of A and B inverts the permutation.
+    Lt = None if L is None else np.ascontiguousarray(L.T)
+    symmetries, other = _qap_cpp.value_symmetries(B, L), _qap_cpp.value_symmetries(A, Lt)
+    swap = _distinct_values(other) < _distinct_values(symmetries)
+    if swap:
+        A, B, L, symmetries, perm = B, A, Lt, other, np.argsort(perm)
+
+    # Fix positions with unusually strong or weak interactions early
+    # so the remaining assignment bounds can prune more branches.
+    order = _branch_order(A)
+    start = perm[order]
+    _, nodes = _qap_cpp.branch_and_bound(
+        A[np.ix_(order, order)], B, None if L is None else L[order], symmetries, start, workers
+    )
+    perm[order] = start
+    return problem.result(np.argsort(perm) if swap else perm, nodes)
+
+
+def _distinct_values(symmetries):
+    """Number of values that no symmetry maps to a smaller one."""
+    m = symmetries.shape[1]
+    return np.count_nonzero(symmetries.min(axis=0, initial=m) >= np.arange(m))
 
 
 def _branch_order(A):
