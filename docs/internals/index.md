@@ -79,9 +79,10 @@ The table compares assignite with SciPy 1.18 on random inputs.
 (about-the-numbers)=
 ## About the numbers
 
-All measurements in this section come from an Apple M4 with Clang 21 and
-NumPy built on Accelerate, in December 2026. Unless a page says otherwise,
-timings of single techniques measure the C++ kernel on one thread. To see
+Unless they name another machine, measurements in this section come from an
+Apple M4 with Clang 21 and NumPy built on Accelerate, in December 2026. Unless
+a page says otherwise, timings of single techniques measure the C++ kernel on
+one thread. To see
 what a technique contributes, it was switched off in a copy of the source
 and everything else was left in place.
 
