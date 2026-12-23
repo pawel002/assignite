@@ -12,12 +12,15 @@ holds eight numbers. `simd.h` defines it together with a handful of
 operations: load, store, broadcast, arithmetic, element-wise minimum and
 maximum, and the minimum of a pack.
 
-GCC and Clang provide vector types as a language extension, and `Pack<T>` is
-one of those. The compiler maps it to the registers of the target. With two
-doubles per register, on ARM and on x86-64 without extensions, a pack of
-doubles takes four registers. Other compilers get a plain array with loops
-over eight entries, which does the same calculations and leaves
-vectorization to the optimizer. There are no intrinsics and no assembly.
+GCC and Clang provide vector types as a language extension. With Clang,
+`Pack<T>` is one of those, eight entries wide, and the compiler splits it over
+the registers of the target. GCC only does this well for additions and
+multiplications. It turns a minimum or a select on a vector wider than a
+register into one scalar operation per entry. For GCC, `Pack<T>` is therefore
+an array of register-sized vectors: four vectors of two doubles on ARM and on
+x86-64 without extensions. Other compilers use the same array with single
+numbers as its elements and leave vectorization to the optimizer. There are no
+intrinsics and no assembly.
 
 **Why eight** when a register holds two? A minimum has a latency of a few
 cycles, but the processor can start several of them per cycle. With a single
@@ -100,7 +103,7 @@ them without conversion:
 ```{literalinclude} ../../assignite/_core/simd.h
 :language: cpp
 :start-at: "// Updates running minima and the owners"
-:end-before: "#else  // Portable fallback."
+:end-before: "#else  // A pack as an array of parts."
 ```
 
 ## Working with the cache
