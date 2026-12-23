@@ -157,6 +157,13 @@
 </li>
 
 
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../internals/index.html">
+    Inside the solvers
+  </a>
+</li>
+
+
 <li class="nav-item current active">
   <a class="nav-link nav-internal" href="../api.html">
     API reference
@@ -295,6 +302,13 @@
 <li class="nav-item ">
   <a class="nav-link nav-internal" href="../user_guide/index.html">
     User guide
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../internals/index.html">
+    Inside the solvers
   </a>
 </li>
 
@@ -508,7 +522,9 @@ versa.</p>
 <p>The solver follows the Jonker-Volgenant algorithm <a class="reference internal" href="#r4ebd621f98ae-2" id="id2">[2]</a>: column reduction
 (square matrices only) and augmenting row reduction assign most rows
 cheaply, and the remaining rows are assigned along shortest augmenting
-paths, as in <a class="reference internal" href="#r4ebd621f98ae-3" id="id3">[3]</a>. The shortest path search is vectorized with SIMD.</p>
+paths, as in <a class="reference internal" href="#r4ebd621f98ae-3" id="id3">[3]</a>. The search is vectorized with SIMD. For each row it
+keeps a shortlist of the cheapest columns and a lower bound on the others,
+and reads the full row only when the bound does not rule them out.</p>
 <p>The solver uses single precision for <code class="docutils literal notranslate"><span class="pre">float32</span></code> input and converts
 other supported inputs to <code class="docutils literal notranslate"><span class="pre">float64</span></code>. Rounding during the search can
 change the selected assignment, especially for costs of very different

@@ -158,6 +158,13 @@
 
 
 <li class="nav-item ">
+  <a class="nav-link nav-internal" href="../internals/index.html">
+    Inside the solvers
+  </a>
+</li>
+
+
+<li class="nav-item ">
   <a class="nav-link nav-internal" href="../api.html">
     API reference
   </a>
@@ -295,6 +302,13 @@
 <li class="nav-item current active">
   <a class="nav-link nav-internal" href="index.html">
     User guide
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../internals/index.html">
+    Inside the solvers
   </a>
 </li>
 
@@ -531,8 +545,14 @@ Different solvers may return different column indices.</p>
 <h2>Performance<a class="headerlink" href="#performance" title="Link to this heading">#</a></h2>
 <p>The Jonker–Volgenant solver uses column reduction for square matrices and
 augmenting row reduction for both square and rectangular matrices. It
-vectorizes the search for shortest augmenting paths. Performance depends
-on matrix shape, dtype, cost distribution and hardware. Run the
+vectorizes the search for shortest augmenting paths. Each row keeps a
+shortlist of its cheapest columns and a lower bound on the others, so most
+search steps read a small part of the row. The result stays exact because
+the solver reads the rest whenever the bound does not rule it out. This
+helps most on large matrices. When many columns cost nearly the same, the
+search falls back to full rows. <a class="reference internal" href="../internals/linear_assignment.html"><span class="std std-doc">Inside the solvers</span></a>
+explains each step in depth.</p>
+<p>Performance depends on matrix shape, dtype, cost distribution and hardware. Run the
 <a class="reference external" href="https://github.com/pawel002/assignite/blob/main/CONTRIBUTING.md#community-benchmarks">community benchmarks</a>
 to compare assignite with SciPy and share your results.</p>
 </section>

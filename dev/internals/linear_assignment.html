@@ -1,0 +1,1016 @@
+<!DOCTYPE html>
+
+
+<html lang="en" data-content_root="../" >
+
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+    <title>Linear assignment &#8212; assignite</title>
+  
+  
+  
+  <script data-cfasync="false">
+    document.documentElement.dataset.mode = localStorage.getItem("mode") || "";
+    document.documentElement.dataset.theme = localStorage.getItem("theme") || "";
+  </script>
+  <!--
+    this give us a css class that will be invisible only if js is disabled
+  -->
+  <noscript>
+    <style>
+      .pst-js-only { display: none !important; }
+
+    </style>
+  </noscript>
+  
+  <!-- Loaded before other Sphinx assets -->
+  <link href="../_static/styles/theme.css?digest=635c5482e65e7b04ff08" rel="stylesheet" />
+<link href="../_static/styles/pydata-sphinx-theme.css?digest=635c5482e65e7b04ff08" rel="stylesheet" />
+
+    <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=8f2a1f02" />
+    <link rel="stylesheet" type="text/css" href="../_static/copybutton.css?v=76b2166b" />
+  
+  <!-- So that users can add custom icons -->
+  <script defer src="../_static/scripts/fontawesome.js?digest=635c5482e65e7b04ff08"></script>
+  <!-- Pre-loaded scripts that we'll load fully later -->
+  <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
+<link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
+
+    <script src="../_static/documentation_options.js?v=92734c54"></script>
+    <script src="../_static/doctools.js?v=fd6eb6e6"></script>
+    <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
+    <script src="../_static/copybutton.js?v=f281be69"></script>
+    <script>window.MathJax = {"options": {"processHtmlClass": "tex2jax_process|mathjax_process|math|output_area"}}</script>
+    <script defer="defer" src="https://cdn.jsdelivr.net/npm/mathjax@4/tex-mml-chtml.js"></script>
+    <script>DOCUMENTATION_OPTIONS.pagename = 'internals/linear_assignment';</script>
+    <script>
+        DOCUMENTATION_OPTIONS.theme_version = '0.25.0';
+        DOCUMENTATION_OPTIONS.theme_switcher_json_url = 'https://pawel002.github.io/assignite/switcher.json';
+        DOCUMENTATION_OPTIONS.theme_switcher_version_match = 'dev';
+        DOCUMENTATION_OPTIONS.show_version_warning_banner =
+            true;
+        </script>
+    <script>DOCUMENTATION_OPTIONS.search_as_you_type = false;</script>
+    <link rel="index" title="Index" href="../genindex.html" />
+    <link rel="search" title="Search" href="../search.html" />
+    <link rel="next" title="Quadratic heuristics" href="quadratic_heuristics.html" />
+    <link rel="prev" title="Inside the solvers" href="index.html" />
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <meta name="color-scheme" content="light dark"/>
+  <meta name="docsearch:language" content="en"/>
+  <meta name="docsearch:version" content="dev" />
+  
+    
+    <script src="../_static/searchtools.js"></script>
+    <script src="../_static/language_data.js"></script>
+    <script src="../searchindex.js"></script>
+  
+  </head>
+  <body data-default-mode="">
+  
+  
+  <div id="pst-skip-link" class="skip-link d-print-none"><a href="#main-content">Skip to main content</a></div>
+
+  
+  <div id="pst-scroll-pixel-helper"></div>
+  
+  <button type="button" class="btn rounded-pill" id="pst-back-to-top">
+    <i class="fa-solid fa-arrow-up"></i>Back to top</button>
+  
+  
+  
+  
+  <dialog id="pst-search-dialog">
+    
+<form class="bd-search d-flex align-items-center"
+      action="../search.html"
+      method="get">
+  <i class="fa-solid fa-magnifying-glass"></i>
+  <input type="search"
+         class="form-control"
+         name="q"
+         placeholder="Search the docs ..."
+         aria-label="Search the docs ..."
+         autocomplete="off"
+         autocorrect="off"
+         autocapitalize="off"
+         spellcheck="false"/>
+  <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd>K</kbd></span>
+</form>
+  </dialog>
+
+  <div class="pst-async-banner-revealer d-none">
+  <aside id="bd-header-version-warning" class="d-none d-print-none" aria-label="Version warning"></aside>
+</div>
+
+  
+    <header id="pst-header" class="bd-header navbar navbar-expand-lg bd-navbar d-print-none">
+<div class="bd-header__inner bd-page-width">
+  <button type="button" class="pst-navbar-icon sidebar-toggle primary-toggle" aria-label="Site navigation" aria-expanded="false" aria-controls="pst-primary-sidebar-modal">
+    <span class="fa-solid fa-bars"></span>
+  </button>
+  
+  
+  <div class="col-lg-3 navbar-header-items__start">
+    
+      <div class="navbar-item">
+
+  
+    
+  
+
+<a class="navbar-brand logo" href="../index.html">
+  
+  
+  
+  
+  
+  
+    <p class="title logo__title">assignite</p>
+  
+</a></div>
+    
+  </div>
+  
+  <div class="col-lg-9 navbar-header-items">
+    
+    <div class="me-auto navbar-header-items__center">
+      
+        <div class="navbar-item">
+<nav>
+  <ul class="bd-navbar-elements navbar-nav">
+    
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../installation.html">
+    Installation
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../user_guide/index.html">
+    User guide
+  </a>
+</li>
+
+
+<li class="nav-item current active">
+  <a class="nav-link nav-internal" href="index.html">
+    Inside the solvers
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../api.html">
+    API reference
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../benchmarks.html">
+    Community benchmarks
+  </a>
+</li>
+
+  </ul>
+</nav></div>
+      
+    </div>
+    
+    
+    <div class="navbar-header-items__end">
+      
+        <div class="navbar-item navbar-persistent--container">
+          
+
+<button type="button" class="btn search-button-field search-button__button pst-js-only" title="Search" aria-label="Search" data-bs-placement="bottom" data-bs-toggle="tooltip">
+ <i class="fa-solid fa-magnifying-glass"></i>
+ <span class="search-button__default-text">Search</span>
+ <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd class="kbd-shortcut__modifier">K</kbd></span>
+</button>
+        </div>
+      
+      
+        <div class="navbar-item">
+<div class="version-switcher__container dropdown pst-js-only">
+  <button id="pst-version-switcher-button-2"
+    type="button"
+    class="version-switcher__button btn btn-sm dropdown-toggle"
+    data-bs-toggle="dropdown"
+    aria-haspopup="listbox"
+    aria-controls="pst-version-switcher-list-2"
+    aria-label="Version switcher list"
+  >
+    Choose version  <!-- this text may get changed later by javascript -->
+    <span class="caret"></span>
+  </button>
+  <div id="pst-version-switcher-list-2"
+    class="version-switcher__menu dropdown-menu list-group-flush py-0"
+    role="listbox" aria-labelledby="pst-version-switcher-button-2">
+    <!-- dropdown will be populated by javascript on page load -->
+  </div>
+</div></div>
+      
+        <div class="navbar-item">
+
+<div class="theme-switch-container dropdown pst-js-only" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Color mode">
+  <button type="button" class="btn btn-sm nav-link pst-navbar-icon theme-switch-button dropdown-toggle" aria-label="Color mode" data-bs-toggle="dropdown">
+    <i class="theme-switch fa-solid fa-sun fa-lg" data-mode="light" title="Light"></i>
+    <i class="theme-switch fa-solid fa-moon fa-lg" data-mode="dark" title="Dark"></i>
+    <i class="theme-switch fa-solid fa-circle-half-stroke fa-lg" data-mode="auto" title="System Settings"></i>
+  </button>
+  <ul class="dropdown-menu dropdown-menu-end">
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="auto"><i class="fa-solid fa-circle-half-stroke fa-lg me-1"></i>System Settings</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="light"><i class="fa-solid fa-sun fa-lg me-1"></i>Light</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="dark"><i class="fa-solid fa-moon fa-lg me-1"></i>Dark</button></li>
+  </ul>
+</div></div>
+      
+        <div class="navbar-item"><ul class="navbar-icon-links"
+    aria-label="Icon Links">
+        <li class="nav-item">
+          
+          
+          
+          
+          
+          
+          
+          
+          <a href="https://github.com/pawel002/assignite" title="GitHub" class="nav-link pst-navbar-icon" rel="noopener" target="_blank" data-bs-toggle="tooltip" data-bs-placement="bottom"><i class="fa-brands fa-square-github fa-lg" aria-hidden="true"></i><span class="visually-hidden">GitHub</span></a>
+        </li>
+</ul></div>
+      
+    </div>
+    
+  </div>
+  
+  
+    <div class="navbar-persistent--mobile">
+
+<button type="button" class="btn search-button-field search-button__button pst-js-only" title="Search" aria-label="Search" data-bs-placement="bottom" data-bs-toggle="tooltip">
+ <i class="fa-solid fa-magnifying-glass"></i>
+ <span class="search-button__default-text">Search</span>
+ <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd class="kbd-shortcut__modifier">K</kbd></span>
+</button>
+    </div>
+  
+
+  
+    <button type="button" class="pst-navbar-icon sidebar-toggle secondary-toggle" aria-label="On this page" aria-expanded="false" aria-controls="pst-secondary-sidebar-modal">
+      <span class="fa-solid fa-outdent"></span>
+    </button>
+  
+</div>
+
+    </header>
+  
+
+  <div class="bd-container">
+    <div class="bd-container__inner bd-page-width">
+      
+      
+      
+      <dialog id="pst-primary-sidebar-modal" tabindex="-1"></dialog>
+      <div id="pst-primary-sidebar" class="bd-sidebar-primary bd-sidebar">
+        
+
+  
+  <div class="sidebar-header-items sidebar-primary__section">
+    
+    
+      <div class="sidebar-header-items__center">
+        
+          
+          
+            <div class="navbar-item">
+<nav>
+  <ul class="bd-navbar-elements navbar-nav">
+    
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../installation.html">
+    Installation
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../user_guide/index.html">
+    User guide
+  </a>
+</li>
+
+
+<li class="nav-item current active">
+  <a class="nav-link nav-internal" href="index.html">
+    Inside the solvers
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../api.html">
+    API reference
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../benchmarks.html">
+    Community benchmarks
+  </a>
+</li>
+
+  </ul>
+</nav></div>
+          
+        
+      </div>
+    
+    
+    
+      <div class="sidebar-header-items__end">
+        
+          <div class="navbar-item">
+<div class="version-switcher__container dropdown pst-js-only">
+  <button id="pst-version-switcher-button-3"
+    type="button"
+    class="version-switcher__button btn btn-sm dropdown-toggle"
+    data-bs-toggle="dropdown"
+    aria-haspopup="listbox"
+    aria-controls="pst-version-switcher-list-3"
+    aria-label="Version switcher list"
+  >
+    Choose version  <!-- this text may get changed later by javascript -->
+    <span class="caret"></span>
+  </button>
+  <div id="pst-version-switcher-list-3"
+    class="version-switcher__menu dropdown-menu list-group-flush py-0"
+    role="listbox" aria-labelledby="pst-version-switcher-button-3">
+    <!-- dropdown will be populated by javascript on page load -->
+  </div>
+</div></div>
+        
+          <div class="navbar-item">
+
+<div class="theme-switch-container dropdown pst-js-only" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Color mode">
+  <button type="button" class="btn btn-sm nav-link pst-navbar-icon theme-switch-button dropdown-toggle" aria-label="Color mode" data-bs-toggle="dropdown">
+    <i class="theme-switch fa-solid fa-sun fa-lg" data-mode="light" title="Light"></i>
+    <i class="theme-switch fa-solid fa-moon fa-lg" data-mode="dark" title="Dark"></i>
+    <i class="theme-switch fa-solid fa-circle-half-stroke fa-lg" data-mode="auto" title="System Settings"></i>
+  </button>
+  <ul class="dropdown-menu dropdown-menu-end">
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="auto"><i class="fa-solid fa-circle-half-stroke fa-lg me-1"></i>System Settings</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="light"><i class="fa-solid fa-sun fa-lg me-1"></i>Light</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="dark"><i class="fa-solid fa-moon fa-lg me-1"></i>Dark</button></li>
+  </ul>
+</div></div>
+        
+          <div class="navbar-item"><ul class="navbar-icon-links"
+    aria-label="Icon Links">
+        <li class="nav-item">
+          
+          
+          
+          
+          
+          
+          
+          
+          <a href="https://github.com/pawel002/assignite" title="GitHub" class="nav-link pst-navbar-icon" rel="noopener" target="_blank" data-bs-toggle="tooltip" data-bs-placement="bottom"><i class="fa-brands fa-square-github fa-lg" aria-hidden="true"></i><span class="visually-hidden">GitHub</span></a>
+        </li>
+</ul></div>
+        
+      </div>
+    
+  </div>
+  
+    <div class="sidebar-primary-items__start sidebar-primary__section">
+        <div class="sidebar-primary-item pst-sidebar-collapse"><button type="button" id="pst-collapse-sidebar-button" aria-expanded="true" aria-controls="pst-primary-sidebar">
+  <svg class="pst-icon" role="img" aria-hidden="true" focusable="false" viewBox="0 0 16 16" xmlns="http://www.w3.org/2000/svg">
+    <path fill="currentColor" d="M3 15.5C2.36232 15.5 1.74874 15.2564 1.28478 14.8189C0.820828 14.3815 0.541576 13.7832 0.504167 13.1467L0.5 13L0.5 3C0.499965 2.36232 0.743605 1.74874 1.18107 1.28478C1.61854 0.820828 2.21676 0.541576 2.85333 0.504167L3 0.5L13 0.5C13.6377 0.499965 14.2513 0.743605 14.7152 1.18107C15.1792 1.61854 15.4584 2.21676 15.4958 2.85333L15.5 3L15.5 13C15.5 13.6377 15.2564 14.2513 14.8189 14.7152C14.3815 15.1792 13.7832 15.4584 13.1467 15.4958L13 15.5L3 15.5ZM3 13.8333L10.5 13.8333L10.5 2.16667L3 2.16667C2.79589 2.16669 2.59889 2.24163 2.44636 2.37726C2.29383 2.5129 2.19638 2.69979 2.1725 2.9025L2.16667 3L2.16667 13C2.16669 13.2041 2.24163 13.4011 2.37726 13.5536C2.5129 13.7062 2.69979 13.8036 2.9025 13.8275L3 13.8333ZM6.65583 10.325L6.5775 10.2558L4.91083 8.58917C4.76735 8.44567 4.68116 8.25476 4.66843 8.05223C4.65569 7.84971 4.71729 7.6495 4.84167 7.48917L4.91083 7.41083L6.5775 5.74417C6.72747 5.59471 6.9287 5.50794 7.14032 5.50148C7.35194 5.49502 7.55809 5.56935 7.7169 5.70937C7.8757 5.8494 7.97525 6.04463 7.99533 6.25539C8.01541 6.46616 7.95451 6.67667 7.825 6.84417L7.75583 6.9225L6.67917 8L7.75583 9.0775C7.89931 9.22099 7.98551 9.41191 7.99824 9.61443C8.01097 9.81695 7.94938 10.0172 7.825 10.1775L7.75583 10.2558C7.61234 10.3993 7.42142 10.4855 7.2189 10.4982C7.01638 10.511 6.81617 10.4494 6.65583 10.325Z"/>
+  </svg>
+  <span class="pst-collapse-sidebar-label">Collapse Sidebar</span>
+  <span class="pst-expand-sidebar-label">Expand Sidebar</span>
+</button></div>
+        <div class="sidebar-primary-item">
+
+<nav class="bd-docs-nav bd-links"
+     aria-label="Section Navigation">
+  <p class="bd-links__title" role="heading" aria-level="1">Section Navigation</p>
+  <div class="bd-toc-item navbar-nav"><ul class="current nav bd-sidenav">
+<li class="toctree-l1 current active"><a aria-current="page" class="current reference internal" href="#">Linear assignment</a></li>
+<li class="toctree-l1"><a class="reference internal" href="quadratic_heuristics.html">Quadratic heuristics</a></li>
+<li class="toctree-l1"><a class="reference internal" href="exact_search.html">Exact quadratic search</a></li>
+<li class="toctree-l1"><a class="reference internal" href="vectorization.html">Vectorization and memory</a></li>
+</ul>
+</div>
+</nav></div>
+    </div>
+  
+  
+  <div class="sidebar-primary-items__end sidebar-primary__section">
+      <div class="sidebar-primary-item">
+<div id="ethical-ad-placement"
+      class="flat"
+      data-ea-publisher="readthedocs"
+      data-ea-type="readthedocs-sidebar"
+      data-ea-manual="true">
+</div></div>
+  </div>
+
+
+      </div>
+      
+      <main id="main-content" class="bd-main" role="main">
+        
+        
+          <div class="bd-content">
+            <div class="bd-article-container">
+              
+              <div class="bd-header-article d-print-none">
+<div class="header-article-items header-article__inner">
+  
+    <div class="header-article-items__start">
+      
+        <div class="header-article-item">
+
+<nav aria-label="Breadcrumb" class="d-print-none">
+  <ul class="bd-breadcrumbs">
+    
+    <li class="breadcrumb-item breadcrumb-home">
+      <a href="../index.html" class="nav-link" aria-label="Home">
+        <i class="fa-solid fa-house"></i>
+      </a>
+    </li>
+    
+    <li class="breadcrumb-item"><a href="index.html" class="nav-link">Inside the solvers</a></li>
+    
+    <li class="breadcrumb-item active" aria-current="page"><span class="ellipsis">Linear assignment</span></li>
+  </ul>
+</nav>
+</div>
+      
+    </div>
+  
+  
+</div>
+</div>
+              
+              
+              
+                
+<div id="searchbox"></div>
+                <article class="bd-article">
+                  
+  <section class="tex2jax_ignore mathjax_ignore" id="linear-assignment">
+<h1>Linear assignment<a class="headerlink" href="#linear-assignment" title="Link to this heading">#</a></h1>
+<p>The solver follows Jonker and Volgenant (1987). It assigns most rows with
+cheap reductions, then assigns each remaining row along a shortest path.
+This page starts with the theory that makes the steps correct, then walks
+through them in the order they run.</p>
+<section id="prices">
+<h2>Prices<a class="headerlink" href="#prices" title="Link to this heading">#</a></h2>
+<p>Take a square cost matrix <span class="math notranslate nohighlight">\(C\)</span> with <span class="math notranslate nohighlight">\(n\)</span> rows. The solver gives every column
+<span class="math notranslate nohighlight">\(j\)</span> a price <span class="math notranslate nohighlight">\(v_j\)</span> and looks at the <em>reduced costs</em> <span class="math notranslate nohighlight">\(c_{ij} - v_j\)</span>. If every
+row <span class="math notranslate nohighlight">\(i\)</span> is assigned to a column that minimizes its reduced cost, the
+assignment is optimal. To see why, let <span class="math notranslate nohighlight">\(u_i = \min_j (c_{ij} - v_j)\)</span>. Any
+assignment <span class="math notranslate nohighlight">\(\sigma\)</span> satisfies</p>
+<div class="math notranslate nohighlight">
+\[\sum_i c_{i\sigma(i)}
+= \sum_i \left( c_{i\sigma(i)} - v_{\sigma(i)} \right) + \sum_j v_j
+\ge \sum_i u_i + \sum_j v_j .\]</div>
+<p>The right side does not depend on <span class="math notranslate nohighlight">\(\sigma\)</span>. An assignment that picks a row
+minimum everywhere reaches it, so no other can be cheaper. In terms of
+linear programming, <span class="math notranslate nohighlight">\(u\)</span> and <span class="math notranslate nohighlight">\(v\)</span> are dual variables and this is complementary
+slackness.</p>
+<p>The solver stores only <span class="math notranslate nohighlight">\(v\)</span>. All its steps keep one invariant: <em>every
+assigned row holds a column with its smallest reduced cost</em>. When no row is
+left unassigned, the assignment is optimal.</p>
+<p><strong>Wide matrices.</strong> With fewer rows than columns, some columns stay
+unassigned, and the sum of all prices above no longer matches the sum of the
+prices that are used. The argument still holds if no price is positive and
+every unassigned column has price zero. Steps for wide matrices must
+preserve this as well. Tall matrices are transposed first.</p>
+</section>
+<section id="overview-of-a-solve">
+<h2>Overview of a solve<a class="headerlink" href="#overview-of-a-solve" title="Link to this heading">#</a></h2>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Step</p></th>
+<th class="head"><p>Applies to</p></th>
+<th class="head"><p>Purpose</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>Column reduction</p></td>
+<td><p>square</p></td>
+<td><p>Give every column its best price, assign the easy rows</p></td>
+</tr>
+<tr class="row-odd"><td><p>Row reduction</p></td>
+<td><p>all</p></td>
+<td><p>Let unassigned rows compete for columns</p></td>
+</tr>
+<tr class="row-even"><td><p>Bidding</p></td>
+<td><p>large square problems with many unassigned rows</p></td>
+<td><p>Improve the prices of structured problems</p></td>
+</tr>
+<tr class="row-odd"><td><p>Shortest paths</p></td>
+<td><p>all</p></td>
+<td><p>Assign every remaining row</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>The next table shows how many of 1024 rows are still unassigned after each
+step. “Distances” are squared distances between random points in the plane.
+“Offsets” are uniform costs plus a random constant per row and per column.</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Costs</p></th>
+<th class="head"><p>After column reduction</p></th>
+<th class="head"><p>After row reduction</p></th>
+<th class="head"><p>Before the shortest paths</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>Uniform</p></td>
+<td><p>367</p></td>
+<td><p>101</p></td>
+<td><p>101</p></td>
+</tr>
+<tr class="row-odd"><td><p>Distances</p></td>
+<td><p>427</p></td>
+<td><p>295</p></td>
+<td><p>178</p></td>
+</tr>
+<tr class="row-even"><td><p>Offsets</p></td>
+<td><p>1007</p></td>
+<td><p>823</p></td>
+<td><p>189</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+</section>
+<section id="column-reduction">
+<h2>Column reduction<a class="headerlink" href="#column-reduction" title="Link to this heading">#</a></h2>
+<p>Each column gets the price <span class="math notranslate nohighlight">\(v_j = \min_i c_{ij}\)</span> and is offered to the row
+that attains the minimum. All reduced costs are now non-negative, and a row
+that accepts such a column has a reduced cost of zero there, which is its
+minimum. A row that is the cheapest for several columns keeps one of them.</p>
+<p>The minimum and the row that attains it are tracked together for eight
+columns at a time. Only strictly smaller costs replace an owner. Ties go to
+the diagonal, so a constant matrix yields the identity.</p>
+<p>A <em>reduction transfer</em> follows. If a row was offered only one column, that
+column’s price falls by the gap to the row’s second smallest reduced cost.
+The row still prefers its column, while the column becomes less attractive
+to all other rows.</p>
+<p>This step is limited to square matrices, because it gives non-zero prices to
+columns that a wide problem may leave unassigned.</p>
+</section>
+<section id="row-reduction">
+<h2>Row reduction<a class="headerlink" href="#row-reduction" title="Link to this heading">#</a></h2>
+<p>An unassigned row <span class="math notranslate nohighlight">\(i\)</span> finds its smallest reduced cost <span class="math notranslate nohighlight">\(b_1\)</span> in column <span class="math notranslate nohighlight">\(j\)</span> and
+its second smallest <span class="math notranslate nohighlight">\(b_2\)</span>. It takes column <span class="math notranslate nohighlight">\(j\)</span>, evicts the previous owner,
+and lowers <span class="math notranslate nohighlight">\(v_j\)</span> by <span class="math notranslate nohighlight">\(b_2 - b_1\)</span>. The row is now indifferent between its two
+best columns, so the invariant holds. The evicted row tries next. If <span class="math notranslate nohighlight">\(b_1 =
+b_2\)</span>, the price cannot fall. The row then takes the second column if the
+first one is in use, and an evicted row has to wait for the next pass.</p>
+<p>Prices only fall here, and only for a column that is being assigned.
+Unassigned columns of a wide matrix therefore keep their price of zero.</p>
+<p>The step finds the two smallest values of a row in one pass without knowing
+where they are:</p>
+<div class="highlight-cpp notranslate"><div class="highlight"><pre><span></span><span class="n">Pack</span><span class="w"> </span><span class="n">low</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">simd</span><span class="o">::</span><span class="n">broadcast</span><span class="p">(</span><span class="n">infinity</span><span class="p">),</span><span class="w"> </span><span class="n">next</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">low</span><span class="p">;</span>
+<span class="k">for</span><span class="w"> </span><span class="p">(</span><span class="kt">int64_t</span><span class="w"> </span><span class="n">k</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">0</span><span class="p">;</span><span class="w"> </span><span class="n">k</span><span class="w"> </span><span class="o">&lt;</span><span class="w"> </span><span class="n">count</span><span class="p">;</span><span class="w"> </span><span class="o">++</span><span class="n">k</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="k">const</span><span class="w"> </span><span class="n">Pack</span><span class="w"> </span><span class="n">value</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">reduced</span><span class="p">(</span><span class="n">k</span><span class="p">);</span>
+<span class="w">    </span><span class="n">next</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">simd</span><span class="o">::</span><span class="n">min</span><span class="p">(</span><span class="n">next</span><span class="p">,</span><span class="w"> </span><span class="n">simd</span><span class="o">::</span><span class="n">max</span><span class="p">(</span><span class="n">low</span><span class="p">,</span><span class="w"> </span><span class="n">value</span><span class="p">));</span>
+<span class="w">    </span><span class="n">low</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">simd</span><span class="o">::</span><span class="n">min</span><span class="p">(</span><span class="n">low</span><span class="p">,</span><span class="w"> </span><span class="n">value</span><span class="p">);</span>
+<span class="p">}</span>
+<span class="n">best</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">simd</span><span class="o">::</span><span class="n">reduce_min</span><span class="p">(</span><span class="n">low</span><span class="p">);</span>
+</pre></div>
+</div>
+<p>Each of the eight lanes keeps its own smallest and second smallest value.
+The overall minimum is the smallest of the eight <code class="docutils literal notranslate"><span class="pre">low</span></code> values. The runner-up
+is either another lane’s <code class="docutils literal notranslate"><span class="pre">low</span></code> or the winning lane’s <code class="docutils literal notranslate"><span class="pre">next</span></code>. The column index
+is looked up afterwards, which keeps index bookkeeping out of the loop.</p>
+<p>On smooth costs, rows can keep undercutting each other by tiny amounts for a
+very long time. The step therefore has a budget: two passes, each with at
+most two row scans per unassigned row.</p>
+</section>
+<section id="bidding-for-structured-costs">
+<h2>Bidding for structured costs<a class="headerlink" href="#bidding-for-structured-costs" title="Link to this heading">#</a></h2>
+<p>On structured costs, column reduction can fail badly. If one row is cheaper
+than all others by a constant, it is the cheapest choice for every column
+and only one row gets assigned. The constant is irrelevant to the optimum,
+but the reductions so far cannot see that.</p>
+<p>A large square problem with too many unassigned rows goes through a few
+rounds of an auction (Bertsekas, 1988). Too many means more than half of the
+rows from 128 rows on, or more than a fifth from 512 rows on. The rounds use
+row reduction with one change. A price falls by <span class="math notranslate nohighlight">\(b_2 - b_1 + \varepsilon\)</span>, so
+each bid makes progress even when the two best columns tie. The resulting
+assignment is only optimal up to <span class="math notranslate nohighlight">\(\varepsilon\)</span> per row, so the solver throws
+it away and keeps the prices. In a square problem any prices are a valid
+start. The next round divides <span class="math notranslate nohighlight">\(\varepsilon\)</span> by 8, and regular row reduction
+finishes.</p>
+<p>The first <span class="math notranslate nohighlight">\(\varepsilon\)</span> is a multiple of a typical gap <span class="math notranslate nohighlight">\(b_2 - b_1\)</span>, sampled
+from eight rows. The range of the costs would be a poor scale, because a
+single forbidden or very expensive pair would dominate it.</p>
+<p><strong>Sorted problems.</strong> If <span class="math notranslate nohighlight">\(c_{ij} = x_i y_j + r_i + s_j\)</span>, sorting rows by <span class="math notranslate nohighlight">\(x\)</span>
+and columns by <span class="math notranslate nohighlight">\(y\)</span> in opposite orders gives an optimal assignment. When more
+than 80% of the rows are unassigned, the solver tests for this. Differences between two columns reveal the
+order of <span class="math notranslate nohighlight">\(x\)</span>, and differences between two rows reveal the order of <span class="math notranslate nohighlight">\(y\)</span>. It
+builds the sorted assignment, derives prices from neighboring pairs, and
+checks the optimality condition for every entry. If the check fails, nothing
+is lost but one pass over the matrix.</p>
+</section>
+<section id="shortest-augmenting-paths">
+<h2>Shortest augmenting paths<a class="headerlink" href="#shortest-augmenting-paths" title="Link to this heading">#</a></h2>
+<p>Each remaining row <span class="math notranslate nohighlight">\(s\)</span> is assigned with Dijkstra’s algorithm. The nodes are
+columns, and a path alternates between taking a new column and moving on to
+the row that owned it. The search keeps a distance <span class="math notranslate nohighlight">\(d_j\)</span> for every column:</p>
+<ul class="simple">
+<li><p>Row <span class="math notranslate nohighlight">\(s\)</span> reaches column <span class="math notranslate nohighlight">\(k\)</span> at distance <span class="math notranslate nohighlight">\(c_{sk} - v_k\)</span>.</p></li>
+<li><p>After visiting column <span class="math notranslate nohighlight">\(j\)</span> at distance <span class="math notranslate nohighlight">\(d_j\)</span>, its owner <span class="math notranslate nohighlight">\(i\)</span> reaches column
+<span class="math notranslate nohighlight">\(k\)</span> at distance <span class="math notranslate nohighlight">\(d_j + (c_{ik} - v_k) - (c_{ij} - v_j)\)</span>.</p></li>
+</ul>
+<p>The last difference is never negative, because row <span class="math notranslate nohighlight">\(i\)</span> holds its cheapest
+column <span class="math notranslate nohighlight">\(j\)</span>. This is the condition Dijkstra’s algorithm needs. The search
+visits columns in order of distance and stops at the nearest unassigned one,
+at distance <span class="math notranslate nohighlight">\(D\)</span>. Every row on the path moves to the next column. Then
+<span class="math notranslate nohighlight">\(v_j\)</span> falls by <span class="math notranslate nohighlight">\(D - d_j \ge 0\)</span> for each visited column, which restores the
+invariant.</p>
+<section id="shortlists">
+<h3>Shortlists<a class="headerlink" href="#shortlists" title="Link to this heading">#</a></h3>
+<p>A textbook implementation updates the distance of every column at every
+visit. On a 4096 × 4096 matrix with uniform costs there are about 78,000
+visits, and each would read 32 kB of costs. Almost all of these updates are
+useless, since most columns are far too expensive to matter.</p>
+<p>Each row therefore keeps a shortlist of the six packs of eight columns with
+its smallest reduced costs, together with the smallest reduced cost outside
+the shortlist.</p>
+<p><img alt="Bar chart of the smallest reduced cost in each pack of a row. The sixlowest packs are on the shortlist. All others lie at or above a dashed line,the bound." src="../_images/shortlist.svg" /></p>
+<p>A visit updates only the columns on the shortlist. The bound accounts for the
+rest. Let <span class="math notranslate nohighlight">\(\beta_i\)</span> be the smallest reduced cost of row <span class="math notranslate nohighlight">\(i\)</span> outside its
+shortlist at the time the list was built. Two facts make it useful:</p>
+<ol class="arabic simple">
+<li><p><strong>The bound stays valid.</strong> Prices only ever fall, so reduced costs only
+ever rise. A column outside the list has a reduced cost of at least
+<span class="math notranslate nohighlight">\(\beta_i\)</span> at any later time. Rounding does not break this, because a
+rounded difference never shrinks when the subtracted price falls.</p></li>
+<li><p><strong>The bound translates to a distance.</strong> Every skipped column lies at
+distance <span class="math notranslate nohighlight">\(\beta_i - o\)</span> or further, where <span class="math notranslate nohighlight">\(o = c_{ij} - v_j - d_j\)</span> is the
+offset of the visit.</p></li>
+</ol>
+<p>The search keeps these distances in a heap. Before it accepts the closest
+column, it checks whether a skipped part could be as close:</p>
+<div class="highlight-cpp notranslate"><div class="highlight"><pre><span></span><span class="n">relax</span><span class="p">(</span><span class="n">start_row</span><span class="p">,</span><span class="w"> </span><span class="mi">0</span><span class="p">);</span>
+<span class="k">while</span><span class="w"> </span><span class="p">(</span><span class="nb">true</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="n">Cost</span><span class="w"> </span><span class="n">closest</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">closest_distance</span><span class="p">();</span>
+<span class="w">    </span><span class="k">while</span><span class="w"> </span><span class="p">(</span><span class="o">!</span><span class="n">skipped_</span><span class="p">.</span><span class="n">empty</span><span class="p">()</span><span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span><span class="n">skipped_</span><span class="p">.</span><span class="n">front</span><span class="p">().</span><span class="n">distance</span><span class="w"> </span><span class="o">&lt;=</span><span class="w"> </span><span class="n">closest</span><span class="w"> </span><span class="o">&amp;&amp;</span>
+<span class="w">           </span><span class="n">skipped_</span><span class="p">.</span><span class="n">front</span><span class="p">().</span><span class="n">distance</span><span class="w"> </span><span class="o">&lt;</span><span class="w"> </span><span class="n">free_distance_</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<span class="w">        </span><span class="n">relax_skipped</span><span class="p">();</span>
+<span class="w">        </span><span class="n">closest</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">closest_distance</span><span class="p">();</span>
+<span class="w">    </span><span class="p">}</span>
+<span class="w">    </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">free_distance_</span><span class="w"> </span><span class="o">&lt;=</span><span class="w"> </span><span class="n">closest</span><span class="p">)</span><span class="w"> </span><span class="k">break</span><span class="p">;</span>
+
+<span class="w">    </span><span class="k">const</span><span class="w"> </span><span class="kt">int64_t</span><span class="w"> </span><span class="n">col</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">find_closest</span><span class="p">(</span><span class="n">closest</span><span class="p">);</span>
+<span class="w">    </span><span class="k">const</span><span class="w"> </span><span class="kt">int64_t</span><span class="w"> </span><span class="n">row</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">row_of_column_</span><span class="p">[</span><span class="n">col</span><span class="p">];</span>
+<span class="w">    </span><span class="k">const</span><span class="w"> </span><span class="n">Cost</span><span class="w"> </span><span class="n">offset</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">row_costs</span><span class="p">(</span><span class="n">row</span><span class="p">)[</span><span class="n">col</span><span class="p">]</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">column_price_</span><span class="p">[</span><span class="n">col</span><span class="p">]</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">closest</span><span class="p">;</span>
+<span class="w">    </span><span class="n">visits_</span><span class="p">.</span><span class="n">push_back</span><span class="p">({</span><span class="n">col</span><span class="p">,</span><span class="w"> </span><span class="n">row</span><span class="p">,</span><span class="w"> </span><span class="n">closest</span><span class="p">,</span><span class="w"> </span><span class="n">offset</span><span class="p">});</span>
+<span class="w">    </span><span class="c1">// Visited columns drop out: a price of -inf makes their reduced cost +inf.</span>
+<span class="w">    </span><span class="n">search_price_</span><span class="p">[</span><span class="n">col</span><span class="p">]</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="o">-</span><span class="n">infinity</span><span class="p">;</span>
+<span class="w">    </span><span class="n">distance_</span><span class="p">[</span><span class="n">col</span><span class="p">]</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">infinity</span><span class="p">;</span>
+<span class="w">    </span><span class="k">const</span><span class="w"> </span><span class="kt">int64_t</span><span class="w"> </span><span class="n">pack</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">col</span><span class="w"> </span><span class="o">/</span><span class="w"> </span><span class="n">simd</span><span class="o">::</span><span class="n">lanes</span><span class="p">;</span>
+<span class="w">    </span><span class="n">pack_distance_</span><span class="p">[</span><span class="n">pack</span><span class="p">]</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">simd</span><span class="o">::</span><span class="n">reduce_min</span><span class="p">(</span><span class="n">simd</span><span class="o">::</span><span class="n">load</span><span class="p">(</span><span class="o">&amp;</span><span class="n">distance_</span><span class="p">[</span><span class="n">pack</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="n">simd</span><span class="o">::</span><span class="n">lanes</span><span class="p">]));</span>
+<span class="w">    </span><span class="n">relax</span><span class="p">(</span><span class="n">row</span><span class="p">,</span><span class="w"> </span><span class="n">offset</span><span class="p">);</span>
+<span class="p">}</span>
+</pre></div>
+</div>
+<p>If so, <code class="docutils literal notranslate"><span class="pre">relax_skipped</span></code> first rebuilds an outdated shortlist with current
+prices, which usually raises the bound. If the list was already up to date,
+it reads the whole row. In both cases the search accepts a column only when
+no unseen one can be closer. The result is exact, whatever the shortlists
+contain. They affect only the time.</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Costs</p></th>
+<th class="head"><p>Rows</p></th>
+<th class="head"><p>Visits</p></th>
+<th class="head"><p>Share of a row read per step</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>Uniform</p></td>
+<td><p>256</p></td>
+<td><p>903</p></td>
+<td><p>19%</p></td>
+</tr>
+<tr class="row-odd"><td><p>Uniform</p></td>
+<td><p>1024</p></td>
+<td><p>8,907</p></td>
+<td><p>5.0%</p></td>
+</tr>
+<tr class="row-even"><td><p>Uniform</p></td>
+<td><p>4096</p></td>
+<td><p>77,746</p></td>
+<td><p>1.3%</p></td>
+</tr>
+<tr class="row-odd"><td><p>Distances</p></td>
+<td><p>1024</p></td>
+<td><p>3,818</p></td>
+<td><p>41%</p></td>
+</tr>
+<tr class="row-even"><td><p>Offsets</p></td>
+<td><p>1024</p></td>
+<td><p>17,349</p></td>
+<td><p>5.0%</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>Building a list costs one scan of the row. On uniform costs this happens
+about once per row for the entire solve. Points that are close in space
+have many similar distances, so shortlists help less there. If lists keep
+falling short, the solver stops using them and reads whole rows. Matrices
+with up to 144 columns always do.</p>
+</section>
+<section id="inside-the-search">
+<h3>Inside the search<a class="headerlink" href="#inside-the-search" title="Link to this heading">#</a></h3>
+<p><strong>Visited columns need no flag.</strong> The search works on a copy of the prices
+and sets the price of a visited column to <span class="math notranslate nohighlight">\(-\infty\)</span>. Its reduced cost
+becomes <span class="math notranslate nohighlight">\(+\infty\)</span> and it can never be the minimum again.</p>
+<p><strong>Finding the closest column takes two levels.</strong> The solver keeps the
+minimum distance of every pack. The closest column follows from a scan over
+these minima, an eighth of the columns, and a lookup inside one pack.</p>
+<p><strong>Predecessors are not stored.</strong> Recording which row last improved each
+distance would add a second array to the innermost loop. Only the few
+columns on the final path need a predecessor. The solver recovers them
+backwards by asking which visited row reproduces the column’s distance.
+Because it repeats the same floating-point operations on the same numbers,
+comparing for equality is safe.</p>
+</section>
+</section>
+<section id="shapes-with-shortcuts">
+<h2>Shapes with shortcuts<a class="headerlink" href="#shapes-with-shortcuts" title="Link to this heading">#</a></h2>
+<p><strong>Very wide matrices.</strong> If each row has a different cheapest column, those
+columns are the solution. This is likely when the square of the number of
+rows does not exceed the number of columns. In that case the solver checks
+it directly. If two rows collide, the rows assigned so far are kept, since
+their choices are optimal at zero prices.</p>
+<p><strong>Tall matrices</strong> are copied in transposed form. See
+<a class="reference internal" href="vectorization.html#transposing-without-cache-conflicts"><span class="std std-ref">Vectorization and memory</span></a>
+for a surprising detail of that copy.</p>
+</section>
+<section id="lap-warm-starts">
+<span id="warm-starts"></span><h2>Warm starts<a class="headerlink" href="#lap-warm-starts" title="Link to this heading">#</a></h2>
+<p>FAQ and the alternating algorithm solve long sequences of similar problems.
+Starting from the previous prices is the obvious idea, but using them
+directly works poorly. No row is assigned at first, and all rows compete
+again.</p>
+<p>Instead, the old prices <span class="math notranslate nohighlight">\(p\)</span> are turned into row offsets, and the usual column
+reduction runs on what remains:</p>
+<div class="math notranslate nohighlight">
+\[u_i = \min_j \left( c_{ij} - p_j \right), \qquad
+v_j = \min_i \left( c_{ij} - u_i \right).\]</div>
+<p>If the costs have not changed, <span class="math notranslate nohighlight">\(u\)</span> and <span class="math notranslate nohighlight">\(v\)</span> are optimal right away and every
+column finds its old partner. After a small change, most columns still do.
+Ties go to the previous partner. Bad prices cost time but cannot cause a
+wrong result, because all later steps start from the new <span class="math notranslate nohighlight">\(v\)</span>.</p>
+<p>Both minima are computed row by row. The second pass over a row finds it in
+cache, so the row offsets cost little. For a 1000 × 1000 matrix whose entries
+changed slightly, a warm solve takes 0.9 ms and a cold one 1.4 ms.</p>
+</section>
+<section id="what-each-step-contributes">
+<h2>What each step contributes<a class="headerlink" href="#what-each-step-contributes" title="Link to this heading">#</a></h2>
+<p>Times in milliseconds. The last two columns replace the early steps by more
+shortest path searches.</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Costs</p></th>
+<th class="head"><p>Rows</p></th>
+<th class="head"><p>Full solver</p></th>
+<th class="head"><p>No shortlists</p></th>
+<th class="head"><p>No bidding</p></th>
+<th class="head"><p>Column reduction, then paths</p></th>
+<th class="head"><p>Paths only</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>Uniform</p></td>
+<td><p>256</p></td>
+<td><p>0.08</p></td>
+<td><p>0.13</p></td>
+<td><p>0.08</p></td>
+<td><p>0.09</p></td>
+<td><p>0.16</p></td>
+</tr>
+<tr class="row-odd"><td><p>Uniform</p></td>
+<td><p>1024</p></td>
+<td><p>1.2</p></td>
+<td><p>3.5</p></td>
+<td><p>1.2</p></td>
+<td><p>1.4</p></td>
+<td><p>2.6</p></td>
+</tr>
+<tr class="row-even"><td><p>Uniform</p></td>
+<td><p>4096</p></td>
+<td><p>22</p></td>
+<td><p>148</p></td>
+<td><p>22</p></td>
+<td><p>25</p></td>
+<td><p>not measured</p></td>
+</tr>
+<tr class="row-odd"><td><p>Distances</p></td>
+<td><p>1024</p></td>
+<td><p>4.5</p></td>
+<td><p>5.4</p></td>
+<td><p>10</p></td>
+<td><p>10</p></td>
+<td><p>11</p></td>
+</tr>
+<tr class="row-even"><td><p>Offsets</p></td>
+<td><p>1024</p></td>
+<td><p>6.3</p></td>
+<td><p>11</p></td>
+<td><p>106</p></td>
+<td><p>108</p></td>
+<td><p>181</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>Shortlists matter most for large matrices, bidding for structured costs. The
+classic reductions still help, but less than they used to, because the
+searches they avoid have become cheap.</p>
+</section>
+<section id="tried-and-dropped">
+<h2>Tried and dropped<a class="headerlink" href="#tried-and-dropped" title="Link to this heading">#</a></h2>
+<p>These ideas were prototyped and measured, but did not earn their complexity.</p>
+<ul class="simple">
+<li><p><strong>A final auction with a small <span class="math notranslate nohighlight">\(\varepsilon\)</span></strong> before the shortest paths.
+It removed 90% of the visits at 4096 rows, but only 16% of the time. By
+then, reading the matrix dominates.</p></li>
+<li><p><strong>Prices from a random subproblem.</strong> Solving a half-size sample first and
+extending its prices was slower than a cold start for most of 14 cost
+structures.</p></li>
+<li><p><strong>Shortlists that grow on demand.</strong> When six packs are not enough, there
+are usually hundreds of nearly equal columns, and longer lists cost more
+than they save.</p></li>
+<li><p><strong>Bidding in single precision</strong> with a final repair in double precision.
+This gave 1.2 to 1.5 times on structured problems with 2048 rows, but
+nothing at 1024.</p></li>
+</ul>
+</section>
+<section id="references">
+<h2>References<a class="headerlink" href="#references" title="Link to this heading">#</a></h2>
+<ul class="simple">
+<li><p>R. Jonker and A. Volgenant. A shortest augmenting path algorithm for dense
+and sparse linear assignment problems. <em>Computing</em> 38, 325–340, 1987.
+<a class="extlink-doi reference external" href="https://doi.org/10.1007/BF02278710">doi:10.1007/BF02278710</a></p></li>
+<li><p>D. P. Bertsekas. The auction algorithm: A distributed relaxation method for
+the assignment problem. <em>Annals of Operations Research</em> 14, 105–123, 1988.
+<a class="extlink-doi reference external" href="https://doi.org/10.1007/BF02186476">doi:10.1007/BF02186476</a></p></li>
+<li><p>D. F. Crouse. On implementing 2D rectangular assignment algorithms. <em>IEEE
+Transactions on Aerospace and Electronic Systems</em> 52(4), 1679–1696, 2016.
+<a class="extlink-doi reference external" href="https://doi.org/10.1109/TAES.2016.140952">doi:10.1109/TAES.2016.140952</a></p></li>
+</ul>
+</section>
+</section>
+
+
+                </article>
+              
+              
+              
+              
+              
+                <footer class="prev-next-footer d-print-none">
+                  
+<div class="prev-next-area">
+    <a class="left-prev"
+       href="index.html"
+       title="previous page">
+      <i class="fa-solid fa-angle-left"></i>
+      <div class="prev-next-info">
+        <p class="prev-next-subtitle">previous</p>
+        <p class="prev-next-title">Inside the solvers</p>
+      </div>
+    </a>
+    <a class="right-next"
+       href="quadratic_heuristics.html"
+       title="next page">
+      <div class="prev-next-info">
+        <p class="prev-next-subtitle">next</p>
+        <p class="prev-next-title">Quadratic heuristics</p>
+      </div>
+      <i class="fa-solid fa-angle-right"></i>
+    </a>
+</div>
+                </footer>
+              
+            </div>
+            
+            
+              
+                <dialog id="pst-secondary-sidebar-modal" tabindex="-1"></dialog>
+                <div id="pst-secondary-sidebar" class="bd-sidebar-secondary bd-toc"><div class="sidebar-secondary-items sidebar-secondary__inner">
+
+
+  <div class="sidebar-secondary-item">
+<div
+    id="pst-page-navigation-heading-2"
+    class="page-toc tocsection onthispage">
+    <i class="fa-solid fa-list"></i> On this page
+  </div>
+  <nav id="pst-page-toc-nav" class="page-toc" aria-labelledby="pst-page-navigation-heading-2">
+    <ul class="pst-show_toc_level nav section-nav flex-column">
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#prices">Prices</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#overview-of-a-solve">Overview of a solve</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#column-reduction">Column reduction</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#row-reduction">Row reduction</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#bidding-for-structured-costs">Bidding for structured costs</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#shortest-augmenting-paths">Shortest augmenting paths</a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#shortlists">Shortlists</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#inside-the-search">Inside the search</a></li>
+</ul>
+</li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#shapes-with-shortcuts">Shapes with shortcuts</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#lap-warm-starts">Warm starts</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#what-each-step-contributes">What each step contributes</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#tried-and-dropped">Tried and dropped</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#references">References</a></li>
+</ul>
+  </nav></div>
+
+  <div class="sidebar-secondary-item">
+
+  <div class="tocsection sourcelink">
+    <a href="../_sources/internals/linear_assignment.md.txt">
+      <i class="fa-solid fa-file-lines"></i> Show Source
+    </a>
+  </div>
+</div>
+
+</div></div>
+              
+            
+          </div>
+          <footer class="bd-footer-content">
+            
+          </footer>
+        
+      </main>
+    </div>
+  </div>
+  
+  <!-- Scripts loaded after <body> so the DOM is not blocked -->
+  <script defer src="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08"></script>
+<script defer src="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08"></script>
+
+  <footer class="bd-footer">
+<div class="bd-footer__inner bd-page-width">
+  
+    <div class="footer-items__start">
+      
+        <div class="footer-item">
+
+  <p class="copyright">
+    
+      © Copyright 2026, Paweł Jarosz.
+      <br/>
+    
+  </p>
+</div>
+      
+        <div class="footer-item">
+
+  <p class="sphinx-version">
+    Created using <a href="https://www.sphinx-doc.org/">Sphinx</a> 9.2.0.
+  </p>
+</div>
+      
+    </div>
+  
+  
+  
+    <div class="footer-items__end">
+      
+        <div class="footer-item">
+<p class="theme-version">
+  <!-- # L10n: Setting the PST URL as an argument as this does not need to be localized -->
+  Built with the <a href="https://pydata-sphinx-theme.readthedocs.io/en/stable/index.html">PyData Sphinx Theme</a> 0.25.0.
+</p></div>
+      
+    </div>
+  
+</div>
+
+  </footer>
+  </body>
+</html>

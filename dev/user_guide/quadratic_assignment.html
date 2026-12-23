@@ -56,7 +56,7 @@
     <script>DOCUMENTATION_OPTIONS.search_as_you_type = false;</script>
     <link rel="index" title="Index" href="../genindex.html" />
     <link rel="search" title="Search" href="../search.html" />
-    <link rel="next" title="API reference" href="../api.html" />
+    <link rel="next" title="Inside the solvers" href="../internals/index.html" />
     <link rel="prev" title="Linear assignment" href="linear_assignment.html" />
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
@@ -153,6 +153,13 @@
 <li class="nav-item current active">
   <a class="nav-link nav-internal" href="index.html">
     User guide
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../internals/index.html">
+    Inside the solvers
   </a>
 </li>
 
@@ -295,6 +302,13 @@
 <li class="nav-item current active">
   <a class="nav-link nav-internal" href="index.html">
     User guide
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../internals/index.html">
+    Inside the solvers
   </a>
 </li>
 
@@ -506,8 +520,9 @@ can take factorial time. Their numerical limits are described below.</p>
 <p>The result maps node <code class="docutils literal notranslate"><span class="pre">i</span></code> in A to <code class="docutils literal notranslate"><span class="pre">col_ind[i]</span></code> in B. Its <code class="docutils literal notranslate"><span class="pre">fun</span></code> is the score
 of that mapping, including all fixed pairs. For the heuristics, <code class="docutils literal notranslate"><span class="pre">nit</span></code>
 counts iterations. For brute force it counts permutations evaluated.
-For branch and bound it counts visited search nodes, including nodes
-within enumerated subtrees. It can be zero if all prefixes are pruned.
+For branch and bound it counts visited search nodes. A small subtree that
+the search enumerates counts as one node. The count can be zero if all
+prefixes are pruned.
 All methods report zero when every node is fixed.</p>
 </section>
 <section id="inputs-and-precision">
@@ -558,18 +573,30 @@ keep the highest score.</p>
 </section>
 <section id="how-the-methods-work">
 <h2>How the methods work<a class="headerlink" href="#how-the-methods-work" title="Link to this heading">#</a></h2>
+<p>This is a short overview. <a class="reference internal" href="../internals/index.html"><span class="std std-doc">Inside the solvers</span></a> has the
+details, including derivations and measurements.</p>
 <p><strong>FAQ</strong> relaxes the permutation to a doubly stochastic matrix. It updates
-the gradient incrementally and reuses column prices across successive
-linear assignment problems. The gradients determine the step size.</p>
+the gradient incrementally. Each linear assignment problem starts from the
+column prices and the assignment of the previous one. The gradients
+determine the step size.</p>
 <p><strong>The alternating algorithm</strong> fixes one side of a bilinear relaxation and
-solves for the other. By default, a local search then tries pairwise swaps
-and updates the swap gains in <span class="math notranslate nohighlight">\(O(n^2)\)</span> per move.</p>
-<p><strong>Branch and bound</strong> uses a Gilmore–Lawler lower bound computed with the
-linear assignment solver. By default, FAQ and local search supply the
-initial solution. Passing <code class="docutils literal notranslate"><span class="pre">P0</span></code> replaces that initialization.</p>
+solves for the other. By default, a local search then makes the best
+pairwise swap until no swap improves the score. It gets the gains of all
+swaps from the gradient with matrix products, then updates only the rows
+that may contain the next best swap.</p>
+<p><strong>Branch and bound</strong> uses a Gilmore–Lawler lower bound, the optimum of a
+linear assignment problem. Solving it stops as soon as the node cannot
+improve on the best solution found so far. Its reduced costs also bound the
+children of the node, which rules out many of them before they are
+evaluated. When relabeling the nodes of A or B leaves the matrix unchanged,
+as reflecting a grid does for its distances, the search explores only one
+of the equivalent branches. Local search starts from the identity permutation
+for up to ten unmatched nodes and from the FAQ solution for larger problems.
+Passing <code class="docutils literal notranslate"><span class="pre">P0</span></code> replaces that initialization.</p>
 <p><strong>Brute force</strong> enumerates all <span class="math notranslate nohighlight">\(k!\)</span> permutations of the <span class="math notranslate nohighlight">\(k\)</span> unmatched
-nodes. Both search methods accept a positive <code class="docutils literal notranslate"><span class="pre">workers</span></code> count to control
-parallelism.</p>
+nodes. The interactions among the last four positions are computed in
+advance, so it scores 24 permutations at a time. Both search methods accept a
+positive <code class="docutils literal notranslate"><span class="pre">workers</span></code> count to control parallelism.</p>
 </section>
 </section>
 
@@ -593,11 +620,11 @@ parallelism.</p>
       </div>
     </a>
     <a class="right-next"
-       href="../api.html"
+       href="../internals/index.html"
        title="next page">
       <div class="prev-next-info">
         <p class="prev-next-subtitle">next</p>
-        <p class="prev-next-title">API reference</p>
+        <p class="prev-next-title">Inside the solvers</p>
       </div>
       <i class="fa-solid fa-angle-right"></i>
     </a>

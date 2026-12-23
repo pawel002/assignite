@@ -38,8 +38,9 @@ assert search.fun <= candidate.fun
 The result maps node `i` in A to `col_ind[i]` in B. Its `fun` is the score
 of that mapping, including all fixed pairs. For the heuristics, `nit`
 counts iterations. For brute force it counts permutations evaluated.
-For branch and bound it counts visited search nodes, including nodes
-within enumerated subtrees. It can be zero if all prefixes are pruned.
+For branch and bound it counts visited search nodes. A small subtree that
+the search enumerates counts as one node. The count can be zero if all
+prefixes are pruned.
 All methods report zero when every node is fixed.
 
 ## Inputs and precision
@@ -94,18 +95,31 @@ shared_edges = best.fun // 2  # Each undirected edge contributes twice.
 
 ## How the methods work
 
+This is a short overview. [Inside the solvers](../internals/index.md) has the
+details, including derivations and measurements.
+
 **FAQ** relaxes the permutation to a doubly stochastic matrix. It updates
-the gradient incrementally and reuses column prices across successive
-linear assignment problems. The gradients determine the step size.
+the gradient incrementally. Each linear assignment problem starts from the
+column prices and the assignment of the previous one. The gradients
+determine the step size.
 
 **The alternating algorithm** fixes one side of a bilinear relaxation and
-solves for the other. By default, a local search then tries pairwise swaps
-and updates the swap gains in $O(n^2)$ per move.
+solves for the other. By default, a local search then makes the best
+pairwise swap until no swap improves the score. It gets the gains of all
+swaps from the gradient with matrix products, then updates only the rows
+that may contain the next best swap.
 
-**Branch and bound** uses a Gilmore–Lawler lower bound computed with the
-linear assignment solver. By default, FAQ and local search supply the
-initial solution. Passing `P0` replaces that initialization.
+**Branch and bound** uses a Gilmore–Lawler lower bound, the optimum of a
+linear assignment problem. Solving it stops as soon as the node cannot
+improve on the best solution found so far. Its reduced costs also bound the
+children of the node, which rules out many of them before they are
+evaluated. When relabeling the nodes of A or B leaves the matrix unchanged,
+as reflecting a grid does for its distances, the search explores only one
+of the equivalent branches. Local search starts from the identity permutation
+for up to ten unmatched nodes and from the FAQ solution for larger problems.
+Passing `P0` replaces that initialization.
 
 **Brute force** enumerates all $k!$ permutations of the $k$ unmatched
-nodes. Both search methods accept a positive `workers` count to control
-parallelism.
+nodes. The interactions among the last four positions are computed in
+advance, so it scores 24 permutations at a time. Both search methods accept a
+positive `workers` count to control parallelism.
