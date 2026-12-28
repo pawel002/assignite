@@ -480,17 +480,22 @@ threads.</p>
 holds eight numbers. <code class="docutils literal notranslate"><span class="pre">simd.h</span></code> defines it together with a handful of
 operations: load, store, broadcast, arithmetic, element-wise minimum and
 maximum, and the minimum of a pack.</p>
-<p>GCC and Clang provide vector types as a language extension, and <code class="docutils literal notranslate"><span class="pre">Pack&lt;T&gt;</span></code> is
-one of those. The compiler maps it to the registers of the target. With two
-doubles per register, on ARM and on x86-64 without extensions, a pack of
-doubles takes four registers. Other compilers get a plain array with loops
-over eight entries, which does the same calculations and leaves
-vectorization to the optimizer. There are no intrinsics and no assembly.</p>
+<p>GCC and Clang provide vector types as a language extension. With Clang,
+<code class="docutils literal notranslate"><span class="pre">Pack&lt;T&gt;</span></code> is one of those, eight entries wide, and the compiler splits it over
+the registers of the target. GCC only does this well for additions and
+multiplications. It turns a minimum or a select on a vector wider than a
+register into one scalar operation per entry. For GCC, <code class="docutils literal notranslate"><span class="pre">Pack&lt;T&gt;</span></code> is therefore
+an array of register-sized vectors: four vectors of two doubles on ARM and on
+x86-64 without extensions. Other compilers use the same array with single
+numbers as its elements and leave vectorization to the optimizer. There are no
+intrinsics and no assembly.</p>
 <p><strong>Why eight</strong> when a register holds two? A minimum has a latency of a few
 cycles, but the processor can start several of them per cycle. With a single
 register, each minimum would have to wait for the previous one. Four
 independent registers keep the processor busy. Larger packs brought no
-further gain, since the final minimum over the lanes of a pack takes longer.</p>
+further gain, since the final minimum over the lanes of a pack takes longer.
+Eight also measured best on x86-64 (AMD EPYC 9334), where 4 was slower on
+some inputs and 16 on most.</p>
 <p>The wheels are built without processor-specific flags, so they run on every
 machine of the platform. On x86-64 this means SSE2 and not AVX. Building
 from source with other compiler flags changes this, and the code adapts
@@ -537,6 +542,40 @@ turned off. Two lanes per register limit the ratio to about two. Compare
 this with the shortlists, which make the 4096 × 4096 problem almost seven
 times faster on their own. Vectorization is worth having, but skipping work
 matters more.</p>
+<p>The Linux wheels are built with GCC, where the form of the pack matters most.
+The next table compares a single vector of eight doubles with four vectors of
+two, using GCC 14 on an AMD EPYC 9334.</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Linear assignment</p></th>
+<th class="head"><p>One wide vector</p></th>
+<th class="head"><p>Register-sized vectors</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>Uniform, 256 × 256</p></td>
+<td><p>0.60 ms</p></td>
+<td><p>0.21 ms</p></td>
+</tr>
+<tr class="row-odd"><td><p>Uniform, 1024 × 1024</p></td>
+<td><p>8.8 ms</p></td>
+<td><p>3.5 ms</p></td>
+</tr>
+<tr class="row-even"><td><p>Uniform, 4096 × 4096</p></td>
+<td><p>221 ms</p></td>
+<td><p>59 ms</p></td>
+</tr>
+<tr class="row-odd"><td><p>Distances, 1024 × 1024</p></td>
+<td><p>61 ms</p></td>
+<td><p>14 ms</p></td>
+</tr>
+<tr class="row-even"><td><p>Offsets, 1024 × 1024</p></td>
+<td><p>63 ms</p></td>
+<td><p>17 ms</p></td>
+</tr>
+</tbody>
+</table>
+</div>
 </section>
 <section id="no-leftovers">
 <h2>No leftovers<a class="headerlink" href="#no-leftovers" title="Link to this heading">#</a></h2>
