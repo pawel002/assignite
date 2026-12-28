@@ -30,6 +30,7 @@
 #include <vector>
 
 #include "simd.h"
+#include "small_lap.h"
 
 namespace assignite {
 
@@ -134,7 +135,7 @@ private:
             if (initial_prices_) {
                 Pack smallest = simd::broadcast(infinity);
                 for (int64_t col = 0; col < row_stride_; col += simd::lanes) {
-                    smallest = simd::min(smallest, simd::load(costs + col) - simd::load(&initial_prices_[col]));
+                    smallest = simd::min(simd::load(costs + col) - simd::load(&initial_prices_[col]), smallest);
                 }
                 offset = simd::reduce_min(smallest);
                 if (offset == infinity) return false;
@@ -185,7 +186,7 @@ private:
         Pack smallest = simd::broadcast(infinity);
         for (int64_t col = 0; col < row_stride_; col += simd::lanes) {
             const Pack reduced = simd::load(costs + col) - simd::load(&prices[col]);
-            smallest = simd::min(smallest, reduced);
+            smallest = simd::min(reduced, smallest);
         }
         prices[exclude] = saved;
         return simd::reduce_min(smallest);
@@ -355,8 +356,8 @@ private:
         Pack low = simd::broadcast(infinity), next = low;
         for (int64_t k = 0; k < count; ++k) {
             const Pack value = reduced(k);
-            next = simd::min(next, simd::max(low, value));
-            low = simd::min(low, value);
+            next = simd::min(simd::max(low, value), next);
+            low = simd::min(value, low);
         }
         best = simd::reduce_min(low);
         second = infinity;
@@ -484,10 +485,10 @@ private:
         for (int64_t k = 0; k < count; ++k) {
             const int64_t col = packs[k] * simd::lanes;
             const Pack reduced = simd::load(costs + col) - simd::load(&search_price_[col]) - offset_pack;
-            const Pack distance = simd::min(simd::load(&distance_[col]), reduced);
+            const Pack distance = simd::min(reduced, simd::load(&distance_[col]));
             simd::store(&distance_[col], distance);
             pack_distance_[packs[k]] = simd::reduce_min(distance);
-            closest_free = simd::min(closest_free, distance + simd::load(&free_penalty_[col]));
+            closest_free = simd::min(distance + simd::load(&free_penalty_[col]), closest_free);
         }
         free_distance_ = std::min(free_distance_, simd::reduce_min(closest_free));
     }
@@ -496,7 +497,7 @@ private:
     {
         Pack closest = simd::broadcast(infinity);
         for (size_t i = 0; i < pack_distance_.size(); i += simd::lanes) {
-            closest = simd::min(closest, simd::load(&pack_distance_[i]));
+            closest = simd::min(simd::load(&pack_distance_[i]), closest);
         }
         return simd::reduce_min(closest);
     }
@@ -632,7 +633,7 @@ int64_t assign_independent_prefix(const Cost* cost, int64_t rows, int64_t cols, 
             auto smallest = simd::broadcast(infinity);
             for (int64_t i = 0; i < block_size; i += simd::lanes) {
                 auto v = simd::load(values + col + i);
-                smallest = simd::min(smallest, maximize ? zero - v : v);
+                smallest = simd::min(maximize ? zero - v : v, smallest);
             }
             const Cost value = simd::reduce_min(smallest);
             if (value < best) {
@@ -656,6 +657,9 @@ int64_t assign_independent_prefix(const Cost* cost, int64_t rows, int64_t cols, 
     }
     return rows;
 }
+
+// Up to this many columns, the compact solver is usually faster than the general one.
+inline constexpr int64_t max_small_cols = 40;
 
 // Copies the costs into rows of `stride` entries, optionally transposed and negated, and fills
 // the padding at the end of each row with +inf.
@@ -720,30 +724,22 @@ LapStatus solve_linear_sum_assignment(const Cost* cost, int64_t num_rows, int64_
     // the same cache sets. Shift successive rows by one tile.
     if (transpose && stride % 512 == 0) stride += 32;
 
-    std::unique_ptr<Cost[]> working;  // left uninitialized: copy_costs writes every entry
-    const Cost* matrix = cost;
-    if (transpose || maximize || stride != cols) {
-        working.reset(new Cost[rows * stride]);
-        copy_costs(cost, num_rows, num_cols, transpose, maximize, stride, working.get());
-        matrix = working.get();
-    }
+    const bool copy = transpose || maximize || stride != cols;
+    Buffer<Cost> working(copy ? rows * stride : 0);
+    if (copy) copy_costs(cost, num_rows, num_cols, transpose, maximize, stride, &working[0]);
+    const Cost* matrix = copy ? &working[0] : cost;
 
-    LapSolver<Cost> solver(matrix, rows, cols, stride);
-    const bool warm_start = prices && num_rows == num_cols;
-    if (warm_start) solver.start_from(prices, col_ind);
-    if (!solver.solve(assigned, col_ind)) return LapStatus::infeasible;
-    if (warm_start) std::copy(solver.prices(), solver.prices() + cols, prices);
-    const std::vector<int64_t>& column_of_row = solver.column_of_row();
-
-    if (!transpose) {
-        for (int64_t r = 0; r < rows; ++r) {
-            row_ind[r] = r;
-            col_ind[r] = column_of_row[r];
+    const auto write_result = [&](const auto& column_of) {
+        if (!transpose) {
+            for (int64_t r = 0; r < rows; ++r) {
+                row_ind[r] = r;
+                col_ind[r] = column_of(r);
+            }
+            return;
         }
-    } else {
         // Solver rows are original columns; list the pairs by original row.
         std::vector<int64_t> column_of_original_row(num_rows, -1);
-        for (int64_t c = 0; c < rows; ++c) column_of_original_row[column_of_row[c]] = c;
+        for (int64_t c = 0; c < rows; ++c) column_of_original_row[column_of(c)] = c;
         int64_t k = 0;
         for (int64_t r = 0; r < num_rows; ++r) {
             if (column_of_original_row[r] < 0) continue;
@@ -751,7 +747,23 @@ LapStatus solve_linear_sum_assignment(const Cost* cost, int64_t num_rows, int64_
             col_ind[k] = column_of_original_row[r];
             ++k;
         }
+    };
+
+    if (!prices && cols <= max_small_cols) {
+        SmallAssignment<Cost> solver(cols);
+        // The general solver sorts out whether an infinite total means infeasible or an overflow.
+        if (std::isfinite(solver.solve(matrix, rows, cols))) {
+            write_result([&](int64_t r) { return solver.column_of(r); });
+            return LapStatus::ok;
+        }
     }
+
+    LapSolver<Cost> solver(matrix, rows, cols, stride);
+    const bool warm_start = prices && num_rows == num_cols;
+    if (warm_start) solver.start_from(prices, col_ind);
+    if (!solver.solve(assigned, col_ind)) return LapStatus::infeasible;
+    if (warm_start) std::copy(solver.prices(), solver.prices() + cols, prices);
+    write_result([&](int64_t r) { return solver.column_of_row()[r]; });
     return LapStatus::ok;
 }
 

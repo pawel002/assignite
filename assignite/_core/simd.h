@@ -59,8 +59,9 @@ inline Pack<T> broadcast(T value)
     return Pack<T>{} + value;
 }
 
-// The built-in minima and maxima skip NaN like fmin, which the kernels do not need. ARM has
-// instructions for that, but x86-64 has to test for NaN separately, so it compares and selects.
+// The built-in minima and maxima skip NaN like fmin. ARM has instructions for that, but x86-64 has
+// to test for NaN separately, so it compares and selects. min() then returns `b` if either value is
+// NaN, which costs near the largest number can cause. Running minima must therefore be passed as `b`.
 template <typename P>
 inline P min(P a, P b)
 {

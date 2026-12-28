@@ -119,7 +119,7 @@ The assignment problems have at most $n$ rows, and there can be millions of
 them. Setting up the [general solver](linear_assignment.md) would take
 longer than solving them. `SmallAssignment` is a compact replacement: row
 and column reduction, then shortest augmenting paths on packs of eight
-columns.
+columns. It also solves [small linear problems](#small-linear-problems).
 
 It maintains a row price $u_i$ and a column price $v_j$ with $u_i + v_j \le
 C_{ij}$ at every stage. Any such prices satisfy
