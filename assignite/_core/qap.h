@@ -1001,9 +1001,14 @@ private:
             if (symmetric_) {
                 for (int64_t j = i + 1; j < n_; ++j) row[j] += 2 * (x_i - x[j]) * (y_i - y[j]);
             } else {
-                for (int64_t j = i + 1; j < n_; ++j) {
-                    row[j] += (x_i - x[j]) * (y_i - y[j]) + (z_i - z[j]) * (w_i - w[j]);
+                const auto xi = simd::broadcast(x_i), yi = simd::broadcast(y_i);
+                const auto zi = simd::broadcast(z_i), wi = simd::broadcast(w_i);
+                int64_t j = i + 1;
+                for (; j + simd::lanes <= n_; j += simd::lanes) {
+                    simd::store(row + j, simd::load(row + j) + (xi - simd::load(x + j)) * (yi - simd::load(y + j)) +
+                                             (zi - simd::load(z + j)) * (wi - simd::load(w + j)));
                 }
+                for (; j < n_; ++j) row[j] += (x_i - x[j]) * (y_i - y[j]) + (z_i - z[j]) * (w_i - w[j]);
             }
             row[move.r] = move.delta_r[i];
             row[move.s] = move.delta_s[i];

@@ -603,10 +603,15 @@ private:
 template <typename Cost>
 bool contains_invalid(const Cost* values, int64_t count, bool maximize)
 {
-    const Cost unbounded = maximize ? std::numeric_limits<Cost>::infinity() : -std::numeric_limits<Cost>::infinity();
-    bool invalid = false;
-    for (int64_t i = 0; i < count; ++i) invalid |= (values[i] != values[i]) | (values[i] == unbounded);
-    return invalid;
+    constexpr Cost infinity = std::numeric_limits<Cost>::infinity();
+    // As wide as Cost: GCC does not vectorize these loops with a bool. NaN fails every comparison.
+    simd::Index<Cost> invalid = 0;
+    if (maximize) {
+        for (int64_t i = 0; i < count; ++i) invalid |= !(values[i] < infinity);
+    } else {
+        for (int64_t i = 0; i < count; ++i) invalid |= !(values[i] > -infinity);
+    }
+    return invalid != 0;
 }
 
 // If every row has a different cheapest column, those choices attain the
