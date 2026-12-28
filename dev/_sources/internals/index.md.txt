@@ -7,7 +7,7 @@ code. The [user guide](../user_guide/index.md) covers everything else.
 
 | Page | Covers | Source |
 |---|---|---|
-| [Linear assignment](linear_assignment.md) | Prices, reductions, shortest paths, shortlists, warm starts | `assignite/_core/lap.h` |
+| [Linear assignment](linear_assignment.md) | Prices, reductions, shortest paths, shortlists, small problems, warm starts | `assignite/_core/lap.h`, `assignite/_core/small_lap.h` |
 | [Quadratic heuristics](quadratic_heuristics.md) | FAQ, the alternating algorithm, swap-based local search | `assignite/_qap.py`, `assignite/_core/qap.h` |
 | [Exact quadratic search](exact_search.md) | Brute force, branch and bound, bounds, symmetry | `assignite/_core/qap.h` |
 | [Vectorization and memory](vectorization.md) | SIMD packs, sentinels, cache behavior, rounding, threads | `assignite/_core/simd.h` |
@@ -26,13 +26,16 @@ vectorization
 
 A call passes through three layers.
 
-1. **Python** (`_lap.py`, `_qap.py`) validates the input, converts it to
-   contiguous `float64` or `float32` arrays and builds the result. It also
-   drives FAQ and the alternating algorithm. Their time goes into matrix
-   products and linear assignment problems, so a Python loop around those
-   costs next to nothing, and NumPy's BLAS does the products.
+1. **Python** (`_lap.py`, `_qap.py`) holds the public functions. For quadratic
+   problems it validates the input, builds the result and drives FAQ and the
+   alternating algorithm. Their time goes into matrix products and linear
+   assignment problems, so a Python loop around those costs next to nothing,
+   and NumPy's BLAS does the products.
 2. **Bindings** (`_lap_cpp.cpp`, `_qap_cpp.cpp`) pass pointers to the C++
-   kernels and release the GIL while they run.
+   kernels and release the GIL while they run, except for tiny linear
+   problems. The linear binding also converts its input to a contiguous
+   `float64` or `float32` array, because Python code would take longer than
+   solving a tiny problem.
 3. **Kernels** (`_core/*.h`) are header-only C++17 without dependencies.
    They hold every loop that is too fine-grained for Python: the linear
    assignment solver, the tree searches and the local search.
@@ -67,6 +70,7 @@ The table compares assignite with SciPy 1.18 on random inputs.
 
 | Problem | assignite | SciPy | Ratio |
 |---|---|---|---|
+| Linear, 10 × 10, uniform costs | 0.52 µs | 0.79 µs | 1.5 |
 | Linear, 1024 × 1024, uniform costs | 1.4 ms | 23 ms | 16 |
 | Linear, 4096 × 4096, uniform costs | 22 ms | 646 ms | 29 |
 | Linear, 1024 × 1024, squared distances in the plane | 6.2 ms | 40 ms | 6 |

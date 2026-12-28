@@ -620,10 +620,15 @@ place.</p>
 </tbody>
 </table>
 </div>
-<p>The arithmetic needs care, because <span class="math notranslate nohighlight">\(\infty - \infty\)</span> is not a number. It
-cannot occur here. A cost of <span class="math notranslate nohighlight">\(-\infty\)</span> is rejected at the start. A column
-whose price would become <span class="math notranslate nohighlight">\(+\infty\)</span> has no finite cost at all, and a square
-problem with such a column is reported as infeasible.</p>
+<p>The arithmetic needs care, because <span class="math notranslate nohighlight">\(\infty - \infty\)</span> is not a number (NaN).
+Forbidden pairs do not cause it. A cost of <span class="math notranslate nohighlight">\(-\infty\)</span> is rejected at the start.
+A column whose price would become <span class="math notranslate nohighlight">\(+\infty\)</span> has no finite cost at all, and a
+square problem with such a column is reported as infeasible.</p>
+<p>Finite costs near the largest number can still cause it, because their
+differences overflow. On ARM, a vector minimum skips NaN. On x86-64 and with
+other compilers, <code class="docutils literal notranslate"><span class="pre">min(a,</span> <span class="pre">b)</span></code> returns <code class="docutils literal notranslate"><span class="pre">b</span></code> if either value is NaN. The kernels
+therefore pass the running minimum as <code class="docutils literal notranslate"><span class="pre">b</span></code>, so NaN never replaces it. Such
+problems may not be solved correctly, but the search still ends.</p>
 <p>This also rules out compiler options such as <code class="docutils literal notranslate"><span class="pre">-ffast-math</span></code>, which assume
 that infinities do not exist.</p>
 </section>
@@ -732,7 +737,9 @@ alternates between short scans, each of which depends on the one before.
 Handing such small pieces of work to other threads would take longer than
 doing them.</p>
 <p>The bindings release the GIL while a kernel runs, so a program can solve
-independent problems in several Python threads. The kernels share no state.
+independent problems in several Python threads. Linear problems with up to 256
+entries keep it. They finish within about a microsecond, too soon for other
+threads to gain from it. The kernels share no state.
 Within a single quadratic problem, brute force and branch and bound spread
 their tree over the available processors, and BLAS may parallelize the
 matrix products of the heuristics.</p>
