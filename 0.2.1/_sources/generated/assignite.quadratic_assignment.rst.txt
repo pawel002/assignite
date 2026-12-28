@@ -1,0 +1,6 @@
+﻿assignite.quadratic\_assignment
+===============================
+
+.. currentmodule:: assignite
+
+.. autofunction:: quadratic_assignment

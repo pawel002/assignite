@@ -12,18 +12,23 @@ holds eight numbers. `simd.h` defines it together with a handful of
 operations: load, store, broadcast, arithmetic, element-wise minimum and
 maximum, and the minimum of a pack.
 
-GCC and Clang provide vector types as a language extension, and `Pack<T>` is
-one of those. The compiler maps it to the registers of the target. With two
-doubles per register, on ARM and on x86-64 without extensions, a pack of
-doubles takes four registers. Other compilers get a plain array with loops
-over eight entries, which does the same calculations and leaves
-vectorization to the optimizer. There are no intrinsics and no assembly.
+GCC and Clang provide vector types as a language extension. With Clang,
+`Pack<T>` is one of those, eight entries wide, and the compiler splits it over
+the registers of the target. GCC only does this well for additions and
+multiplications. It turns a minimum or a select on a vector wider than a
+register into one scalar operation per entry. For GCC, `Pack<T>` is therefore
+an array of register-sized vectors: four vectors of two doubles on ARM and on
+x86-64 without extensions. Other compilers use the same array with single
+numbers as its elements and leave vectorization to the optimizer. There are no
+intrinsics and no assembly.
 
 **Why eight** when a register holds two? A minimum has a latency of a few
 cycles, but the processor can start several of them per cycle. With a single
 register, each minimum would have to wait for the previous one. Four
 independent registers keep the processor busy. Larger packs brought no
 further gain, since the final minimum over the lanes of a pack takes longer.
+Eight also measured best on x86-64 (AMD EPYC 9334), where 4 was slower on
+some inputs and 16 on most.
 
 The wheels are built without processor-specific flags, so they run on every
 machine of the platform. On x86-64 this means SSE2 and not AVX. Building
@@ -43,6 +48,18 @@ turned off. Two lanes per register limit the ratio to about two. Compare
 this with the shortlists, which make the 4096 × 4096 problem almost seven
 times faster on their own. Vectorization is worth having, but skipping work
 matters more.
+
+The Linux wheels are built with GCC, where the form of the pack matters most.
+The next table compares a single vector of eight doubles with four vectors of
+two, using GCC 14 on an AMD EPYC 9334.
+
+| Linear assignment | One wide vector | Register-sized vectors |
+|---|---|---|
+| Uniform, 256 × 256 | 0.60 ms | 0.21 ms |
+| Uniform, 1024 × 1024 | 8.8 ms | 3.5 ms |
+| Uniform, 4096 × 4096 | 221 ms | 59 ms |
+| Distances, 1024 × 1024 | 61 ms | 14 ms |
+| Offsets, 1024 × 1024 | 63 ms | 17 ms |
 
 ## No leftovers
 
@@ -100,7 +117,7 @@ them without conversion:
 ```{literalinclude} ../../assignite/_core/simd.h
 :language: cpp
 :start-at: "// Updates running minima and the owners"
-:end-before: "#else  // Portable fallback."
+:end-before: "#else  // A pack as an array of parts."
 ```
 
 ## Working with the cache
