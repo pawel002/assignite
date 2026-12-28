@@ -52,7 +52,7 @@ inline double min_of(const double* values, int64_t count)
 {
     simd::Pack<double> smallest = simd::broadcast(std::numeric_limits<double>::infinity());
     int64_t i = 0;
-    for (; i + simd::lanes <= count; i += simd::lanes) smallest = simd::min(smallest, simd::load(values + i));
+    for (; i + simd::lanes <= count; i += simd::lanes) smallest = simd::min(simd::load(values + i), smallest);
     double result = simd::reduce_min(smallest);
     for (; i < count; ++i) result = std::min(result, values[i]);
     return result;

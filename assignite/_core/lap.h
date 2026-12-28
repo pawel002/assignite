@@ -134,7 +134,7 @@ private:
             if (initial_prices_) {
                 Pack smallest = simd::broadcast(infinity);
                 for (int64_t col = 0; col < row_stride_; col += simd::lanes) {
-                    smallest = simd::min(smallest, simd::load(costs + col) - simd::load(&initial_prices_[col]));
+                    smallest = simd::min(simd::load(costs + col) - simd::load(&initial_prices_[col]), smallest);
                 }
                 offset = simd::reduce_min(smallest);
                 if (offset == infinity) return false;
@@ -185,7 +185,7 @@ private:
         Pack smallest = simd::broadcast(infinity);
         for (int64_t col = 0; col < row_stride_; col += simd::lanes) {
             const Pack reduced = simd::load(costs + col) - simd::load(&prices[col]);
-            smallest = simd::min(smallest, reduced);
+            smallest = simd::min(reduced, smallest);
         }
         prices[exclude] = saved;
         return simd::reduce_min(smallest);
@@ -355,8 +355,8 @@ private:
         Pack low = simd::broadcast(infinity), next = low;
         for (int64_t k = 0; k < count; ++k) {
             const Pack value = reduced(k);
-            next = simd::min(next, simd::max(low, value));
-            low = simd::min(low, value);
+            next = simd::min(simd::max(low, value), next);
+            low = simd::min(value, low);
         }
         best = simd::reduce_min(low);
         second = infinity;
@@ -484,10 +484,10 @@ private:
         for (int64_t k = 0; k < count; ++k) {
             const int64_t col = packs[k] * simd::lanes;
             const Pack reduced = simd::load(costs + col) - simd::load(&search_price_[col]) - offset_pack;
-            const Pack distance = simd::min(simd::load(&distance_[col]), reduced);
+            const Pack distance = simd::min(reduced, simd::load(&distance_[col]));
             simd::store(&distance_[col], distance);
             pack_distance_[packs[k]] = simd::reduce_min(distance);
-            closest_free = simd::min(closest_free, distance + simd::load(&free_penalty_[col]));
+            closest_free = simd::min(distance + simd::load(&free_penalty_[col]), closest_free);
         }
         free_distance_ = std::min(free_distance_, simd::reduce_min(closest_free));
     }
@@ -496,7 +496,7 @@ private:
     {
         Pack closest = simd::broadcast(infinity);
         for (size_t i = 0; i < pack_distance_.size(); i += simd::lanes) {
-            closest = simd::min(closest, simd::load(&pack_distance_[i]));
+            closest = simd::min(simd::load(&pack_distance_[i]), closest);
         }
         return simd::reduce_min(closest);
     }
@@ -632,7 +632,7 @@ int64_t assign_independent_prefix(const Cost* cost, int64_t rows, int64_t cols, 
             auto smallest = simd::broadcast(infinity);
             for (int64_t i = 0; i < block_size; i += simd::lanes) {
                 auto v = simd::load(values + col + i);
-                smallest = simd::min(smallest, maximize ? zero - v : v);
+                smallest = simd::min(maximize ? zero - v : v, smallest);
             }
             const Cost value = simd::reduce_min(smallest);
             if (value < best) {

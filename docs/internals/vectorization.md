@@ -86,10 +86,16 @@ place.
 | Penalty $+\infty$ or $0$ | An assigned or an unassigned column | The minimum of distance plus penalty is the closest unassigned column |
 | Bound $-\infty$ | A shortlist that has not been built | The bound rules nothing out, so the list is built first |
 
-The arithmetic needs care, because $\infty - \infty$ is not a number. It
-cannot occur here. A cost of $-\infty$ is rejected at the start. A column
-whose price would become $+\infty$ has no finite cost at all, and a square
-problem with such a column is reported as infeasible.
+The arithmetic needs care, because $\infty - \infty$ is not a number (NaN).
+Forbidden pairs do not cause it. A cost of $-\infty$ is rejected at the start.
+A column whose price would become $+\infty$ has no finite cost at all, and a
+square problem with such a column is reported as infeasible.
+
+Finite costs near the largest number can still cause it, because their
+differences overflow. On ARM, a vector minimum skips NaN. On x86-64 and with
+other compilers, `min(a, b)` returns `b` if either value is NaN. The kernels
+therefore pass the running minimum as `b`, so NaN never replaces it. Such
+problems may not be solved correctly, but the search still ends.
 
 This also rules out compiler options such as `-ffast-math`, which assume
 that infinities do not exist.

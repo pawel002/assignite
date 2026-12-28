@@ -259,6 +259,16 @@ def test_matches_scipy_cost_types(shape, kind, maximize):
     assert_optimal(C, linear_sum_assignment(C, maximize=maximize), expected)
 
 
+def test_overflowing_differences_do_not_crash():
+    # Differences of these costs are infinite and produce NaN. The search used to read out of bounds
+    # where vector minima do not skip NaN (x86-64 and Windows).
+    signs = ["+-0++", "-0++0", "-000-", "-0-+-", "+0+++", "0-+++"]
+    C = np.array([["-0+".index(sign) - 1 for sign in row] for row in signs]) * 1.7e308
+    row_ind, col_ind = linear_sum_assignment(C)
+    assert len(row_ind) == 5
+    assert_array_equal(np.sort(col_ind), np.arange(5))
+
+
 @pytest.mark.parametrize("shape", [(50, 50), (30, 70), (70, 30), (512, 127)])
 def test_float32_input(shape):
     scipy_optimize = pytest.importorskip("scipy.optimize")
