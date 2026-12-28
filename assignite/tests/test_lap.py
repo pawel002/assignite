@@ -67,6 +67,25 @@ def test_input_is_not_modified():
     assert_array_equal(C, original)
 
 
+@pytest.mark.parametrize("dtype", [np.int32, np.int64, np.uint8, np.float16, ">f4", ">f8"])
+@pytest.mark.parametrize("order", ["C", "F"])
+def test_converted_input(dtype, order):
+    C = np.random.default_rng(5).permutation(56).reshape(7, 8)
+    expected = linear_sum_assignment(C.astype(np.float64))
+    assert_array_equal(linear_sum_assignment(C.astype(dtype, order=order)), expected)
+
+
+@pytest.mark.parametrize("dtype", [np.complex128, object])
+def test_unsafe_casts_are_rejected(dtype):
+    with pytest.raises(TypeError, match="Cannot cast array data"):
+        linear_sum_assignment(np.eye(3, dtype=dtype))
+
+
+@pytest.mark.parametrize("maximize", [1, np.True_])
+def test_maximize_accepts_truthy_values(maximize):
+    assert_array_equal(linear_sum_assignment(np.eye(3)[::-1], maximize)[1], [2, 1, 0])
+
+
 def test_output_dtype():
     row_ind, col_ind = linear_sum_assignment(np.ones((3, 4)))
     assert row_ind.dtype == np.int64
@@ -257,6 +276,39 @@ def test_matches_scipy_cost_types(shape, kind, maximize):
             linear_sum_assignment(C, maximize=maximize)
         return
     assert_optimal(C, linear_sum_assignment(C, maximize=maximize), expected)
+
+
+@pytest.mark.parametrize("dtype", [np.float32, np.float64])
+@pytest.mark.parametrize("kind", ["uniform", "ties", "forbidden", "spatial"])
+def test_small_problems_match_scipy(kind, dtype):
+    # Covers every size on both sides of the switch from the compact to the general solver.
+    scipy_optimize = pytest.importorskip("scipy.optimize")
+    rng = np.random.default_rng(3)
+    for n in range(1, 45):
+        for shape in [(n, n), (n, n + rng.integers(1, 9)), (n + rng.integers(1, 9), n)]:
+            C = _cost_matrix(kind, shape, rng).astype(dtype)
+            try:
+                expected = scipy_optimize.linear_sum_assignment(C)
+            except ValueError as exc:
+                with pytest.raises(ValueError, match=str(exc)):
+                    linear_sum_assignment(C)
+                continue
+            result = linear_sum_assignment(C)
+            assert len(result[0]) == len(set(result[1])) == min(shape)
+            assert np.all(np.diff(result[0]) > 0)
+            assert_allclose(
+                C[result].sum(dtype=float),
+                C[expected].sum(dtype=float),
+                rtol=1e-12 if dtype == np.float64 else 1e-5,
+                atol=0 if dtype == np.float64 else 1e-5,
+            )
+
+
+def test_costs_with_overflowing_total():
+    # The sum of the costs is infinite, but the problem is feasible.
+    C = np.full((5, 5), 1e308)
+    np.fill_diagonal(C[:, ::-1], 9e307)
+    assert_array_equal(linear_sum_assignment(C)[1], [4, 3, 2, 1, 0])
 
 
 def test_overflowing_differences_do_not_crash():

@@ -192,7 +192,9 @@ Handing such small pieces of work to other threads would take longer than
 doing them.
 
 The bindings release the GIL while a kernel runs, so a program can solve
-independent problems in several Python threads. The kernels share no state.
+independent problems in several Python threads. Linear problems with up to 256
+entries keep it. They finish within about a microsecond, too soon for other
+threads to gain from it. The kernels share no state.
 Within a single quadratic problem, brute force and branch and bound spread
 their tree over the available processors, and BLAS may parallelize the
 matrix products of the heuristics.

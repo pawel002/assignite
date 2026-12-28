@@ -30,6 +30,7 @@
 #include <vector>
 
 #include "simd.h"
+#include "small_lap.h"
 
 namespace assignite {
 
@@ -657,6 +658,9 @@ int64_t assign_independent_prefix(const Cost* cost, int64_t rows, int64_t cols, 
     return rows;
 }
 
+// Up to this many columns, the compact solver is usually faster than the general one.
+inline constexpr int64_t max_small_cols = 40;
+
 // Copies the costs into rows of `stride` entries, optionally transposed and negated, and fills
 // the padding at the end of each row with +inf.
 template <typename Cost>
@@ -720,30 +724,22 @@ LapStatus solve_linear_sum_assignment(const Cost* cost, int64_t num_rows, int64_
     // the same cache sets. Shift successive rows by one tile.
     if (transpose && stride % 512 == 0) stride += 32;
 
-    std::unique_ptr<Cost[]> working;  // left uninitialized: copy_costs writes every entry
-    const Cost* matrix = cost;
-    if (transpose || maximize || stride != cols) {
-        working.reset(new Cost[rows * stride]);
-        copy_costs(cost, num_rows, num_cols, transpose, maximize, stride, working.get());
-        matrix = working.get();
-    }
+    const bool copy = transpose || maximize || stride != cols;
+    Buffer<Cost> working(copy ? rows * stride : 0);
+    if (copy) copy_costs(cost, num_rows, num_cols, transpose, maximize, stride, &working[0]);
+    const Cost* matrix = copy ? &working[0] : cost;
 
-    LapSolver<Cost> solver(matrix, rows, cols, stride);
-    const bool warm_start = prices && num_rows == num_cols;
-    if (warm_start) solver.start_from(prices, col_ind);
-    if (!solver.solve(assigned, col_ind)) return LapStatus::infeasible;
-    if (warm_start) std::copy(solver.prices(), solver.prices() + cols, prices);
-    const std::vector<int64_t>& column_of_row = solver.column_of_row();
-
-    if (!transpose) {
-        for (int64_t r = 0; r < rows; ++r) {
-            row_ind[r] = r;
-            col_ind[r] = column_of_row[r];
+    const auto write_result = [&](const auto& column_of) {
+        if (!transpose) {
+            for (int64_t r = 0; r < rows; ++r) {
+                row_ind[r] = r;
+                col_ind[r] = column_of(r);
+            }
+            return;
         }
-    } else {
         // Solver rows are original columns; list the pairs by original row.
         std::vector<int64_t> column_of_original_row(num_rows, -1);
-        for (int64_t c = 0; c < rows; ++c) column_of_original_row[column_of_row[c]] = c;
+        for (int64_t c = 0; c < rows; ++c) column_of_original_row[column_of(c)] = c;
         int64_t k = 0;
         for (int64_t r = 0; r < num_rows; ++r) {
             if (column_of_original_row[r] < 0) continue;
@@ -751,7 +747,23 @@ LapStatus solve_linear_sum_assignment(const Cost* cost, int64_t num_rows, int64_
             col_ind[k] = column_of_original_row[r];
             ++k;
         }
+    };
+
+    if (!prices && cols <= max_small_cols) {
+        SmallAssignment<Cost> solver(cols);
+        // The general solver sorts out whether an infinite total means infeasible or an overflow.
+        if (std::isfinite(solver.solve(matrix, rows, cols))) {
+            write_result([&](int64_t r) { return solver.column_of(r); });
+            return LapStatus::ok;
+        }
     }
+
+    LapSolver<Cost> solver(matrix, rows, cols, stride);
+    const bool warm_start = prices && num_rows == num_cols;
+    if (warm_start) solver.start_from(prices, col_ind);
+    if (!solver.solve(assigned, col_ind)) return LapStatus::infeasible;
+    if (warm_start) std::copy(solver.prices(), solver.prices() + cols, prices);
+    write_result([&](int64_t r) { return solver.column_of_row()[r]; });
     return LapStatus::ok;
 }
 

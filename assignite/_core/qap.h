@@ -19,6 +19,7 @@
 #include <vector>
 
 #include "simd.h"
+#include "small_lap.h"
 
 namespace assignite::qap {
 
@@ -57,127 +58,6 @@ inline double min_of(const double* values, int64_t count)
     for (; i < count; ++i) result = std::min(result, values[i]);
     return result;
 }
-
-// Shortest augmenting paths for the tiny assignment problems inside the branch and bound, where
-// setting up the general solver would dominate. Keeps its workspace between calls.
-class SmallAssignment {
-public:
-    explicit SmallAssignment(int64_t max_size)
-        : row_price_(max_size),
-          col_of_(max_size),
-          row_of_(max_size),
-          col_price_(stride(max_size)),
-          distance_(stride(max_size)),
-          previous_(stride(max_size))
-    {
-    }
-
-    // Rows of costs are padded with +inf to whole packs.
-    static int64_t stride(int64_t size) { return (size + simd::lanes - 1) / simd::lanes * simd::lanes; }
-
-    // Finds optimal prices: cost[i][j] >= row_price(i) + col_price(j), with equality in the
-    // optimal assignment, whose cost is the sum of all prices. That sum grows with every step;
-    // the search stops early once it reaches `limit`. Returns the sum.
-    double solve(const double* cost, int64_t size, double limit)
-    {
-        cost_ = cost;
-        stride_ = stride(size);
-        double total = 0;
-
-        // Row reduction, then column reduction.
-        std::fill_n(distance_.begin(), stride_, infinity);
-        for (int64_t i = 0; i < size; ++i) {
-            row_price_[i] = min_of(row(i), size);
-            total += row_price_[i];
-            const Pack price = simd::broadcast(row_price_[i]);
-            for (int64_t j = 0; j < stride_; j += simd::lanes) {
-                simd::update_min(simd::load(row(i) + j) - price, i, &distance_[j], &previous_[j]);
-            }
-        }
-        std::fill_n(col_of_.begin(), size, -1);
-        for (int64_t j = 0; j < size; ++j) {
-            total += distance_[j];
-            col_price_[j] = distance_[j];
-            const int64_t cheapest = previous_[j];
-            row_of_[j] = col_of_[cheapest] < 0 ? cheapest : -1;
-            if (row_of_[j] >= 0) col_of_[cheapest] = j;
-        }
-        for (int64_t i = 0; i < size && total < limit; ++i) {
-            if (col_of_[i] < 0) total += augment(i);
-        }
-        return total;
-    }
-
-    double row_price(int64_t i) const { return row_price_[i]; }
-    double col_price(int64_t j) const { return col_price_[j]; }
-
-private:
-    using Pack = simd::Pack<double>;
-
-    static constexpr double infinity = std::numeric_limits<double>::infinity();
-
-    const double* row(int64_t i) const { return cost_ + i * stride_; }
-
-    // Assigns row `start` along a shortest path; returns the path's length.
-    double augment(int64_t start)
-    {
-        std::fill_n(distance_.begin(), stride_, infinity);
-        scanned_.clear();
-        relax(start, 0);
-        int64_t col = 0;
-        double closest;
-        while (true) {
-            closest = infinity;
-            for (int64_t j = 0; j < stride_; j += simd::lanes) {
-                const double smallest = simd::reduce_min(simd::load(&distance_[j]));
-                if (smallest < closest) {
-                    closest = smallest;
-                    col = j;
-                }
-            }
-            col += simd::find_lane(&distance_[col], closest);
-            if (row_of_[col] < 0) break;
-            scanned_.push_back({col, closest, col_price_[col]});
-            distance_[col] = infinity;
-            col_price_[col] = -infinity;  // drops out of the following relaxations
-            relax(row_of_[col], closest);
-        }
-
-        row_price_[start] += closest;
-        for (const auto& [j, distance, price] : scanned_) {
-            row_price_[row_of_[j]] += closest - distance;
-            col_price_[j] = price - (closest - distance);
-        }
-        while (true) {
-            const int64_t i = previous_[col];
-            row_of_[col] = i;
-            std::swap(col, col_of_[i]);
-            if (i == start) return closest;
-        }
-    }
-
-    void relax(int64_t i, double distance)
-    {
-        const Pack base = simd::broadcast(distance - row_price_[i]);
-        for (int64_t j = 0; j < stride_; j += simd::lanes) {
-            simd::update_min(simd::load(row(i) + j) - simd::load(&col_price_[j]) + base, i, &distance_[j],
-                             &previous_[j]);
-        }
-    }
-
-    struct Scanned {
-        int64_t col;
-        double distance, price;
-    };
-
-    const double* cost_ = nullptr;
-    int64_t stride_ = 0;
-    std::vector<double> row_price_;
-    std::vector<int64_t> col_of_, row_of_;
-    std::vector<double> col_price_, distance_;  // padded to whole packs
-    std::vector<int64_t> previous_;             // the row that reached each column
-    std::vector<Scanned> scanned_;
-};
 
 // Finds relabelings of the values that change neither B nor the linear term, such as reflections
 // of a grid: B[g[u]][g[v]] = B[u][v] and L[i][g[v]] = L[i][v]. Applying one to a permutation
@@ -686,8 +566,8 @@ private:
             std::sort(order, order + n_, [&](int64_t x, int64_t y) { return problem_.b(v, x) > problem_.b(v, y); });
         }
         available_.assign(n_, 0);
-        sorted_b_.resize((n_ + 1) * SmallAssignment::stride(n_));
-        bound_costs_.resize(n_ * SmallAssignment::stride(n_));
+        sorted_b_.resize((n_ + 1) * SmallAssignment<double>::stride(n_));
+        bound_costs_.resize(n_ * SmallAssignment<double>::stride(n_));
         next_bounds_.resize(n_ + 1);
     }
 
@@ -704,7 +584,7 @@ private:
             return next_bounds[0];
         }
         const int64_t others = remaining - 1;
-        const int64_t stride = SmallAssignment::stride(remaining);
+        const int64_t stride = SmallAssignment<double>::stride(remaining);
 
         // B's rows over the other remaining values, sorted descending: sorted_b_[rank][value].
         for (int64_t v : values) available_[v] = 1;
@@ -738,7 +618,8 @@ private:
             }
         }
 
-        const double bound = partial + assignment_.solve(bound_costs_.data(), remaining, incumbent() - partial);
+        const double bound =
+            partial + assignment_.solve(bound_costs_.data(), remaining, remaining, incumbent() - partial);
         // Moving the first row to column j costs at least the reduced cost of that entry.
         for (int64_t j = 0; j < remaining; ++j) {
             next_bounds[j] = bound + (bound_costs_[j] - assignment_.row_price(0) - assignment_.col_price(j));
@@ -764,7 +645,7 @@ private:
     std::vector<int64_t> b_order_;
     std::vector<int8_t> available_;
     std::vector<double> sorted_b_, bound_costs_;
-    SmallAssignment assignment_;
+    SmallAssignment<double> assignment_;
     std::vector<std::vector<double>> next_bounds_;  // per depth: one row for every child
 
     // Symmetries of the values (branch and bound only).
