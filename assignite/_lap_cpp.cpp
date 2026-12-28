@@ -26,8 +26,8 @@ py::array_t<int64_t> make_indices(py::ssize_t size)
     return py::reinterpret_steal<py::array_t<int64_t>>(array);
 }
 
-// Smaller problems keep the GIL. They finish within about a microsecond, too soon for other threads
-// to gain from it, and releasing it takes a noticeable part of that time.
+// Smaller problems keep the GIL. They finish within about two microseconds, too soon for other
+// threads to gain from it, and releasing it takes a noticeable part of that time.
 constexpr py::ssize_t release_gil_above = 256;
 
 template <typename Cost>
