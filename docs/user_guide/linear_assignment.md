@@ -28,6 +28,7 @@ assert rows.tolist() == [0, 1]
 assert cols.tolist() == [3, 1]
 ```
 
+(forbidden-pairs)=
 ## Forbidden pairs and maximization
 
 | Mode | Forbidden pair | Invalid entries |
@@ -38,6 +39,9 @@ assert cols.tolist() == [3, 1]
 Invalid entries raise `ValueError`. The solver also raises `ValueError` if
 no matching covers the smaller side using only allowed pairs. For example,
 two required rows might both have access to just the same one column.
+
+If most pairs are forbidden, the [sparse solver](sparse_assignment.md) is faster
+and needs less memory.
 
 ```python
 scores = np.array([[1, -np.inf], [3, 2]])

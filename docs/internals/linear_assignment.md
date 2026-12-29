@@ -5,6 +5,7 @@ cheap reductions, then assigns each remaining row along a shortest path.
 This page starts with the theory that makes the steps correct, then walks
 through them in the order they run.
 
+(lap-prices)=
 ## Prices
 
 Take a square cost matrix $C$ with $n$ rows. The solver gives every column
@@ -105,6 +106,7 @@ On smooth costs, rows can keep undercutting each other by tiny amounts for a
 very long time. The step therefore has a budget: two passes, each with at
 most two row scans per unassigned row.
 
+(lap-bidding)=
 ## Bidding for structured costs
 
 On structured costs, column reduction can fail badly. If one row is cheaper
@@ -151,6 +153,7 @@ at distance $D$. Every row on the path moves to the next column. Then
 $v_j$ falls by $D - d_j \ge 0$ for each visited column, which restores the
 invariant.
 
+(lap-shortlists)=
 ### Shortlists
 
 A textbook implementation updates the distance of every column at every

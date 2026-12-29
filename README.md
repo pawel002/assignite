@@ -4,6 +4,8 @@ Assignment solvers with C++ kernels and a SciPy-style Python API.
 
 - **Linear assignment** (`linear_sum_assignment`) uses a vectorized Jonker-Volgenant
   solver for square and rectangular cost matrices.
+- **Sparse linear assignment** (`min_weight_full_bipartite_matching`) solves large
+  problems in which most pairs are forbidden.
 - **Quadratic assignment** (`quadratic_assignment`) offers two heuristics
   (FAQ and an alternating algorithm) and two search methods for small
   problems (brute force and branch and bound).
@@ -35,6 +37,9 @@ res.col_ind, res.fun
 ```
 
 ## Choosing a solver
+
+Use the sparse function if fewer than about half of the pairs are allowed. It
+takes a SciPy sparse matrix with the costs of the allowed pairs.
 
 Linear assignment uses single precision for `float32` input. Use `float64`
 when small cost differences matter. Ties can produce different assignments

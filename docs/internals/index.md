@@ -8,6 +8,7 @@ code. The [user guide](../user_guide/index.md) covers everything else.
 | Page | Covers | Source |
 |---|---|---|
 | [Linear assignment](linear_assignment.md) | Prices, reductions, shortest paths, shortlists, small problems, warm starts | `assignite/_core/lap.h`, `assignite/_core/small_lap.h` |
+| [Sparse linear assignment](sparse_assignment.md) | Searching with a heap, bidding, shortlists for long rows | `assignite/_core/sparse_lap.h` |
 | [Quadratic heuristics](quadratic_heuristics.md) | FAQ, the alternating algorithm, swap-based local search | `assignite/_qap.py`, `assignite/_core/qap.h` |
 | [Exact quadratic search](exact_search.md) | Brute force, branch and bound, bounds, symmetry | `assignite/_core/qap.h` |
 | [Vectorization and memory](vectorization.md) | SIMD packs, sentinels, cache behavior, rounding, threads | `assignite/_core/simd.h` |
@@ -17,6 +18,7 @@ code. The [user guide](../user_guide/index.md) covers everything else.
 :hidden:
 
 linear_assignment
+sparse_assignment
 quadratic_heuristics
 exact_search
 vectorization
@@ -30,7 +32,8 @@ A call passes through three layers.
    problems it validates the input, builds the result and drives FAQ and the
    alternating algorithm. Their time goes into matrix products and linear
    assignment problems, so a Python loop around those costs next to nothing,
-   and NumPy's BLAS does the products.
+   and NumPy's BLAS does the products. For sparse problems it picks the row or
+   column format, so that the kernel always assigns every row.
 2. **Bindings** (`_lap_cpp.cpp`, `_qap_cpp.cpp`) pass pointers to the C++
    kernels and release the GIL while they run, except for tiny linear
    problems. The linear binding also converts its input to a contiguous
@@ -38,7 +41,7 @@ A call passes through three layers.
    solving a tiny problem.
 3. **Kernels** (`_core/*.h`) are header-only C++17 without dependencies.
    They hold every loop that is too fine-grained for Python: the linear
-   assignment solver, the tree searches and the local search.
+   assignment solvers, the tree searches and the local search.
 
 ## Recurring ideas
 
@@ -77,6 +80,8 @@ The table compares assignite with SciPy 1.18 on random inputs.
 | Linear, 1024 × 1024, uniform costs with row and column offsets | 5.8 ms | 298 ms | 51 |
 | Linear, 100 × 10000, uniform costs | 0.20 ms | 1.7 ms | 8 |
 | Linear, 2000 × 1000, uniform costs | 1.5 ms | 8.4 ms | 5 |
+| Sparse linear, 1000 × 1000, 10 random entries per row | 0.18 ms | 1.1 ms | 6 |
+| Sparse linear, 10000 × 10000, 10 random entries per row | 4.0 ms | 83 ms | 21 |
 | FAQ, 100 nodes, uniform weights | 1.1 ms | 8.7 ms | 8 |
 | FAQ, 1000 nodes, uniform weights | 0.20 s | 3.2 s | 16 |
 

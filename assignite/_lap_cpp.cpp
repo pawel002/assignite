@@ -1,4 +1,4 @@
-// Python bindings for the linear assignment solver.
+// Python bindings for the linear assignment solvers.
 
 #include <algorithm>
 #include <cstdint>
@@ -10,6 +10,7 @@
 #include <pybind11/pybind11.h>
 
 #include "lap.h"
+#include "sparse_lap.h"
 
 namespace py = pybind11;
 
@@ -103,6 +104,41 @@ Indices linear_sum_assignment_warm(const Matrix& cost, bool maximize, Vector pri
     return col_ind;
 }
 
+// Assigns every row of a CSR matrix with num_rows <= num_cols and returns the column of each row.
+// The indices are only checked for memory safety, since the matrix may have been modified.
+Indices solve_sparse(const Indices& offsets,
+                     const py::array_t<int32_t, py::array::c_style | py::array::forcecast>& cols, const Vector& costs,
+                     int32_t num_rows, int32_t num_cols)
+{
+    const int64_t* offsets_ptr = offsets.data();
+    const int32_t* cols_ptr = cols.data();
+    const double* costs_ptr = costs.data();
+    Indices col_ind(num_rows);
+    int64_t* col_ptr = col_ind.mutable_data();
+    if (offsets.size() != num_rows + int64_t{1} || offsets_ptr[0] != 0 ||
+        offsets_ptr[num_rows] > std::min(cols.size(), costs.size()) ||
+        !std::is_sorted(offsets_ptr, offsets_ptr + num_rows + 1)) {
+        throw py::value_error("matrix has invalid row offsets");
+    }
+
+    const int64_t count = offsets_ptr[num_rows];
+    bool valid_cols, valid_costs, solved = false;
+    {
+        py::gil_scoped_release release;
+        valid_cols = std::all_of(cols_ptr, cols_ptr + count, [&](int32_t col) { return col >= 0 && col < num_cols; });
+        valid_costs = !assignite::contains_invalid(costs_ptr, count, false);
+        if (valid_cols && valid_costs) {
+            assignite::SparseLapSolver solver(offsets_ptr, cols_ptr, costs_ptr, num_rows, num_cols);
+            solved = solver.solve();
+            if (solved) std::copy_n(solver.column_of_row().begin(), num_rows, col_ptr);
+        }
+    }
+    if (!valid_cols) throw py::value_error("matrix has invalid column indices");
+    if (!valid_costs) throw py::value_error("matrix contains invalid numeric entries");
+    if (!solved) throw py::value_error("no full matching exists");
+    return col_ind;
+}
+
 }  // namespace
 
 PYBIND11_MODULE(_lap_cpp, m, py::mod_gil_not_used())
@@ -113,4 +149,7 @@ PYBIND11_MODULE(_lap_cpp, m, py::mod_gil_not_used())
     // lose the updated prices.
     m.def("linear_sum_assignment_warm", &linear_sum_assignment_warm, py::arg("cost").noconvert(), py::arg("maximize"),
           py::arg("prices").noconvert(), py::arg("previous").noconvert());
+
+    m.def("solve_sparse", &solve_sparse, py::arg("offsets"), py::arg("cols"), py::arg("costs"), py::arg("num_rows"),
+          py::arg("num_cols"));
 }
