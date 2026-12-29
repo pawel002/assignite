@@ -62,10 +62,10 @@ Close other workloads and run from the repository root.
 uv run --locked --group bench benchmarks/community.py
 ```
 
-The runner downloads and verifies [LAP and QAPLIB inputs](benchmarks/datasets/manifest.toml)
-and caches them in `benchmarks/data/`. Open
+The runner downloads and verifies [LAP, OR-Library and QAPLIB inputs](benchmarks/datasets/manifest.toml)
+and caches them in `benchmarks/data/`. The benchmarks take about a minute. Open
 `benchmarks/results/community/summary.md` to compare runtime and scores
-with SciPy. Keep `errors.log` private because it may contain local paths.
+with SciPy and lapx. Keep `errors.log` private because it may contain local paths.
 
 #### Share your results
 
@@ -91,7 +91,7 @@ and unavailable optional solvers.
 uv run --group bench asv machine --yes
 uv run python download.py
 uv run --group bench asv run --python=same --quick -b LapScaling
-uv run --group bench --with lap --with ortools asv run --python=same --quick -b 'Lap.*Solvers'
+uv run --group bench --with ortools asv run --python=same --quick -b 'Lap.*Solvers'
 uv run --group bench asv continuous main HEAD
 ```
 

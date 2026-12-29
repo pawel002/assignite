@@ -67,5 +67,6 @@ def collect_environment():
         "assignite": version("assignite"),
         "numpy": version("numpy"),
         "scipy": version("scipy"),
+        "lapx": version("lapx"),
         **blas_info(),
     }

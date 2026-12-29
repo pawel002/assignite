@@ -84,4 +84,4 @@ explains each step in depth.
 
 Performance depends on matrix shape, dtype, cost distribution and hardware. Run the
 [community benchmarks](https://github.com/pawel002/assignite/blob/main/CONTRIBUTING.md#community-benchmarks)
-to compare assignite with SciPy and share your results.
+to compare assignite with SciPy and lapx and share your results.

@@ -5,23 +5,26 @@ import sys
 from timeit import Timer
 
 import numpy as np
-from benchmarks._datasets import LAP, QAPLIB, load_lap, load_qaplib
+from benchmarks._datasets import FAMILIES, load_lap, load_orlib, load_qaplib
 
 from benchmarks import optimize_lap as lap
 from benchmarks import optimize_qap as qap
+from benchmarks import optimize_sparse_lap as sparse
 
 # Bump when the cases, sampling protocol or report format changes.
-SCHEMA = 2
+SCHEMA = 3
 SEEDS = [42, 1234, 2026]
 SAMPLES = 7
+SOLVERS = {
+    "lap": ["assignite", "lapx", "scipy"],
+    "sparse": ["assignite", "lapx", "scipy"],
+    "qap": ["assignite-faq", "assignite-aa", "scipy-faq"],
+}
 
 
 def cases():
-    for family, group, solvers in [
-        ("lap", LAP, ["assignite", "scipy"]),
-        ("qap", QAPLIB, ["assignite-faq", "assignite-aa", "scipy-faq"]),
-    ]:
-        for instance in [*SEEDS, *group["instances"]]:
+    for family, solvers in SOLVERS.items():
+        for instance in [*SEEDS, *FAMILIES[family]["instances"]]:
             for solver in solvers:
                 yield family, str(instance), solver
 
@@ -40,6 +43,14 @@ def measure(family, instance, solver):
         else:
             matrix = load_lap(instance)
         args = (matrix,)
+    elif family == "sparse":
+        solve = sparse.get_solver(solver)
+        if seeded:
+            rng = np.random.default_rng(int(instance))
+            matrix = sparse.random_graph(rng, (10_000, 10_000), 10)
+        else:
+            matrix = load_orlib(instance)
+        args = (matrix,)
     else:
         solve = qap.get_solver(solver)
         if seeded:
@@ -53,15 +64,16 @@ def measure(family, instance, solver):
     number = max(1, int(0.03 / max(timer.timeit(1), 1e-7)))
     samples = [elapsed / number for elapsed in timer.repeat(SAMPLES, number)]
     gap = None
-    if family == "lap":
+    if family != "qap":
         rows, cols = result
-        np.testing.assert_array_equal(rows, np.arange(len(matrix)))
-        check_permutation(cols, len(matrix))
+        np.testing.assert_array_equal(rows, np.arange(matrix.shape[0]))
+        check_permutation(cols, matrix.shape[0])
         score = float(matrix[rows, cols].sum())
         if seeded:
-            reference = matrix[lap.get_solver("scipy")(matrix)].sum()
+            module = lap if family == "lap" else sparse
+            reference = matrix[module.get_solver("scipy")(matrix)].sum()
         else:
-            reference = LAP["instances"][instance]["optimum"]
+            reference = FAMILIES[family]["instances"][instance]["optimum"]
         np.testing.assert_allclose(score, reference, rtol=1e-12)
     else:
         perm = result.col_ind

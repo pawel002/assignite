@@ -5,7 +5,7 @@ import subprocess
 from types import SimpleNamespace
 
 import pytest
-from benchmarks._datasets import LAP, QAPLIB
+from benchmarks._datasets import FAMILIES
 from community import main, write_reports
 from dashboard import add_results, render, validate
 from suite import SAMPLES, SCHEMA, cases
@@ -20,6 +20,7 @@ def report():
         assignite="1",
         numpy="2",
         scipy="1",
+        lapx="1",
         utc="2026-01-01T00:00:00Z",
         revision="a" * 40,
         clean=True,
@@ -30,8 +31,7 @@ def report():
         score = 1
         gap = None
         if not instance.isdecimal():
-            group = LAP if family == "lap" else QAPLIB
-            score = group["instances"][instance]["optimum"]
+            score = FAMILIES[family]["instances"][instance]["optimum"]
             if family == "qap":
                 gap = 0
         results.append(
@@ -107,7 +107,10 @@ def test_bad_timing(timing):
         validate(data)
 
 
-@pytest.mark.parametrize("family,seeded", [("lap", True), ("lap", False), ("qap", False)])
+@pytest.mark.parametrize(
+    "family,seeded",
+    [("lap", True), ("lap", False), ("sparse", True), ("sparse", False), ("qap", False)],
+)
 def test_wrong_objective(family, seeded):
     data = report()
     row = next(

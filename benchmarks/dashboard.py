@@ -8,7 +8,7 @@ from html import escape
 from pathlib import Path
 from statistics import median
 
-from benchmarks._datasets import LAP, QAPLIB, ROOT
+from benchmarks._datasets import FAMILIES, QAPLIB, ROOT
 from packaging.version import InvalidVersion, Version
 from suite import SAMPLES, SCHEMA, cases
 
@@ -35,12 +35,12 @@ def validate(report):
         score, gap = row["score"], row["gap_pct"]
         if not math.isfinite(score):
             raise ValueError(f"Invalid score for {instance}")
-        if family == "lap":
-            reference = scores.setdefault(instance, score)
-            if instance in LAP["instances"]:
-                reference = LAP["instances"][instance]["optimum"]
+        if family != "qap":
+            reference = scores.setdefault((family, instance), score)
+            if instance in FAMILIES[family]["instances"]:
+                reference = FAMILIES[family]["instances"][instance]["optimum"]
             if not math.isclose(score, reference, rel_tol=1e-12):
-                raise ValueError(f"Wrong LAP score for {instance}")
+                raise ValueError(f"Wrong {family} score for {instance}")
 
         if family == "qap" and instance in QAPLIB["instances"]:
             optimum = QAPLIB["instances"][instance]["optimum"]
@@ -55,7 +55,8 @@ def render(name, report):
     meta = report.get("environment", {})
     revision = str(meta.get("revision") or "unknown")[:8]
     title = f"{name} · {meta.get('cpu', '?')} · {meta.get('os', '?')} · {revision}"
-    versions = " · ".join(f"{k} {meta[k]}" for k in ("python", "numpy", "scipy") if k in meta)
+    packages = ("python", "numpy", "scipy", "lapx")
+    versions = " · ".join(f"{k} {meta[k]}" for k in packages if k in meta)
     html = [
         f"<details><summary>{escape(title)}</summary><p>{escape(versions)}</p>",
         '<div style="overflow-x:auto"><table class="table"><thead><tr>',

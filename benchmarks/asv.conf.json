@@ -16,7 +16,8 @@
         "req": {
             "build": [],
             "numpy": [],
-            "scipy": []
+            "scipy": [],
+            "lapx": []
         }
     },
 

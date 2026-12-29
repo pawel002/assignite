@@ -55,7 +55,7 @@ for numerical limits.
 ## Community benchmarks
 
 Anyone can [run the benchmarks and contribute a report](https://github.com/pawel002/assignite/blob/main/CONTRIBUTING.md#community-benchmarks).
-Each report compares assignite with SciPy on the same inputs and helps
+Each report compares assignite with SciPy and lapx on the same inputs and helps
 others see how solver performance varies across hardware.
 
 ## Contributing
