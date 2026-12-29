@@ -43,6 +43,8 @@ preserve this as well. Tall matrices are transposed first.
 | Bidding | large square problems with many unassigned rows | Improve the prices of structured problems |
 | Shortest paths | all | Assign every remaining row |
 
+Problems with up to 40 columns take a [shorter route](#small-linear-problems).
+
 The next table shows how many of 1024 rows are still unassigned after each
 step. "Distances" are squared distances between random points in the plane.
 "Offsets" are uniform costs plus a random constant per row and per column.
@@ -234,6 +236,49 @@ their choices are optimal at zero prices.
 **Tall matrices** are copied in transposed form. See
 [Vectorization and memory](#transposing-without-cache-conflicts)
 for a surprising detail of that copy.
+
+(small-linear-problems)=
+## Small problems
+
+For a problem with ten rows, preparing shortlists and workspaces takes longer
+than finding the solution. Problems with up to 40 columns therefore go to
+`SmallAssignment` in `small_lap.h`, a compact solver that also computes the
+bounds of [branch and bound](exact_search.md). It has three steps.
+
+1. Every row gets its smallest cost as a price $u_i$.
+2. Square problems get column prices $v_j$ in the same way from what is left.
+   Each column is offered to a row for which $c_{ij} - u_i - v_j = 0$.
+3. Every row that is still unassigned gets a column along a shortest path.
+
+There are no shortlists and no bidding. When several columns are equally
+close, the search ends at an unassigned one. Without this rule, a constant
+matrix would make every search visit all assigned columns first.
+
+The workspace lives on the stack, so setting it up takes a few nanoseconds.
+If the sum of all prices is not finite, the problem is infeasible or its costs
+overflow. The general solver then starts over and decides.
+
+What remains is the cost of the call itself. The binding compares the type of
+the input directly, creates the two index arrays with a single NumPy call each
+and keeps the GIL for matrices with up to 256 entries. The table shows complete
+calls from Python for uniform costs.
+
+| Size | assignite 0.2.1 | assignite 0.2.2 | SciPy 1.18 |
+|---|---|---|---|
+| 1 × 1 | 0.63 µs | 0.20 µs | 0.29 µs |
+| 3 × 3 | 0.75 µs | 0.26 µs | 0.39 µs |
+| 10 × 10 | 1.26 µs | 0.56 µs | 1.52 µs |
+| 20 × 20 | 2.28 µs | 1.44 µs | 5.62 µs |
+| 40 × 40 | 5.08 µs | 4.00 µs | 22.4 µs |
+
+Each time is an average over 1024 different matrices. Repeating only 50
+matrices halves SciPy's time for 10 × 10, probably because the processor learns
+to predict their branches.
+
+The limit of 40 columns is a compromise. Between 28 and 40 columns, the
+compact solver is 1.2 to 1.5 times faster on square matrices and for distances.
+For uniform costs on slightly wide matrices, such as 32 × 40, the general solver
+would be up to 6% faster, and up to 1.2 times faster on an AMD EPYC 9334.
 
 (lap-warm-starts)=
 ## Warm starts

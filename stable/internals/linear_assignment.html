@@ -38,7 +38,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../_static/documentation_options.js?v=37f418d5"></script>
+    <script src="../_static/documentation_options.js?v=000c92bf"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -49,7 +49,7 @@
     <script>
         DOCUMENTATION_OPTIONS.theme_version = '0.25.0';
         DOCUMENTATION_OPTIONS.theme_switcher_json_url = 'https://pawel002.github.io/assignite/switcher.json';
-        DOCUMENTATION_OPTIONS.theme_switcher_version_match = '0.2.1';
+        DOCUMENTATION_OPTIONS.theme_switcher_version_match = '0.2.2';
         DOCUMENTATION_OPTIONS.show_version_warning_banner =
             true;
         </script>
@@ -61,7 +61,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.2.1" />
+  <meta name="docsearch:version" content="0.2.2" />
   
     
     <script src="../_static/searchtools.js"></script>
@@ -527,6 +527,7 @@ preserve this as well. Tall matrices are transposed first.</p>
 </tbody>
 </table>
 </div>
+<p>Problems with up to 40 columns take a <a class="reference internal" href="#small-linear-problems">shorter route</a>.</p>
 <p>The next table shows how many of 1024 rows are still unassigned after each
 step. “Distances” are squared distances between random points in the plane.
 “Offsets” are uniform costs plus a random constant per row and per column.</p>
@@ -589,8 +590,8 @@ where they are:</p>
 <div class="highlight-cpp notranslate"><div class="highlight"><pre><span></span><span class="n">Pack</span><span class="w"> </span><span class="n">low</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">simd</span><span class="o">::</span><span class="n">broadcast</span><span class="p">(</span><span class="n">infinity</span><span class="p">),</span><span class="w"> </span><span class="n">next</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">low</span><span class="p">;</span>
 <span class="k">for</span><span class="w"> </span><span class="p">(</span><span class="kt">int64_t</span><span class="w"> </span><span class="n">k</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">0</span><span class="p">;</span><span class="w"> </span><span class="n">k</span><span class="w"> </span><span class="o">&lt;</span><span class="w"> </span><span class="n">count</span><span class="p">;</span><span class="w"> </span><span class="o">++</span><span class="n">k</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
 <span class="w">    </span><span class="k">const</span><span class="w"> </span><span class="n">Pack</span><span class="w"> </span><span class="n">value</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">reduced</span><span class="p">(</span><span class="n">k</span><span class="p">);</span>
-<span class="w">    </span><span class="n">next</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">simd</span><span class="o">::</span><span class="n">min</span><span class="p">(</span><span class="n">next</span><span class="p">,</span><span class="w"> </span><span class="n">simd</span><span class="o">::</span><span class="n">max</span><span class="p">(</span><span class="n">low</span><span class="p">,</span><span class="w"> </span><span class="n">value</span><span class="p">));</span>
-<span class="w">    </span><span class="n">low</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">simd</span><span class="o">::</span><span class="n">min</span><span class="p">(</span><span class="n">low</span><span class="p">,</span><span class="w"> </span><span class="n">value</span><span class="p">);</span>
+<span class="w">    </span><span class="n">next</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">simd</span><span class="o">::</span><span class="n">min</span><span class="p">(</span><span class="n">simd</span><span class="o">::</span><span class="n">max</span><span class="p">(</span><span class="n">low</span><span class="p">,</span><span class="w"> </span><span class="n">value</span><span class="p">),</span><span class="w"> </span><span class="n">next</span><span class="p">);</span>
+<span class="w">    </span><span class="n">low</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">simd</span><span class="o">::</span><span class="n">min</span><span class="p">(</span><span class="n">value</span><span class="p">,</span><span class="w"> </span><span class="n">low</span><span class="p">);</span>
 <span class="p">}</span>
 <span class="n">best</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">simd</span><span class="o">::</span><span class="n">reduce_min</span><span class="p">(</span><span class="n">low</span><span class="p">);</span>
 </pre></div>
@@ -767,6 +768,73 @@ their choices are optimal at zero prices.</p>
 <a class="reference internal" href="vectorization.html#transposing-without-cache-conflicts"><span class="std std-ref">Vectorization and memory</span></a>
 for a surprising detail of that copy.</p>
 </section>
+<section id="small-linear-problems">
+<span id="small-problems"></span><h2>Small problems<a class="headerlink" href="#small-linear-problems" title="Link to this heading">#</a></h2>
+<p>For a problem with ten rows, preparing shortlists and workspaces takes longer
+than finding the solution. Problems with up to 40 columns therefore go to
+<code class="docutils literal notranslate"><span class="pre">SmallAssignment</span></code> in <code class="docutils literal notranslate"><span class="pre">small_lap.h</span></code>, a compact solver that also computes the
+bounds of <a class="reference internal" href="exact_search.html"><span class="std std-doc">branch and bound</span></a>. It has three steps.</p>
+<ol class="arabic simple">
+<li><p>Every row gets its smallest cost as a price <span class="math notranslate nohighlight">\(u_i\)</span>.</p></li>
+<li><p>Square problems get column prices <span class="math notranslate nohighlight">\(v_j\)</span> in the same way from what is left.
+Each column is offered to a row for which <span class="math notranslate nohighlight">\(c_{ij} - u_i - v_j = 0\)</span>.</p></li>
+<li><p>Every row that is still unassigned gets a column along a shortest path.</p></li>
+</ol>
+<p>There are no shortlists and no bidding. When several columns are equally
+close, the search ends at an unassigned one. Without this rule, a constant
+matrix would make every search visit all assigned columns first.</p>
+<p>The workspace lives on the stack, so setting it up takes a few nanoseconds.
+If the sum of all prices is not finite, the problem is infeasible or its costs
+overflow. The general solver then starts over and decides.</p>
+<p>What remains is the cost of the call itself. The binding compares the type of
+the input directly, creates the two index arrays with a single NumPy call each
+and keeps the GIL for matrices with up to 256 entries. The table shows complete
+calls from Python for uniform costs.</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Size</p></th>
+<th class="head"><p>assignite 0.2.1</p></th>
+<th class="head"><p>assignite 0.2.2</p></th>
+<th class="head"><p>SciPy 1.18</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>1 × 1</p></td>
+<td><p>0.63 µs</p></td>
+<td><p>0.20 µs</p></td>
+<td><p>0.29 µs</p></td>
+</tr>
+<tr class="row-odd"><td><p>3 × 3</p></td>
+<td><p>0.75 µs</p></td>
+<td><p>0.26 µs</p></td>
+<td><p>0.39 µs</p></td>
+</tr>
+<tr class="row-even"><td><p>10 × 10</p></td>
+<td><p>1.26 µs</p></td>
+<td><p>0.56 µs</p></td>
+<td><p>1.52 µs</p></td>
+</tr>
+<tr class="row-odd"><td><p>20 × 20</p></td>
+<td><p>2.28 µs</p></td>
+<td><p>1.44 µs</p></td>
+<td><p>5.62 µs</p></td>
+</tr>
+<tr class="row-even"><td><p>40 × 40</p></td>
+<td><p>5.08 µs</p></td>
+<td><p>4.00 µs</p></td>
+<td><p>22.4 µs</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>Each time is an average over 1024 different matrices. Repeating only 50
+matrices halves SciPy’s time for 10 × 10, probably because the processor learns
+to predict their branches.</p>
+<p>The limit of 40 columns is a compromise. Between 28 and 40 columns, the
+compact solver is 1.2 to 1.5 times faster on square matrices and for distances.
+For uniform costs on slightly wide matrices, such as 32 × 40, the general solver
+would be up to 6% faster, and up to 1.2 times faster on an AMD EPYC 9334.</p>
+</section>
 <section id="lap-warm-starts">
 <span id="warm-starts"></span><h2>Warm starts<a class="headerlink" href="#lap-warm-starts" title="Link to this heading">#</a></h2>
 <p>FAQ and the alternating algorithm solve long sequences of similar problems.
@@ -941,6 +1009,7 @@ Transactions on Aerospace and Electronic Systems</em> 52(4), 1679–1696, 2016.
 </ul>
 </li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#shapes-with-shortcuts">Shapes with shortcuts</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#small-linear-problems">Small problems</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#lap-warm-starts">Warm starts</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#what-each-step-contributes">What each step contributes</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#tried-and-dropped">Tried and dropped</a></li>

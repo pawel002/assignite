@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 776 256" width="776" height="256" role="img" aria-labelledby="t"><title id="t">A row's shortlist holds its six cheapest packs; every other pack lies at or above the bound</title>
+<rect width="776" height="256" rx="8" fill="#ffffff"/>
+<rect x="64" y="112.8" width="24" height="99.2" rx="2" fill="#c3cbd3"/>
+<rect x="96" y="146.4" width="24" height="65.6" rx="2" fill="#c3cbd3"/>
+<rect x="128" y="183.2" width="24" height="28.8" rx="2" fill="#2f6fb0"/>
+<rect x="160" y="88.8" width="24" height="123.2" rx="2" fill="#c3cbd3"/>
+<rect x="192" y="124.0" width="24" height="88.0" rx="2" fill="#c3cbd3"/>
+<rect x="224" y="164.0" width="24" height="48.0" rx="2" fill="#2f6fb0"/>
+<rect x="256" y="71.2" width="24" height="140.8" rx="2" fill="#c3cbd3"/>
+<rect x="288" y="136.8" width="24" height="75.2" rx="2" fill="#c3cbd3"/>
+<rect x="320" y="192.8" width="24" height="19.2" rx="2" fill="#2f6fb0"/>
+<rect x="352" y="101.6" width="24" height="110.4" rx="2" fill="#c3cbd3"/>
+<rect x="384" y="128.8" width="24" height="83.2" rx="2" fill="#c3cbd3"/>
+<rect x="416" y="172.0" width="24" height="40.0" rx="2" fill="#2f6fb0"/>
+<rect x="448" y="82.4" width="24" height="129.6" rx="2" fill="#c3cbd3"/>
+<rect x="480" y="119.2" width="24" height="92.8" rx="2" fill="#c3cbd3"/>
+<rect x="512" y="154.4" width="24" height="57.6" rx="2" fill="#2f6fb0"/>
+<rect x="544" y="95.2" width="24" height="116.8" rx="2" fill="#c3cbd3"/>
+<rect x="576" y="178.4" width="24" height="33.6" rx="2" fill="#2f6fb0"/>
+<rect x="608" y="106.4" width="24" height="105.6" rx="2" fill="#c3cbd3"/>
+<rect x="640" y="133.6" width="24" height="78.4" rx="2" fill="#c3cbd3"/>
+<rect x="672" y="77.6" width="24" height="134.4" rx="2" fill="#c3cbd3"/>
+<line x1="54" y1="212" x2="706" y2="212" stroke="#52606d" stroke-width="1"/>
+<line x1="54" y1="146.4" x2="706" y2="146.4" stroke="#b3432f" stroke-width="2" stroke-dasharray="6 4"/>
+<text x="712" y="151.39999999999998" font-family="system-ui, -apple-system, Segoe UI, Helvetica, Arial, sans-serif" font-size="14" fill="#b3432f" text-anchor="start" font-weight="600">bound</text>
+<text x="54" y="34" font-family="system-ui, -apple-system, Segoe UI, Helvetica, Arial, sans-serif" font-size="15" fill="#1f2933" text-anchor="start" font-weight="600">Smallest reduced cost in each pack of 8 columns, for one row</text>
+<text x="54" y="236" font-family="system-ui, -apple-system, Segoe UI, Helvetica, Arial, sans-serif" font-size="13" fill="#52606d" text-anchor="start" font-weight="400">packs of columns</text>
+<rect x="254" y="225" width="13" height="13" rx="2" fill="#2f6fb0"/><text x="273" y="236" font-family="system-ui, -apple-system, Segoe UI, Helvetica, Arial, sans-serif" font-size="13" fill="#1f2933" text-anchor="start" font-weight="400">on the shortlist</text>
+<rect x="394" y="225" width="13" height="13" rx="2" fill="#c3cbd3"/><text x="413" y="236" font-family="system-ui, -apple-system, Segoe UI, Helvetica, Arial, sans-serif" font-size="13" fill="#1f2933" text-anchor="start" font-weight="400">skipped: at or above the bound</text>
+</svg>

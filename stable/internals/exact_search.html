@@ -38,7 +38,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../_static/documentation_options.js?v=37f418d5"></script>
+    <script src="../_static/documentation_options.js?v=000c92bf"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -49,7 +49,7 @@
     <script>
         DOCUMENTATION_OPTIONS.theme_version = '0.25.0';
         DOCUMENTATION_OPTIONS.theme_switcher_json_url = 'https://pawel002.github.io/assignite/switcher.json';
-        DOCUMENTATION_OPTIONS.theme_switcher_version_match = '0.2.1';
+        DOCUMENTATION_OPTIONS.theme_switcher_version_match = '0.2.2';
         DOCUMENTATION_OPTIONS.show_version_warning_banner =
             true;
         </script>
@@ -61,7 +61,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.2.1" />
+  <meta name="docsearch:version" content="0.2.2" />
   
     
     <script src="../_static/searchtools.js"></script>
@@ -570,7 +570,7 @@ are stored by rank, so eight entries of <span class="math notranslate nohighligh
 them. Setting up the <a class="reference internal" href="linear_assignment.html"><span class="std std-doc">general solver</span></a> would take
 longer than solving them. <code class="docutils literal notranslate"><span class="pre">SmallAssignment</span></code> is a compact replacement: row
 and column reduction, then shortest augmenting paths on packs of eight
-columns.</p>
+columns. It also solves <a class="reference internal" href="linear_assignment.html#small-linear-problems"><span class="std std-ref">small linear problems</span></a>.</p>
 <p>It maintains a row price <span class="math notranslate nohighlight">\(u_i\)</span> and a column price <span class="math notranslate nohighlight">\(v_j\)</span> with <span class="math notranslate nohighlight">\(u_i + v_j \le
 C_{ij}\)</span> at every stage. Any such prices satisfy</p>
 <div class="math notranslate nohighlight">

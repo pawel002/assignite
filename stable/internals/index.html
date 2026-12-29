@@ -38,7 +38,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../_static/documentation_options.js?v=37f418d5"></script>
+    <script src="../_static/documentation_options.js?v=000c92bf"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -47,7 +47,7 @@
     <script>
         DOCUMENTATION_OPTIONS.theme_version = '0.25.0';
         DOCUMENTATION_OPTIONS.theme_switcher_json_url = 'https://pawel002.github.io/assignite/switcher.json';
-        DOCUMENTATION_OPTIONS.theme_switcher_version_match = '0.2.1';
+        DOCUMENTATION_OPTIONS.theme_switcher_version_match = '0.2.2';
         DOCUMENTATION_OPTIONS.show_version_warning_banner =
             true;
         </script>
@@ -59,7 +59,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.2.1" />
+  <meta name="docsearch:version" content="0.2.2" />
   
     
     <script src="../_static/searchtools.js"></script>
@@ -478,8 +478,8 @@ code. The <a class="reference internal" href="../user_guide/index.html"><span cl
 </thead>
 <tbody>
 <tr class="row-even"><td><p><a class="reference internal" href="linear_assignment.html"><span class="std std-doc">Linear assignment</span></a></p></td>
-<td><p>Prices, reductions, shortest paths, shortlists, warm starts</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">assignite/_core/lap.h</span></code></p></td>
+<td><p>Prices, reductions, shortest paths, shortlists, small problems, warm starts</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">assignite/_core/lap.h</span></code>, <code class="docutils literal notranslate"><span class="pre">assignite/_core/small_lap.h</span></code></p></td>
 </tr>
 <tr class="row-odd"><td><p><a class="reference internal" href="quadratic_heuristics.html"><span class="std std-doc">Quadratic heuristics</span></a></p></td>
 <td><p>FAQ, the alternating algorithm, swap-based local search</p></td>
@@ -502,13 +502,16 @@ code. The <a class="reference internal" href="../user_guide/index.html"><span cl
 <h2>How the code is organized<a class="headerlink" href="#how-the-code-is-organized" title="Link to this heading">#</a></h2>
 <p>A call passes through three layers.</p>
 <ol class="arabic simple">
-<li><p><strong>Python</strong> (<code class="docutils literal notranslate"><span class="pre">_lap.py</span></code>, <code class="docutils literal notranslate"><span class="pre">_qap.py</span></code>) validates the input, converts it to
-contiguous <code class="docutils literal notranslate"><span class="pre">float64</span></code> or <code class="docutils literal notranslate"><span class="pre">float32</span></code> arrays and builds the result. It also
-drives FAQ and the alternating algorithm. Their time goes into matrix
-products and linear assignment problems, so a Python loop around those
-costs next to nothing, and NumPy’s BLAS does the products.</p></li>
+<li><p><strong>Python</strong> (<code class="docutils literal notranslate"><span class="pre">_lap.py</span></code>, <code class="docutils literal notranslate"><span class="pre">_qap.py</span></code>) holds the public functions. For quadratic
+problems it validates the input, builds the result and drives FAQ and the
+alternating algorithm. Their time goes into matrix products and linear
+assignment problems, so a Python loop around those costs next to nothing,
+and NumPy’s BLAS does the products.</p></li>
 <li><p><strong>Bindings</strong> (<code class="docutils literal notranslate"><span class="pre">_lap_cpp.cpp</span></code>, <code class="docutils literal notranslate"><span class="pre">_qap_cpp.cpp</span></code>) pass pointers to the C++
-kernels and release the GIL while they run.</p></li>
+kernels and release the GIL while they run, except for tiny linear
+problems. The linear binding also converts its input to a contiguous
+<code class="docutils literal notranslate"><span class="pre">float64</span></code> or <code class="docutils literal notranslate"><span class="pre">float32</span></code> array, because Python code would take longer than
+solving a tiny problem.</p></li>
 <li><p><strong>Kernels</strong> (<code class="docutils literal notranslate"><span class="pre">_core/*.h</span></code>) are header-only C++17 without dependencies.
 They hold every loop that is too fine-grained for Python: the linear
 assignment solver, the tree searches and the local search.</p></li>
@@ -545,42 +548,47 @@ why each of these proofs holds.</p>
 </tr>
 </thead>
 <tbody>
-<tr class="row-even"><td><p>Linear, 1024 × 1024, uniform costs</p></td>
+<tr class="row-even"><td><p>Linear, 10 × 10, uniform costs</p></td>
+<td><p>0.56 µs</p></td>
+<td><p>1.5 µs</p></td>
+<td><p>2.7</p></td>
+</tr>
+<tr class="row-odd"><td><p>Linear, 1024 × 1024, uniform costs</p></td>
 <td><p>1.4 ms</p></td>
 <td><p>23 ms</p></td>
 <td><p>16</p></td>
 </tr>
-<tr class="row-odd"><td><p>Linear, 4096 × 4096, uniform costs</p></td>
+<tr class="row-even"><td><p>Linear, 4096 × 4096, uniform costs</p></td>
 <td><p>22 ms</p></td>
 <td><p>646 ms</p></td>
 <td><p>29</p></td>
 </tr>
-<tr class="row-even"><td><p>Linear, 1024 × 1024, squared distances in the plane</p></td>
+<tr class="row-odd"><td><p>Linear, 1024 × 1024, squared distances in the plane</p></td>
 <td><p>6.2 ms</p></td>
 <td><p>40 ms</p></td>
 <td><p>6</p></td>
 </tr>
-<tr class="row-odd"><td><p>Linear, 1024 × 1024, uniform costs with row and column offsets</p></td>
+<tr class="row-even"><td><p>Linear, 1024 × 1024, uniform costs with row and column offsets</p></td>
 <td><p>5.8 ms</p></td>
 <td><p>298 ms</p></td>
 <td><p>51</p></td>
 </tr>
-<tr class="row-even"><td><p>Linear, 100 × 10000, uniform costs</p></td>
+<tr class="row-odd"><td><p>Linear, 100 × 10000, uniform costs</p></td>
 <td><p>0.20 ms</p></td>
 <td><p>1.7 ms</p></td>
 <td><p>8</p></td>
 </tr>
-<tr class="row-odd"><td><p>Linear, 2000 × 1000, uniform costs</p></td>
+<tr class="row-even"><td><p>Linear, 2000 × 1000, uniform costs</p></td>
 <td><p>1.5 ms</p></td>
 <td><p>8.4 ms</p></td>
 <td><p>5</p></td>
 </tr>
-<tr class="row-even"><td><p>FAQ, 100 nodes, uniform weights</p></td>
+<tr class="row-odd"><td><p>FAQ, 100 nodes, uniform weights</p></td>
 <td><p>1.1 ms</p></td>
 <td><p>8.7 ms</p></td>
 <td><p>8</p></td>
 </tr>
-<tr class="row-odd"><td><p>FAQ, 1000 nodes, uniform weights</p></td>
+<tr class="row-even"><td><p>FAQ, 1000 nodes, uniform weights</p></td>
 <td><p>0.20 s</p></td>
 <td><p>3.2 s</p></td>
 <td><p>16</p></td>
