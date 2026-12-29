@@ -36,6 +36,28 @@ res = quadratic_assignment(A, B, method="bb")
 res.col_ind, res.fun
 ```
 
+## Performance
+
+How many times faster assignite is than [SciPy](https://scipy.org) and
+[lapx](https://github.com/rathaROG/lapx):
+
+| Problem | assignite | vs. SciPy | vs. lapx |
+|---|---|---|---|
+| Dense, 10 × 10 | 0.6 µs | 3× | 3× |
+| Dense, 1,000 × 1,000 | 1.5 ms | 14× | 10× |
+| Dense, 1,000 × 1,000, distances between points | 6 ms | 6× | 12× |
+| Sparse, 1,000 rows | 0.2 ms | 6× | 4× |
+| Sparse, 10,000 rows | 4 ms | 20× | 15× |
+| Sparse, 100,000 rows | 60 ms | 70× | 60× |
+| Quadratic (FAQ), 100 nodes | 1 ms | 8× | not supported |
+
+Measured on one thread of an Apple M4 with random costs. Sparse problems have
+about 10 allowed pairs per row. All solvers find optimal linear assignments, so
+only the time differs. The lead is smaller when many costs are equal, and in a
+few such cases lapx is slightly faster. See the
+[community benchmarks](https://pawel002.github.io/assignite/stable/benchmarks.html)
+for results from other machines.
+
 ## Choosing a solver
 
 Use the sparse function if fewer than about half of the pairs are allowed. It
@@ -49,7 +71,7 @@ and rounding can lead to different final scores.
 For quadratic assignment, start with FAQ for speed. Use branch and bound
 for small problems where you need to search for the optimum. Both search
 methods use `float64` internally and check the range of integer problems.
-See the [quadratic assignment guide](https://pawel002.github.io/assignite/user_guide/quadratic_assignment.html)
+See the [quadratic assignment guide](https://pawel002.github.io/assignite/stable/user_guide/quadratic_assignment.html)
 for numerical limits.
 
 ## Community benchmarks
