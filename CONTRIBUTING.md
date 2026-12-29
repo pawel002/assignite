@@ -101,7 +101,7 @@ uv run --group bench asv continuous main HEAD
 is squash-merged once all required checks pass.
 
 - **CI** (`.github/workflows/ci.yml`) runs the pre-commit checks and the tests on
-  Linux, macOS and Windows with Python 3.13 to 3.15, including the free-threaded
+  Linux, macOS and Windows with Python 3.11 to 3.15, including the free-threaded
   builds, plus once with the oldest supported NumPy.
 - **Docs** (`.github/workflows/docs.yml`) builds the documentation and runs the
   docstring examples.

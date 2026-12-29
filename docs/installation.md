@@ -4,7 +4,7 @@
 pip install assignite
 ```
 
-Prebuilt wheels are available for Python 3.13 and newer (including the
+Prebuilt wheels are available for Python 3.11 and newer (including the
 free-threaded builds) on Linux (x86-64 and ARM, glibc and musl), macOS (Apple
 silicon) and Windows (x64). The only runtime dependency is NumPy.
 

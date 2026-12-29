@@ -18,7 +18,7 @@ Assignment solvers with C++ kernels and a SciPy-style Python API.
 pip install assignite
 ```
 
-Wheels are available for Python 3.13 and newer, including the free-threaded
+Wheels are available for Python 3.11 and newer, including the free-threaded
 builds, on Linux, macOS and Windows.
 
 ## Example
