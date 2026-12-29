@@ -70,7 +70,7 @@ The table compares assignite with SciPy 1.18 on random inputs.
 
 | Problem | assignite | SciPy | Ratio |
 |---|---|---|---|
-| Linear, 10 × 10, uniform costs | 0.52 µs | 0.79 µs | 1.5 |
+| Linear, 10 × 10, uniform costs | 0.56 µs | 1.5 µs | 2.7 |
 | Linear, 1024 × 1024, uniform costs | 1.4 ms | 23 ms | 16 |
 | Linear, 4096 × 4096, uniform costs | 22 ms | 646 ms | 29 |
 | Linear, 1024 × 1024, squared distances in the plane | 6.2 ms | 40 ms | 6 |

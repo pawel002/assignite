@@ -38,7 +38,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../_static/documentation_options.js?v=37f418d5"></script>
+    <script src="../_static/documentation_options.js?v=000c92bf"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -738,8 +738,8 @@ Handing such small pieces of work to other threads would take longer than
 doing them.</p>
 <p>The bindings release the GIL while a kernel runs, so a program can solve
 independent problems in several Python threads. Linear problems with up to 256
-entries keep it. They finish within about a microsecond, too soon for other
-threads to gain from it. The kernels share no state.
+entries keep it. They finish within about two microseconds, too soon for
+other threads to gain from it. The kernels share no state.
 Within a single quadratic problem, brute force and branch and bound spread
 their tree over the available processors, and BLAS may parallelize the
 matrix products of the heuristics.</p>
