@@ -660,6 +660,7 @@ int64_t assign_independent_prefix(const Cost* cost, int64_t rows, int64_t cols, 
 
 // Up to this many columns, the compact solver is usually faster than the general one.
 inline constexpr int64_t max_small_cols = 40;
+static_assert(max_small_cols <= 504, "the compact solver does not support the extra padding of larger tall problems");
 
 // Copies the costs into rows of `stride` entries, optionally transposed and negated, and fills
 // the padding at the end of each row with +inf.

@@ -263,18 +263,22 @@ the input directly, creates the two index arrays with a single NumPy call each
 and keeps the GIL for matrices with up to 256 entries. The table shows complete
 calls from Python for uniform costs.
 
-| Size | assignite 0.2.1 | Now | SciPy 1.18 |
+| Size | assignite 0.2.1 | assignite 0.2.2 | SciPy 1.18 |
 |---|---|---|---|
-| 1 × 1 | 0.67 µs | 0.20 µs | 0.31 µs |
-| 3 × 3 | 0.76 µs | 0.26 µs | 0.40 µs |
-| 10 × 10 | 1.03 µs | 0.52 µs | 0.79 µs |
-| 20 × 20 | 1.69 µs | 1.22 µs | 2.8 µs |
-| 40 × 40 | 3.7 µs | 3.3 µs | 20 µs |
+| 1 × 1 | 0.63 µs | 0.20 µs | 0.29 µs |
+| 3 × 3 | 0.75 µs | 0.26 µs | 0.39 µs |
+| 10 × 10 | 1.26 µs | 0.56 µs | 1.52 µs |
+| 20 × 20 | 2.28 µs | 1.44 µs | 5.62 µs |
+| 40 × 40 | 5.08 µs | 4.00 µs | 22.4 µs |
+
+Each time is an average over 1024 different matrices. Repeating only 50
+matrices halves SciPy's time for 10 × 10, probably because the processor learns
+to predict their branches.
 
 The limit of 40 columns is a compromise. Between 28 and 40 columns, the
-compact solver is 1.1 to 1.4 times faster for distances. For uniform costs on
-nearly square matrices, such as 32 × 40, the general solver would be up to 1.2
-times faster.
+compact solver is 1.2 to 1.5 times faster on square matrices and for distances.
+For uniform costs on slightly wide matrices, such as 32 × 40, the general solver
+would be up to 6% faster, and up to 1.2 times faster on an AMD EPYC 9334.
 
 (lap-warm-starts)=
 ## Warm starts
