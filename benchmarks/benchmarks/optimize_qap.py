@@ -1,4 +1,4 @@
-"""Benchmarks for quadratic_assignment.
+"""Benchmarks for assignite.qap.
 
 Compare heuristic scores with SciPy's FAQ or a known graph matching optimum.
 Measure exact search time with different worker counts.
@@ -10,7 +10,10 @@ from ._datasets import QAPLIB, load_qaplib
 from .common import WORKERS, Benchmark, safe_import
 
 with safe_import():
-    from assignite import quadratic_assignment as assignite_qap
+    import assignite
+
+    # The name before 0.3.0, so that ASV can time older versions.
+    assignite_qap = getattr(assignite, "qap", None) or assignite.quadratic_assignment
 
 with safe_import():
     from scipy.optimize import quadratic_assignment as scipy_qap

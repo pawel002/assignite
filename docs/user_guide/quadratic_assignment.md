@@ -1,7 +1,7 @@
-# Quadratic assignment
+# `qap`: quadratic assignment
 
-{func}`~assignite.quadratic_assignment` searches for a permutation $\sigma$
-that minimizes or maximizes
+{func}`~assignite.qap` searches for a permutation $\sigma$ that minimizes or
+maximizes
 
 $$
 f(\sigma) = \sum_{i,j} A_{ij} B_{\sigma(i),\sigma(j)}.
@@ -26,12 +26,12 @@ can take factorial time. Their numerical limits are described below.
 
 ```python
 import numpy as np
-from assignite import quadratic_assignment
+from assignite import qap
 
 rng = np.random.default_rng(0)
 flows, distances = rng.integers(0, 10, size=(2, 8, 8))
-candidate = quadratic_assignment(flows, distances)
-search = quadratic_assignment(flows, distances, method="bb")
+candidate = qap(flows, distances)
+search = qap(flows, distances, method="bb")
 assert search.fun <= candidate.fun
 ```
 
@@ -52,8 +52,7 @@ original inputs. If the score overflows, rescale the matrices before solving.
 
 For integer and boolean matrices, `fun` uses integer arithmetic. Brute force
 and branch and bound also check that the search fits their supported
-integer range. See the {func}`API reference <assignite.quadratic_assignment>`
-for the bound.
+integer range. See the {func}`API reference <assignite.qap>` for the bound.
 
 ## Fixed pairs and initial permutations
 
@@ -63,7 +62,7 @@ floats. Fractional indices raise `ValueError`.
 
 ```python
 options = {"partial_match": [[0, 2]], "P0": [1, 0, 2]}
-res = quadratic_assignment(flows[:4, :4], distances[:4, :4], method="bb", options=options)
+res = qap(flows[:4, :4], distances[:4, :4], method="bb", options=options)
 assert res.col_ind[0] == 2
 ```
 
@@ -86,8 +85,7 @@ A = edges | edges.T
 order = rng.permutation(len(A))
 B = A[np.ix_(order, order)]
 results = [
-    quadratic_assignment(A, B, options={"maximize": True, "P0": "randomized", "rng": seed})
-    for seed in range(10)
+    qap(A, B, options={"maximize": True, "P0": "randomized", "rng": seed}) for seed in range(10)
 ]
 best = max(results, key=lambda res: res.fun)
 shared_edges = best.fun // 2  # Each undirected edge contributes twice.

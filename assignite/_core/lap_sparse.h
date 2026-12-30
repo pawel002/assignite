@@ -1,4 +1,4 @@
-// Sparse linear sum assignment solver.
+// Linear assignment solver for sparse matrices.
 //
 // Works like the dense solver in lap.h, but on a matrix that only stores the allowed pairs: a cheap
 // initialization assigns most rows, then each remaining row is assigned along a shortest augmenting
@@ -20,9 +20,9 @@
 namespace assignite {
 
 // Assigns every row of a matrix in CSR format with num_rows <= num_cols.
-class SparseLapSolver {
+class LapSparseSolver {
 public:
-    SparseLapSolver(const int64_t* offsets, const int32_t* cols, const double* costs, int32_t num_rows,
+    LapSparseSolver(const int64_t* offsets, const int32_t* cols, const double* costs, int32_t num_rows,
                     int32_t num_cols)
         : offsets_(offsets),
           cols_(cols),

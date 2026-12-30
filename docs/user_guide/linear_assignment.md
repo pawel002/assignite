@@ -1,17 +1,17 @@
-# Linear assignment
+# `lap`: linear assignment
 
-Given an $m \times n$ cost matrix, {func}`~assignite.linear_sum_assignment`
-selects $\min(m,n)$ pairs with minimum total cost. Each row and column
-appears at most once. The function accepts the same arguments as
+Given an $m \times n$ cost matrix, {func}`~assignite.lap` selects
+$\min(m,n)$ pairs with minimum total cost. Each row and column appears at
+most once. The function accepts the same arguments as
 {func}`scipy.optimize.linear_sum_assignment`. Ties and numerical precision
 can affect which pairs the solvers choose.
 
 ```python
 import numpy as np
-from assignite import linear_sum_assignment
+from assignite import lap
 
 cost = np.array([[4, 1, 3], [2, 0, 5], [3, 2, 2]])
-rows, cols = linear_sum_assignment(cost)
+rows, cols = lap(cost)
 assert cost[rows, cols].sum() == 5
 ```
 
@@ -23,7 +23,7 @@ in a wide matrix if the remaining columns can cover every row.
 
 ```python
 cost = np.array([[10, 3, np.inf, 2], [6, 4, np.inf, 8]])
-rows, cols = linear_sum_assignment(cost)
+rows, cols = lap(cost)
 assert rows.tolist() == [0, 1]
 assert cols.tolist() == [3, 1]
 ```
@@ -40,12 +40,12 @@ Invalid entries raise `ValueError`. The solver also raises `ValueError` if
 no matching covers the smaller side using only allowed pairs. For example,
 two required rows might both have access to just the same one column.
 
-If most pairs are forbidden, the [sparse solver](sparse_assignment.md) is faster
-and needs less memory.
+If most pairs are forbidden, [`lap_sparse`](sparse_assignment.md) is faster and
+needs less memory.
 
 ```python
 scores = np.array([[1, -np.inf], [3, 2]])
-rows, cols = linear_sum_assignment(scores, maximize=True)
+rows, cols = lap(scores, maximize=True)
 assert scores[rows, cols].sum() == 3
 ```
 
@@ -61,7 +61,7 @@ change the selected pairs.
 ```python
 cost = np.array([[2, 0, 3], [0, 1e9, 1e9], [-1e9, 1e9, 2]], dtype=np.float32)
 wide_cost = cost.astype(np.float64)
-rows, cols = linear_sum_assignment(wide_cost)
+rows, cols = lap(wide_cost)
 assert wide_cost[rows, cols].sum() == 0
 ```
 

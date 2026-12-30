@@ -1,4 +1,4 @@
-"""Benchmarks for min_weight_full_bipartite_matching on CSR matrices."""
+"""Benchmarks for assignite.lap_sparse on CSR matrices."""
 
 import numpy as np
 from scipy.sparse import coo_array
@@ -9,9 +9,9 @@ from .common import Benchmark, is_xslow, safe_import
 SOLVERS = {}
 
 with safe_import():
-    from assignite import min_weight_full_bipartite_matching as assignite_matching
+    from assignite import lap_sparse
 
-    SOLVERS["assignite"] = assignite_matching
+    SOLVERS["assignite"] = lap_sparse
 
 with safe_import():
     from scipy.sparse.csgraph import min_weight_full_bipartite_matching as scipy_matching
@@ -46,7 +46,7 @@ def random_graph(rng, shape, degree):
     return coo_array((rng.uniform(1, 100, len(rows)), pairs), shape=shape).tocsr()
 
 
-class SparseLapInstances(Benchmark):
+class LapSparseInstances(Benchmark):
     """Sparse OR-Library problems from the dataset cache."""
 
     param_names = ["solver", "instance"]
@@ -65,7 +65,7 @@ class SparseLapInstances(Benchmark):
         self.solve(self.graph)
 
 
-class SparseLapScaling(Benchmark):
+class LapSparseScaling(Benchmark):
     """Random square graphs from tiny calls to large problems."""
 
     sizes = [10, 100, 1000, 10_000]
@@ -82,7 +82,7 @@ class SparseLapScaling(Benchmark):
         self.solve(self.graph)
 
 
-class SparseLapRectangular(Benchmark):
+class LapSparseRectangular(Benchmark):
     """Wide graphs in CSR format and their transposes in CSC format."""
 
     param_names = ["solver", "shape", "tall"]

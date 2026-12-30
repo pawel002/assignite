@@ -1,14 +1,14 @@
-"""Linear sum assignment problem: Jonker-Volgenant solvers for dense and sparse matrices."""
+"""Linear assignment problem: Jonker-Volgenant solvers for dense and sparse matrices."""
 
 import numpy as np
 
 from . import _lap_cpp
 
-__all__ = ["linear_sum_assignment", "min_weight_full_bipartite_matching"]
+__all__ = ["lap", "lap_sparse"]
 
 
-def linear_sum_assignment(cost_matrix, maximize=False):
-    """Solve the linear sum assignment problem.
+def lap(cost_matrix, maximize=False):
+    """Solve the linear assignment problem (LAP) for a dense matrix.
 
     Parameters
     ----------
@@ -36,9 +36,16 @@ def linear_sum_assignment(cost_matrix, maximize=False):
     TypeError
         If `cost_matrix` cannot be safely cast to float64.
 
+    See Also
+    --------
+    lap_sparse : The same problem for a sparse matrix.
+
     Notes
     -----
-    The linear sum assignment problem [1]_ is also known as minimum weight
+    The function accepts the same arguments as
+    :func:`scipy.optimize.linear_sum_assignment`.
+
+    The linear assignment problem [1]_ is also known as minimum weight
     matching in bipartite graphs. A problem instance is described by a matrix
     C, where each C[i,j] is the cost of matching vertex i of the first partite
     set (a 'worker') and vertex j of the second set (a 'job'). The goal is to
@@ -84,22 +91,22 @@ def linear_sum_assignment(cost_matrix, maximize=False):
     Examples
     --------
     >>> import numpy as np
-    >>> from assignite import linear_sum_assignment
+    >>> from assignite import lap
     >>> cost = np.array([[4, 1, 3], [2, 0, 5], [3, 2, 2]])
-    >>> row_ind, col_ind = linear_sum_assignment(cost)
+    >>> row_ind, col_ind = lap(cost)
     >>> col_ind
     array([1, 0, 2])
     >>> cost[row_ind, col_ind].sum()
     np.int64(5)
     """
-    return _lap_cpp.linear_sum_assignment(cost_matrix, maximize)
+    return _lap_cpp.lap(cost_matrix, maximize)
 
 
-def min_weight_full_bipartite_matching(biadjacency, maximize=False):
-    """Solve the linear sum assignment problem for a sparse matrix.
+def lap_sparse(biadjacency, maximize=False):
+    """Solve the linear assignment problem (LAP) for a sparse matrix.
 
     Only the stored entries are allowed pairs. Use this function when most
-    pairs are forbidden, and `linear_sum_assignment` otherwise.
+    pairs are forbidden, and `lap` otherwise.
 
     Parameters
     ----------
@@ -129,7 +136,7 @@ def min_weight_full_bipartite_matching(biadjacency, maximize=False):
 
     See Also
     --------
-    linear_sum_assignment : The same problem for a dense matrix.
+    lap : The same problem for a dense matrix.
 
     Notes
     -----
@@ -155,10 +162,10 @@ def min_weight_full_bipartite_matching(biadjacency, maximize=False):
     Examples
     --------
     >>> from scipy.sparse import coo_array
-    >>> from assignite import min_weight_full_bipartite_matching
+    >>> from assignite import lap_sparse
     >>> rows, cols, costs = [0, 0, 1, 1, 2], [0, 1, 0, 2, 1], [4, 1, 2, 5, 3]
     >>> graph = coo_array((costs, (rows, cols)), shape=(3, 3)).tocsr()
-    >>> row_ind, col_ind = min_weight_full_bipartite_matching(graph)
+    >>> row_ind, col_ind = lap_sparse(graph)
     >>> col_ind
     array([0, 2, 1])
     >>> graph[row_ind, col_ind].sum()
@@ -176,7 +183,7 @@ def min_weight_full_bipartite_matching(biadjacency, maximize=False):
     costs = matrix.data.astype(np.float64, casting="safe", copy=False)
     if maximize:
         costs = -costs
-    partners = _lap_cpp.solve_sparse(
+    partners = _lap_cpp.lap_sparse(
         matrix.indptr, matrix.indices, costs, min(num_rows, num_cols), max(num_rows, num_cols)
     )
     if tall:

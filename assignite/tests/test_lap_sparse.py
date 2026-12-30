@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 from numpy.testing import assert_allclose, assert_array_equal
 
-from assignite import linear_sum_assignment, min_weight_full_bipartite_matching
+from assignite import lap, lap_sparse
 
 sparse = pytest.importorskip("scipy.sparse")
 
@@ -37,11 +37,11 @@ def to_dense(graph, forbidden=np.inf):
 
 def assert_optimal(graph, maximize=False):
     dense = to_dense(graph, -np.inf if maximize else np.inf)
-    row_ind, col_ind = min_weight_full_bipartite_matching(graph, maximize)
+    row_ind, col_ind = lap_sparse(graph, maximize)
     assert len(row_ind) == len(col_ind) == min(graph.shape)
     assert np.all(np.diff(row_ind) > 0)
     assert len(np.unique(col_ind)) == len(col_ind)
-    expected = dense[linear_sum_assignment(dense, maximize)].sum()
+    expected = dense[lap(dense, maximize)].sum()
     assert_allclose(dense[row_ind, col_ind].sum(), expected, rtol=1e-12, atol=1e-12)
 
 
@@ -68,11 +68,11 @@ def test_feasibility_matches_dense_solver():
     for _ in range(300):
         graph = random_graph(rng.integers(1, 30, 2), 2.5, "uniform", rng, feasible=False)
         try:
-            linear_sum_assignment(to_dense(graph))
+            lap(to_dense(graph))
         except ValueError:
             infeasible += 1
             with pytest.raises(ValueError, match="no full matching"):
-                min_weight_full_bipartite_matching(graph)
+                lap_sparse(graph)
         else:
             assert_optimal(graph)
     assert 50 < infeasible < 250
@@ -84,14 +84,14 @@ def test_feasibility_matches_dense_solver():
 def test_formats(shape, form, container):
     graph = random_graph(shape, 3, "uniform", np.random.default_rng(3))
     converted = getattr(sparse, f"{form}_{container}")(graph)
-    expected = min_weight_full_bipartite_matching(graph)
-    assert_array_equal(min_weight_full_bipartite_matching(converted), expected)
+    expected = lap_sparse(graph)
+    assert_array_equal(lap_sparse(converted), expected)
 
 
 @pytest.mark.parametrize("dtype", [bool, np.int8, np.int64, np.float32])
 def test_dtypes(dtype):
     graph = sparse.csr_array(np.array([[3, 1, 0], [0, 2, 1], [1, 0, 4]]).astype(dtype))
-    row_ind, col_ind = min_weight_full_bipartite_matching(graph)
+    row_ind, col_ind = lap_sparse(graph)
     assert row_ind.dtype == col_ind.dtype == np.int64
     assert_optimal(graph.astype(float))
 
@@ -99,28 +99,28 @@ def test_dtypes(dtype):
 @pytest.mark.parametrize("form", ["csr", "csc"])
 def test_int64_indices(form):
     graph = random_graph((50, 60), 5, "uniform", np.random.default_rng(4)).asformat(form)
-    expected = min_weight_full_bipartite_matching(graph)
+    expected = lap_sparse(graph)
     graph.indices, graph.indptr = graph.indices.astype(np.int64), graph.indptr.astype(np.int64)
-    assert_array_equal(min_weight_full_bipartite_matching(graph), expected)
+    assert_array_equal(lap_sparse(graph), expected)
 
 
 def test_input_is_not_modified():
     graph = random_graph((60, 60), 20, "uniform", np.random.default_rng(5))
     before = graph.copy()
-    min_weight_full_bipartite_matching(graph, maximize=True)
+    lap_sparse(graph, maximize=True)
     assert_array_equal(graph.data, before.data)
     assert_array_equal(graph.indices, before.indices)
 
 
 @pytest.mark.parametrize("shape", [(0, 0), (0, 4), (4, 0)])
 def test_empty(shape):
-    row_ind, col_ind = min_weight_full_bipartite_matching(sparse.csr_array(shape))
+    row_ind, col_ind = lap_sparse(sparse.csr_array(shape))
     assert len(row_ind) == len(col_ind) == 0
 
 
 def test_stored_zeros_are_allowed_pairs():
     graph = sparse.csr_array(([0.0, 5, 5, 0], [0, 1, 0, 1], [0, 2, 4]), shape=(2, 2))
-    assert_array_equal(min_weight_full_bipartite_matching(graph)[1], [0, 1])
+    assert_array_equal(lap_sparse(graph)[1], [0, 1])
 
 
 @pytest.mark.parametrize("finite", [1, 5, 9])
@@ -140,16 +140,16 @@ def test_infinite_entries_are_forbidden(finite):
 def test_invalid_entries(value, maximize):
     graph = sparse.csr_array(np.array([[1, value], [2, 3]]))
     with pytest.raises(ValueError, match="invalid numeric entries"):
-        min_weight_full_bipartite_matching(graph, maximize)
+        lap_sparse(graph, maximize)
 
 
 def test_invalid_input():
     with pytest.raises(TypeError, match="sparse"):
-        min_weight_full_bipartite_matching(np.eye(3))
+        lap_sparse(np.eye(3))
     with pytest.raises(TypeError, match="cast"):
-        min_weight_full_bipartite_matching(sparse.csr_array(np.eye(3) * 1j))
+        lap_sparse(sparse.csr_array(np.eye(3) * 1j))
     with pytest.raises(ValueError, match="2-D"):
-        min_weight_full_bipartite_matching(sparse.coo_array(np.ones(3)))
+        lap_sparse(sparse.coo_array(np.ones(3)))
 
 
 @pytest.mark.parametrize("attribute,value", [("indices", -1), ("indices", 3), ("indptr", 99)])
@@ -157,4 +157,4 @@ def test_damaged_matrix_is_rejected(attribute, value):
     graph = sparse.csr_array(np.ones((3, 3)))
     getattr(graph, attribute)[1] = value
     with pytest.raises(ValueError, match="invalid"):
-        min_weight_full_bipartite_matching(graph)
+        lap_sparse(graph)

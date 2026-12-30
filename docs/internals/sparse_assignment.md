@@ -1,6 +1,6 @@
 # Sparse linear assignment
 
-`SparseLapSolver` in `sparse_lap.h` solves problems in which most pairs are
+`LapSparseSolver` in `lap_sparse.h` solves problems in which most pairs are
 forbidden. It relies on the same theory as the
 [dense solver](#lap-prices): columns have prices, and an
 assignment is optimal if every row holds a column with its smallest reduced
@@ -26,7 +26,7 @@ columns. On a sparse graph this takes far longer than updating the few distances
 that a visit changes. The sparse solver keeps the columns it has reached in a
 heap, so the cost of a search depends only on the part of the graph it explores:
 
-```{literalinclude} ../../assignite/_core/sparse_lap.h
+```{literalinclude} ../../assignite/_core/lap_sparse.h
 :language: cpp
 :start-at: "relax(start_row, 0);"
 :end-before: "if (free_distance_ == infinity) return false;"

@@ -2,13 +2,13 @@
 
 Assignment solvers with C++ kernels and a SciPy-style Python API.
 
-- **Linear assignment** (`linear_sum_assignment`) uses a vectorized Jonker-Volgenant
-  solver for square and rectangular cost matrices.
-- **Sparse linear assignment** (`min_weight_full_bipartite_matching`) solves large
-  problems in which most pairs are forbidden.
-- **Quadratic assignment** (`quadratic_assignment`) offers two heuristics
-  (FAQ and an alternating algorithm) and two search methods for small
-  problems (brute force and branch and bound).
+| Function | Problem | Similar function in SciPy |
+|---|---|---|
+| `lap` | Linear assignment | `scipy.optimize.linear_sum_assignment` |
+| `lap_sparse` | Linear assignment in which most pairs are forbidden | `scipy.sparse.csgraph.min_weight_full_bipartite_matching` |
+| `qap` | Quadratic assignment, with two heuristics and two exact methods | `scipy.optimize.quadratic_assignment` |
+
+`lap` and `lap_sparse` take the same arguments as the SciPy functions.
 
 **Documentation:** https://pawel002.github.io/assignite/
 
@@ -25,14 +25,14 @@ builds, on Linux, macOS and Windows.
 
 ```python
 import numpy as np
-from assignite import linear_sum_assignment, quadratic_assignment
+from assignite import lap, qap
 
 cost = np.array([[4, 1, 3], [2, 0, 5], [3, 2, 2]])
-row_ind, col_ind = linear_sum_assignment(cost)  # col_ind = [1, 0, 2], cost 5
+row_ind, col_ind = lap(cost)  # col_ind = [1, 0, 2], cost 5
 
 rng = np.random.default_rng(0)
 A, B = rng.integers(0, 10, size=(2, 8, 8))
-res = quadratic_assignment(A, B, method="bb")
+res = qap(A, B, method="bb")
 res.col_ind, res.fun
 ```
 
@@ -60,17 +60,17 @@ for results from other machines.
 
 ## Choosing a solver
 
-Use the sparse function if fewer than about half of the pairs are allowed. It
-takes a SciPy sparse matrix with the costs of the allowed pairs.
+Use `lap_sparse` if fewer than about half of the pairs are allowed. It takes a
+SciPy sparse matrix with the costs of the allowed pairs.
 
-Linear assignment uses single precision for `float32` input. Use `float64`
-when small cost differences matter. Ties can produce different assignments
-from SciPy. Both libraries use the same FAQ algorithm, but tie-breaking
-and rounding can lead to different final scores.
+`lap` uses single precision for `float32` input. Use `float64` when small cost
+differences matter. Ties can produce different assignments from SciPy. Both
+libraries use the same FAQ algorithm, but tie-breaking and rounding can lead to
+different final scores.
 
-For quadratic assignment, start with FAQ for speed. Use branch and bound
-for small problems where you need to search for the optimum. Both search
-methods use `float64` internally and check the range of integer problems.
+For `qap`, start with FAQ for speed. Use branch and bound for small problems
+where you need to search for the optimum. Both search methods use `float64`
+internally and check the range of integer problems.
 See the [quadratic assignment guide](https://pawel002.github.io/assignite/stable/user_guide/quadratic_assignment.html)
 for numerical limits.
 

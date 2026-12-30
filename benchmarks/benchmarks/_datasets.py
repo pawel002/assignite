@@ -13,7 +13,7 @@ with (ROOT / "datasets" / "manifest.toml").open("rb") as f:
 QAPLIB = MANIFEST["qaplib"]
 LAP = MANIFEST["lap"]
 ORLIB = MANIFEST["orlib"]
-FAMILIES = {"lap": LAP, "sparse": ORLIB, "qap": QAPLIB}
+FAMILIES = {"lap": LAP, "lap_sparse": ORLIB, "qap": QAPLIB}
 
 
 def verify(content, checksum):

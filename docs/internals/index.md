@@ -8,7 +8,7 @@ code. The [user guide](../user_guide/index.md) covers everything else.
 | Page | Covers | Source |
 |---|---|---|
 | [Linear assignment](linear_assignment.md) | Prices, reductions, shortest paths, shortlists, small problems, warm starts | `assignite/_core/lap.h`, `assignite/_core/small_lap.h` |
-| [Sparse linear assignment](sparse_assignment.md) | Searching with a heap, bidding, shortlists for long rows | `assignite/_core/sparse_lap.h` |
+| [Sparse linear assignment](sparse_assignment.md) | Searching with a heap, bidding, shortlists for long rows | `assignite/_core/lap_sparse.h` |
 | [Quadratic heuristics](quadratic_heuristics.md) | FAQ, the alternating algorithm, swap-based local search | `assignite/_qap.py`, `assignite/_core/qap.h` |
 | [Exact quadratic search](exact_search.md) | Brute force, branch and bound, bounds, symmetry | `assignite/_core/qap.h` |
 | [Vectorization and memory](vectorization.md) | SIMD packs, sentinels, cache behavior, rounding, threads | `assignite/_core/simd.h` |

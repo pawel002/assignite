@@ -28,7 +28,7 @@ def download(problem, name, spec):
         source = LAP["sources"][spec["source"]]
         filename = spec["file"]
         path = CACHE / "lap" / filename
-    elif problem == "sparse":
+    elif problem == "lap_sparse":
         source = ORLIB
         filename = f"{name}.txt"
         path = CACHE / "orlib" / filename

@@ -8,8 +8,8 @@ import numpy as np
 from benchmarks._datasets import FAMILIES, load_lap, load_orlib, load_qaplib
 
 from benchmarks import optimize_lap as lap
+from benchmarks import optimize_lap_sparse as lap_sparse
 from benchmarks import optimize_qap as qap
-from benchmarks import optimize_sparse_lap as sparse
 
 # Bump when the cases, sampling protocol or report format changes.
 SCHEMA = 3
@@ -17,7 +17,7 @@ SEEDS = [42, 1234, 2026]
 SAMPLES = 7
 SOLVERS = {
     "lap": ["assignite", "lapx", "scipy"],
-    "sparse": ["assignite", "lapx", "scipy"],
+    "lap_sparse": ["assignite", "lapx", "scipy"],
     "qap": ["assignite-faq", "assignite-aa", "scipy-faq"],
 }
 
@@ -43,11 +43,11 @@ def measure(family, instance, solver):
         else:
             matrix = load_lap(instance)
         args = (matrix,)
-    elif family == "sparse":
-        solve = sparse.get_solver(solver)
+    elif family == "lap_sparse":
+        solve = lap_sparse.get_solver(solver)
         if seeded:
             rng = np.random.default_rng(int(instance))
-            matrix = sparse.random_graph(rng, (10_000, 10_000), 10)
+            matrix = lap_sparse.random_graph(rng, (10_000, 10_000), 10)
         else:
             matrix = load_orlib(instance)
         args = (matrix,)
@@ -70,7 +70,7 @@ def measure(family, instance, solver):
         check_permutation(cols, matrix.shape[0])
         score = float(matrix[rows, cols].sum())
         if seeded:
-            module = lap if family == "lap" else sparse
+            module = lap if family == "lap" else lap_sparse
             reference = matrix[module.get_solver("scipy")(matrix)].sum()
         else:
             reference = FAMILIES[family]["instances"][instance]["optimum"]

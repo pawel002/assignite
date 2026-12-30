@@ -1,4 +1,4 @@
-"""Benchmarks for linear_sum_assignment.
+"""Benchmarks for assignite.lap.
 
 Every benchmark is parametrized by `solver`, so assignite is timed side by
 side with scipy.optimize.linear_sum_assignment as a baseline.
@@ -14,9 +14,10 @@ from .common import WORKERS, Benchmark, is_xslow, safe_import
 SOLVERS = {}
 
 with safe_import():
-    from assignite import linear_sum_assignment as assignite_lsa
+    import assignite
 
-    SOLVERS["assignite"] = assignite_lsa
+    # The name before 0.3.0, so that ASV can time older versions.
+    SOLVERS["assignite"] = getattr(assignite, "lap", None) or assignite.linear_sum_assignment
 
 with safe_import():
     from scipy.optimize import linear_sum_assignment as scipy_lsa

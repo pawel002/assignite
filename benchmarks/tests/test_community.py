@@ -109,7 +109,7 @@ def test_bad_timing(timing):
 
 @pytest.mark.parametrize(
     "family,seeded",
-    [("lap", True), ("lap", False), ("sparse", True), ("sparse", False), ("qap", False)],
+    [("lap", True), ("lap", False), ("lap_sparse", True), ("lap_sparse", False), ("qap", False)],
 )
 def test_wrong_objective(family, seeded):
     data = report()

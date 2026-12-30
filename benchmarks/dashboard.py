@@ -74,7 +74,7 @@ def render(name, report):
         baseline = baselines.get((family, instance))
         gap = row["gap_pct"]
         cells = [
-            f"{family.upper()} {instance}",
+            f"{family} {instance}",
             row["solver"],
             f"{seconds * 1e6:.2f}",
             "—" if baseline is None else f"{baseline / seconds:.2f}×",
