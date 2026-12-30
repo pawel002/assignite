@@ -67,4 +67,4 @@ On most graphs the function is several times faster than SciPy, and the
 advantage grows with the size. SciPy can take very long when many rows prefer
 the same columns, for example if each point may only be matched with its nearest
 neighbors. [Inside the solvers](../internals/sparse_assignment.md) explains how
-the solver works and shows measurements.
+the solver works and measures how much each step contributes.

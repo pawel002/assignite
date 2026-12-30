@@ -58,6 +58,20 @@ few such cases lapx is slightly faster. See the
 [community benchmarks](https://pawel002.github.io/assignite/stable/benchmarks.html)
 for results from other machines.
 
+### Where the speed comes from
+
+- **`lap`** keeps a shortlist of the cheapest columns of each row, so it reads a
+  small part of a large matrix. If the costs have a lot of structure, a few auction
+  rounds come first and shorten the search.
+- **`lap_sparse`** uses auction rounds on almost every square problem. The searches
+  that follow stay short, even on large graphs.
+- **`qap`** updates its gradient from step to step and starts each linear problem
+  from the previous solution.
+- The hot loops of `lap` and `qap` use SIMD instructions.
+
+The docs [explain each algorithm](https://pawel002.github.io/assignite/stable/internals/index.html)
+and measure how much every technique contributes.
+
 ## Choosing a solver
 
 Use `lap_sparse` if fewer than about half of the pairs are allowed. It takes a

@@ -18,6 +18,10 @@ row_ind, col_ind = lap(cost)
 cost[row_ind, col_ind].sum()  # 5
 ```
 
+The [user guide](user_guide/index.md) explains how to use each function.
+[Inside the solvers](internals/index.md) explains how they work and where their
+speed comes from.
+
 ```{toctree}
 :maxdepth: 2
 :hidden:

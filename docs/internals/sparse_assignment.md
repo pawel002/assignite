@@ -1,10 +1,39 @@
 # Sparse linear assignment
 
-`LapSparseSolver` in `lap_sparse.h` solves problems in which most pairs are
-forbidden. It relies on the same theory as the
-[dense solver](#lap-prices): columns have prices, and an
-assignment is optimal if every row holds a column with its smallest reduced
-cost. This page covers what changes when the matrix is sparse.
+{func}`~assignite.lap_sparse` solves problems in which most pairs are forbidden.
+It relies on the [same theory as `lap`](#lap-prices): columns have prices, and an
+assignment is optimal if every row holds a column with its smallest reduced cost.
+This page covers what changes when the matrix is sparse. The solver is the class
+`LapSparseSolver` in `lap_sparse.h`.
+
+## Where the speed comes from
+
+The second column solves every row with a shortest path search. Each further column
+adds one technique to the one before. Times are in milliseconds.
+
+| Graph | SciPy | Paths only | + Reductions | + Bidding | + Shortlists |
+|---|---|---|---|---|---|
+| Random, 1,000 rows | 1.1 | 1.2 | 0.34 | 0.15 | 0.16 |
+| Random, 10,000 rows | 86 | 65 | 31 | 3.1 | 3.5 |
+| Random, 100,000 rows | 4,300 | not measured | 1,100 | 56 | 57 |
+| Random, 3,000 rows, long | 44 | 37 | 16 | 11 | 3.5 |
+| OR-Library `assignp5000` | 11 | 16 | 8.1 | 2.1 | 2.5 |
+| Nearest neighbors, 5,000 rows | not measured | 64 | 62 | 41 | 57 |
+
+Random graphs have 10 entries per row, or 300 if the rows are long. The last graph
+connects each point with its 20 nearest neighbors. Times are averages over three
+graphs, except for the 100,000 rows and `assignp5000`.
+
+- **[A heap](#sparse-heap)** limits a search to the part of the graph it reaches.
+  All columns of the table except SciPy's include it.
+- **Column and row reduction** assign most rows without a search, as in `lap`.
+  Here, evicted rows [take turns](#sparse-turns).
+- **[Bidding](#sparse-bidding)** is the largest gain, and it grows with the graph.
+  With inaccurate prices, every search visits a large part of the graph. A few
+  bidding rounds make the prices accurate, and the searches become short.
+- **[Shortlists](#sparse-shortlists)** help rows with hundreds of entries. They cost
+  a little on short rows, and more if many entries of a row are almost equal, as
+  for nearest neighbors.
 
 ## Overview of a solve
 
@@ -19,6 +48,7 @@ The matrix is stored in CSR format, so the entries of a row lie next to each
 other. The solver never needs the entries of a column. Tall matrices are solved
 as their transpose, which is the CSC format of the same matrix.
 
+(sparse-heap)=
 ## Searching without reading all columns
 
 The dense search looks for the closest column by scanning the distances of all
@@ -46,26 +76,33 @@ The dense solver finds the path backwards by looking up the costs of single pair
 In a CSR matrix, each lookup would have to search a row. The sparse solver stores
 the row from which it reached each column instead.
 
+(sparse-shortlists)=
 ## Shortlists for long rows
 
 Rows with more than 12 entries get a shortlist of their 8 cheapest entries and a
 lower bound for the others. Both work as [described for the dense
-solver](#lap-shortlists). The bound goes into the same heap as
-the columns. When it comes up, the search has reached the point where the other
-entries can matter, and it reads the whole row.
+solver](#lap-shortlists). The bound goes into the same heap as the columns. When it
+comes up, the search has reached the point where the other entries can matter, and
+it reads the whole row.
 
 Row reduction uses the shortlists too. It needs the two smallest reduced costs of
 a row. If the second one on the shortlist is below the bound, the rest of the row
 cannot contain a smaller one. Otherwise the list is rebuilt with current prices.
 
+Neighboring points have many similar distances. There the lists often fall short,
+and the rows are read anyway.
+
+(sparse-turns)=
 ## Taking turns
 
 In a row reduction, an evicted row can try again at once or wait until all others
 had their turn. The dense solver lets it try again at once. On sparse graphs a few
 neighboring rows can then use up the whole budget while others never get a turn.
-Here, evicted rows go to the end of the queue. For a grid of 250,000 cells this
-cut the time of a solve from 550 to 210 ms.
+Here, evicted rows go to the end of the queue. The budget is four row scans per
+unassigned row. For a grid of 250,000 cells, taking turns cut the time of a solve
+from 550 to 210 ms.
 
+(sparse-bidding)=
 ## Bidding on almost every square problem
 
 The dense solver bids only if many rows are still unassigned. In a sparse graph,
@@ -73,10 +110,11 @@ bidding pays off much earlier. A search that starts with inaccurate prices visit
 a large part of the graph, and it does so for every remaining row. Bidding rounds
 cost about as much as a few passes over the matrix.
 
-A round lets all rows bid for columns, as [described for the dense
-solver](#lap-bidding), with an extra price
-step of $\varepsilon$. The best $\varepsilon$ depends on the graph, so the solver
-looks for it:
+In a round, all rows compete for columns again, as [described for the dense
+solver](#lap-bidding). Each time a row takes a column, the price of the column falls
+by an extra $\varepsilon$. A large $\varepsilon$ ends the competition for popular
+columns quickly, but the prices become less accurate. The best $\varepsilon$ depends
+on the graph, so the solver looks for it:
 
 1. It starts with a typical gap between the two cheapest columns of a row.
 2. If more than 2% of the rows are left after a round, $\varepsilon$ is too small
@@ -84,8 +122,9 @@ looks for it:
 3. Once a round leaves fewer rows, two more rounds follow, each with a tenth of
    the previous $\varepsilon$. They make the prices more accurate.
 
-Only the prices are kept. A row reduction without the extra step then assigns
-most rows exactly.
+There are at most 12 rounds. Only the prices are kept. A row reduction without the
+extra step then assigns most rows exactly, and few searches remain. The next table
+shows single graphs.
 
 | Graph | Rows | Unassigned rows before and after | Columns visited without and with bidding | Time without and with bidding |
 |---|---|---|---|---|
@@ -101,17 +140,6 @@ choice on average for random graphs with 250 to 4,000 rows.
 Rectangular problems skip this step. Their unassigned columns must keep a price
 of zero, so prices from an earlier round are not a valid start. They rarely need
 it, because spare columns prevent most conflicts.
-
-## What the shortlists contribute
-
-| Graph | Rows | Entries per row | Time without shortlists | With shortlists |
-|---|---|---|---|---|
-| Random | 1,000 | 200 | 2.0 ms | 0.60 ms |
-| Random | 3,000 | 300 | 12 ms | 3.7 ms |
-| 20 nearest neighbors | 5,000 | 20 | 53 ms | 72 ms |
-
-They help rows with hundreds of entries. Neighboring points have many similar
-distances, so there the lists often fall short and the rows are read anyway.
 
 ## Comparison
 

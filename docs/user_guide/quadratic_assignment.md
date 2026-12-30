@@ -93,8 +93,10 @@ shared_edges = best.fun // 2  # Each undirected edge contributes twice.
 
 ## How the methods work
 
-This is a short overview. [Inside the solvers](../internals/index.md) has the
-details, including derivations and measurements.
+This is a short overview. Inside the solvers has the details of the
+[heuristics](../internals/quadratic_heuristics.md) and the
+[exact methods](../internals/exact_search.md), including derivations and the
+contribution of each technique.
 
 **FAQ** relaxes the permutation to a doubly stochastic matrix. It updates
 the gradient incrementally. Each linear assignment problem starts from the
