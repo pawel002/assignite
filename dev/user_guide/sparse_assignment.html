@@ -7,7 +7,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>assignite.linear_sum_assignment &#8212; assignite</title>
+    <title>lap_sparse: sparse linear assignment &#8212; assignite</title>
   
   
   
@@ -38,14 +38,12 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../_static/documentation_options.js?v=000c92bf"></script>
+    <script src="../_static/documentation_options.js?v=e259d695"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
     <script src="../_static/copybutton.js?v=f281be69"></script>
-    <script>window.MathJax = {"options": {"processHtmlClass": "tex2jax_process|mathjax_process|math|output_area"}}</script>
-    <script defer="defer" src="https://cdn.jsdelivr.net/npm/mathjax@4/tex-mml-chtml.js"></script>
-    <script>DOCUMENTATION_OPTIONS.pagename = 'generated/assignite.linear_sum_assignment';</script>
+    <script>DOCUMENTATION_OPTIONS.pagename = 'user_guide/sparse_assignment';</script>
     <script>
         DOCUMENTATION_OPTIONS.theme_version = '0.25.0';
         DOCUMENTATION_OPTIONS.theme_switcher_json_url = 'https://pawel002.github.io/assignite/switcher.json';
@@ -56,8 +54,8 @@
     <script>DOCUMENTATION_OPTIONS.search_as_you_type = false;</script>
     <link rel="index" title="Index" href="../genindex.html" />
     <link rel="search" title="Search" href="../search.html" />
-    <link rel="next" title="assignite.quadratic_assignment" href="assignite.quadratic_assignment.html" />
-    <link rel="prev" title="API reference" href="../api.html" />
+    <link rel="next" title="qap: quadratic assignment" href="quadratic_assignment.html" />
+    <link rel="prev" title="lap: linear assignment" href="linear_assignment.html" />
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
@@ -150,8 +148,8 @@
 </li>
 
 
-<li class="nav-item ">
-  <a class="nav-link nav-internal" href="../user_guide/index.html">
+<li class="nav-item current active">
+  <a class="nav-link nav-internal" href="index.html">
     User guide
   </a>
 </li>
@@ -164,7 +162,7 @@
 </li>
 
 
-<li class="nav-item current active">
+<li class="nav-item ">
   <a class="nav-link nav-internal" href="../api.html">
     API reference
   </a>
@@ -299,8 +297,8 @@
 </li>
 
 
-<li class="nav-item ">
-  <a class="nav-link nav-internal" href="../user_guide/index.html">
+<li class="nav-item current active">
+  <a class="nav-link nav-internal" href="index.html">
     User guide
   </a>
 </li>
@@ -313,7 +311,7 @@
 </li>
 
 
-<li class="nav-item current active">
+<li class="nav-item ">
   <a class="nav-link nav-internal" href="../api.html">
     API reference
   </a>
@@ -404,8 +402,9 @@
      aria-label="Section Navigation">
   <p class="bd-links__title" role="heading" aria-level="1">Section Navigation</p>
   <div class="bd-toc-item navbar-nav"><ul class="current nav bd-sidenav">
-<li class="toctree-l1 current active"><a aria-current="page" class="current reference internal" href="#">assignite.linear_sum_assignment</a></li>
-<li class="toctree-l1"><a class="reference internal" href="assignite.quadratic_assignment.html">assignite.quadratic_assignment</a></li>
+<li class="toctree-l1"><a class="reference internal" href="linear_assignment.html"><code class="docutils literal notranslate"><span class="pre">lap</span></code>: linear assignment</a></li>
+<li class="toctree-l1 current active"><a aria-current="page" class="current reference internal" href="#"><code class="docutils literal notranslate"><span class="pre">lap_sparse</span></code>: sparse linear assignment</a></li>
+<li class="toctree-l1"><a class="reference internal" href="quadratic_assignment.html"><code class="docutils literal notranslate"><span class="pre">qap</span></code>: quadratic assignment</a></li>
 </ul>
 </div>
 </nav></div>
@@ -447,9 +446,9 @@
       </a>
     </li>
     
-    <li class="breadcrumb-item"><a href="../api.html" class="nav-link">API reference</a></li>
+    <li class="breadcrumb-item"><a href="index.html" class="nav-link">User guide</a></li>
     
-    <li class="breadcrumb-item active" aria-current="page"><span class="ellipsis">assignite.linear_sum_assignment</span></li>
+    <li class="breadcrumb-item active" aria-current="page"><span class="ellipsis"><code class="docutils literal notranslate"><span class="pre">lap_sparse</span></code>: sparse linear assignment</span></li>
   </ul>
 </nav>
 </div>
@@ -466,102 +465,71 @@
 <div id="searchbox"></div>
                 <article class="bd-article">
                   
-  <section id="assignite-linear-sum-assignment">
-<h1>assignite.linear_sum_assignment<a class="headerlink" href="#assignite-linear-sum-assignment" title="Link to this heading">#</a></h1>
-<dl class="py function">
-<dt class="sig sig-object py" id="assignite.linear_sum_assignment">
-<span class="sig-prename descclassname"><span class="pre">assignite.</span></span><span class="sig-name descname"><span class="pre">linear_sum_assignment</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">cost_matrix</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">maximize</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#assignite.linear_sum_assignment" title="Link to this definition">#</a></dt>
-<dd><p>Solve the linear sum assignment problem.</p>
-<dl class="field-list">
-<dt class="field-odd">Parameters<span class="colon">:</span></dt>
-<dd class="field-odd"><dl>
-<dt><strong>cost_matrix</strong><span class="classifier"><a class="reference external" href="https://numpy.org/doc/stable/glossary.html#term-array_like" title="(in NumPy v2.5)"><span>array_like</span></a></span></dt><dd><p>The cost matrix of the bipartite graph.</p>
-</dd>
-<dt><strong>maximize</strong><span class="classifier"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#bltin-boolean-values" title="(in Python v3.15)"><span class="xref std std-ref">bool</span></a>, optional</span></dt><dd><p>Calculates a maximum weight matching if true. Default is False.</p>
-</dd>
-</dl>
-</dd>
-<dt class="field-even">Returns<span class="colon">:</span></dt>
-<dd class="field-even"><dl>
-<dt><strong>row_ind, col_ind</strong><span class="classifier"><a class="reference external" href="https://numpy.org/doc/stable/reference/generated/numpy.ndarray.html#numpy.ndarray" title="(in NumPy v2.5)"><code class="xref py py-obj docutils literal notranslate"><span class="pre">ndarray</span></code></a></span></dt><dd><p>An array of row indices and one of corresponding column indices giving
-the optimal assignment. The cost of the assignment can be computed
-as <code class="docutils literal notranslate"><span class="pre">cost_matrix[row_ind,</span> <span class="pre">col_ind].sum()</span></code>. The row indices will be
-sorted; in the case of a square cost matrix they will be equal to
-<code class="docutils literal notranslate"><span class="pre">numpy.arange(cost_matrix.shape[0])</span></code>.</p>
-</dd>
-</dl>
-</dd>
-<dt class="field-odd">Raises<span class="colon">:</span></dt>
-<dd class="field-odd"><dl class="simple">
-<dt><a class="reference external" href="https://docs.python.org/3/builtins/exceptions.html#ValueError" title="(in Python v3.15)"><code class="xref py py-obj docutils literal notranslate"><span class="pre">ValueError</span></code></a></dt><dd><p>If the matrix is not 2-D, contains NaN, or has no feasible matching
-covering the smaller side. For minimization, +inf forbids a pair
-and -inf is invalid. For maximization, -inf forbids a pair and
-+inf is invalid.</p>
-</dd>
-<dt><a class="reference external" href="https://docs.python.org/3/builtins/exceptions.html#TypeError" title="(in Python v3.15)"><code class="xref py py-obj docutils literal notranslate"><span class="pre">TypeError</span></code></a></dt><dd><p>If <cite>cost_matrix</cite> cannot be safely cast to float64.</p>
-</dd>
-</dl>
-</dd>
-</dl>
-<p class="rubric">Notes</p>
-<p>The linear sum assignment problem <a class="reference internal" href="#r4ebd621f98ae-1" id="id1">[1]</a> is also known as minimum weight
-matching in bipartite graphs. A problem instance is described by a matrix
-C, where each C[i,j] is the cost of matching vertex i of the first partite
-set (a ‘worker’) and vertex j of the second set (a ‘job’). The goal is to
-find a complete assignment of workers to jobs of minimal cost.</p>
-<p>Formally, let X be a boolean matrix where <span class="math notranslate nohighlight">\(X[i,j] = 1\)</span> iff row i is
-assigned to column j. Then the optimal assignment has cost</p>
-<div class="math notranslate nohighlight">
-\[\min \sum_i \sum_j C_{i,j} X_{i,j}\]</div>
-<p>where, in the case where the matrix X is square, each row is assigned to
-exactly one column, and each column to exactly one row.</p>
-<p>This function can also solve a generalization of the classic assignment
-problem where the cost matrix is rectangular. If it has more rows than
-columns, then not every row needs to be assigned to a column, and vice
-versa.</p>
-<p>The solver follows the Jonker-Volgenant algorithm <a class="reference internal" href="#r4ebd621f98ae-2" id="id2">[2]</a>: column reduction
-(square matrices only) and augmenting row reduction assign most rows
-cheaply, and the remaining rows are assigned along shortest augmenting
-paths, as in <a class="reference internal" href="#r4ebd621f98ae-3" id="id3">[3]</a>. The search is vectorized with SIMD. For each row it
-keeps a shortlist of the cheapest columns and a lower bound on the others,
-and reads the full row only when the bound does not rule them out.</p>
-<p>The solver uses single precision for <code class="docutils literal notranslate"><span class="pre">float32</span></code> input and converts
-other supported inputs to <code class="docutils literal notranslate"><span class="pre">float64</span></code>. Rounding during the search can
-change the selected assignment, especially for costs of very different
-magnitudes. Cast to <code class="docutils literal notranslate"><span class="pre">float64</span></code> before solving to reduce this risk.
-When several assignments tie, their indices may differ from SciPy’s.</p>
-<p class="rubric">References</p>
-<div role="list" class="citation-list">
-<div class="citation" id="r4ebd621f98ae-1" role="doc-biblioentry">
-<span class="label"><span class="fn-bracket">[</span><a role="doc-backlink" href="#id1">1</a><span class="fn-bracket">]</span></span>
-<p><a class="reference external" href="https://en.wikipedia.org/wiki/Assignment_problem">https://en.wikipedia.org/wiki/Assignment_problem</a></p>
-</div>
-<div class="citation" id="r4ebd621f98ae-2" role="doc-biblioentry">
-<span class="label"><span class="fn-bracket">[</span><a role="doc-backlink" href="#id2">2</a><span class="fn-bracket">]</span></span>
-<p>R Jonker and A Volgenant. A shortest augmenting path algorithm for
-dense and sparse linear assignment problems. <em>Computing</em>,
-38(4):325-340, 1987, <a class="extlink-doi reference external" href="https://doi.org/10.1007/BF02278710">doi:10.1007/BF02278710</a></p>
-</div>
-<div class="citation" id="r4ebd621f98ae-3" role="doc-biblioentry">
-<span class="label"><span class="fn-bracket">[</span><a role="doc-backlink" href="#id3">3</a><span class="fn-bracket">]</span></span>
-<p>DF Crouse. On implementing 2D rectangular assignment algorithms.
-<em>IEEE Transactions on Aerospace and Electronic Systems</em>,
-52(4):1679-1696, August 2016, <a class="extlink-doi reference external" href="https://doi.org/10.1109/TAES.2016.140952">doi:10.1109/TAES.2016.140952</a></p>
-</div>
-</div>
-<p class="rubric">Examples</p>
-<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
-<span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">assignite</span><span class="w"> </span><span class="kn">import</span> <span class="n">linear_sum_assignment</span>
-<span class="gp">&gt;&gt;&gt; </span><span class="n">cost</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([[</span><span class="mi">4</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">3</span><span class="p">],</span> <span class="p">[</span><span class="mi">2</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">5</span><span class="p">],</span> <span class="p">[</span><span class="mi">3</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="mi">2</span><span class="p">]])</span>
-<span class="gp">&gt;&gt;&gt; </span><span class="n">row_ind</span><span class="p">,</span> <span class="n">col_ind</span> <span class="o">=</span> <span class="n">linear_sum_assignment</span><span class="p">(</span><span class="n">cost</span><span class="p">)</span>
-<span class="gp">&gt;&gt;&gt; </span><span class="n">col_ind</span>
-<span class="go">array([1, 0, 2])</span>
-<span class="gp">&gt;&gt;&gt; </span><span class="n">cost</span><span class="p">[</span><span class="n">row_ind</span><span class="p">,</span> <span class="n">col_ind</span><span class="p">]</span><span class="o">.</span><span class="n">sum</span><span class="p">()</span>
-<span class="go">np.int64(5)</span>
+  <section class="tex2jax_ignore mathjax_ignore" id="lap-sparse-sparse-linear-assignment">
+<h1><code class="docutils literal notranslate"><span class="pre">lap_sparse</span></code>: sparse linear assignment<a class="headerlink" href="#lap-sparse-sparse-linear-assignment" title="Link to this heading">#</a></h1>
+<p>Often only a few pairs are possible. A courier can reach some of the orders,
+and a detection can match some of the tracks. A sparse matrix stores just
+these pairs, and <a class="reference internal" href="../generated/assignite.lap_sparse.html#assignite.lap_sparse" title="assignite.lap_sparse"><code class="xref py py-func docutils literal notranslate"><span class="pre">lap_sparse()</span></code></a> solves the assignment problem
+without looking at the others.</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">scipy.sparse</span><span class="w"> </span><span class="kn">import</span> <span class="n">coo_array</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">assignite</span><span class="w"> </span><span class="kn">import</span> <span class="n">lap_sparse</span>
+
+<span class="n">rows</span> <span class="o">=</span> <span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">2</span><span class="p">]</span>
+<span class="n">cols</span> <span class="o">=</span> <span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="mi">1</span><span class="p">]</span>
+<span class="n">costs</span> <span class="o">=</span> <span class="p">[</span><span class="mi">4</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="mi">5</span><span class="p">,</span> <span class="mi">3</span><span class="p">]</span>
+<span class="n">graph</span> <span class="o">=</span> <span class="n">coo_array</span><span class="p">((</span><span class="n">costs</span><span class="p">,</span> <span class="p">(</span><span class="n">rows</span><span class="p">,</span> <span class="n">cols</span><span class="p">)),</span> <span class="n">shape</span><span class="o">=</span><span class="p">(</span><span class="mi">3</span><span class="p">,</span> <span class="mi">3</span><span class="p">))</span><span class="o">.</span><span class="n">tocsr</span><span class="p">()</span>
+
+<span class="n">row_ind</span><span class="p">,</span> <span class="n">col_ind</span> <span class="o">=</span> <span class="n">lap_sparse</span><span class="p">(</span><span class="n">graph</span><span class="p">)</span>
+<span class="k">assert</span> <span class="n">col_ind</span><span class="o">.</span><span class="n">tolist</span><span class="p">()</span> <span class="o">==</span> <span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="mi">1</span><span class="p">]</span>
+<span class="k">assert</span> <span class="n">graph</span><span class="p">[</span><span class="n">row_ind</span><span class="p">,</span> <span class="n">col_ind</span><span class="p">]</span><span class="o">.</span><span class="n">sum</span><span class="p">()</span> <span class="o">==</span> <span class="mi">12</span>
 </pre></div>
 </div>
-</dd></dl>
+<p>The input is a SciPy sparse array or matrix. SciPy is not needed for anything
+else, so it is not installed with assignite.</p>
+<section id="sparse-or-dense">
+<h2>Sparse or dense?<a class="headerlink" href="#sparse-or-dense" title="Link to this heading">#</a></h2>
+<p>Use <code class="docutils literal notranslate"><span class="pre">lap_sparse</span></code> if fewer than about half of the pairs are allowed. Otherwise
+<a class="reference internal" href="../generated/assignite.lap.html#assignite.lap" title="assignite.lap"><code class="xref py py-func docutils literal notranslate"><span class="pre">lap()</span></code></a> with <code class="docutils literal notranslate"><span class="pre">np.inf</span></code> for forbidden pairs is faster. With 1% of
+the pairs in a 2000 × 2000 matrix, <code class="docutils literal notranslate"><span class="pre">lap_sparse</span></code> is about 8 times faster, and it
+needs far less memory.</p>
+</section>
+<section id="full-matchings">
+<h2>Full matchings<a class="headerlink" href="#full-matchings" title="Link to this heading">#</a></h2>
+<p>The function assigns every row of a wide matrix and every column of a tall one.
+It raises <code class="docutils literal notranslate"><span class="pre">ValueError</span></code> if the allowed pairs do not permit this. To leave rows
+unassigned at a price, add one extra column per row with that price as its only
+entry.</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">scipy.sparse</span><span class="w"> </span><span class="kn">import</span> <span class="n">eye_array</span><span class="p">,</span> <span class="n">hstack</span>
 
+<span class="n">graph</span> <span class="o">=</span> <span class="n">coo_array</span><span class="p">(([</span><span class="mi">1</span><span class="p">,</span> <span class="mi">9</span><span class="p">,</span> <span class="mi">2</span><span class="p">],</span> <span class="p">([</span><span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">2</span><span class="p">],</span> <span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">])),</span> <span class="n">shape</span><span class="o">=</span><span class="p">(</span><span class="mi">3</span><span class="p">,</span> <span class="mi">2</span><span class="p">))</span>
+<span class="n">row_ind</span><span class="p">,</span> <span class="n">col_ind</span> <span class="o">=</span> <span class="n">lap_sparse</span><span class="p">(</span><span class="n">hstack</span><span class="p">([</span><span class="n">graph</span><span class="p">,</span> <span class="mi">5</span> <span class="o">*</span> <span class="n">eye_array</span><span class="p">(</span><span class="mi">3</span><span class="p">)]))</span>
+<span class="n">assigned</span> <span class="o">=</span> <span class="n">col_ind</span> <span class="o">&lt;</span> <span class="n">graph</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span>
+<span class="k">assert</span> <span class="n">row_ind</span><span class="p">[</span><span class="n">assigned</span><span class="p">]</span><span class="o">.</span><span class="n">tolist</span><span class="p">()</span> <span class="o">==</span> <span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="mi">2</span><span class="p">]</span>
+<span class="k">assert</span> <span class="n">col_ind</span><span class="p">[</span><span class="n">assigned</span><span class="p">]</span><span class="o">.</span><span class="n">tolist</span><span class="p">()</span> <span class="o">==</span> <span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">]</span>
+</pre></div>
+</div>
+</section>
+<section id="differences-from-scipy">
+<h2>Differences from SciPy<a class="headerlink" href="#differences-from-scipy" title="Link to this heading">#</a></h2>
+<p>The function accepts the same arguments as
+<a class="reference external" href="https://docs.scipy.org/doc/scipy/reference/generated/scipy.sparse.csgraph.min_weight_full_bipartite_matching.html#scipy.sparse.csgraph.min_weight_full_bipartite_matching" title="(in SciPy v1.18.0)"><code class="xref py py-func docutils literal notranslate"><span class="pre">scipy.sparse.csgraph.min_weight_full_bipartite_matching()</span></code></a>, with one
+difference. A stored zero is a pair with cost 0. SciPy removes stored zeros
+with a warning.</p>
+<p>As in SciPy, a pair that appears more than once in a COO matrix gets the sum of
+its costs. Infinite costs forbid a pair in the same way as in <a class="reference internal" href="linear_assignment.html#forbidden-pairs"><span class="std std-ref"><code class="docutils literal notranslate"><span class="pre">lap</span></code></span></a>.
+Costs are converted to <code class="docutils literal notranslate"><span class="pre">float64</span></code>.</p>
+</section>
+<section id="performance">
+<h2>Performance<a class="headerlink" href="#performance" title="Link to this heading">#</a></h2>
+<p>CSR input is used as it is, and so is CSC input with more rows than columns.
+Other formats are converted first.</p>
+<p>On most graphs the function is several times faster than SciPy, and the
+advantage grows with the size. SciPy can take very long when many rows prefer
+the same columns, for example if each point may only be matched with its nearest
+neighbors. <a class="reference internal" href="../internals/sparse_assignment.html"><span class="std std-doc">Inside the solvers</span></a> explains how
+the solver works and measures how much each step contributes.</p>
+</section>
 </section>
 
 
@@ -575,20 +543,20 @@ dense and sparse linear assignment problems. <em>Computing</em>,
                   
 <div class="prev-next-area">
     <a class="left-prev"
-       href="../api.html"
+       href="linear_assignment.html"
        title="previous page">
       <i class="fa-solid fa-angle-left"></i>
       <div class="prev-next-info">
         <p class="prev-next-subtitle">previous</p>
-        <p class="prev-next-title">API reference</p>
+        <p class="prev-next-title"><code class="docutils literal notranslate"><span class="pre">lap</span></code>: linear assignment</p>
       </div>
     </a>
     <a class="right-next"
-       href="assignite.quadratic_assignment.html"
+       href="quadratic_assignment.html"
        title="next page">
       <div class="prev-next-info">
         <p class="prev-next-subtitle">next</p>
-        <p class="prev-next-title">assignite.quadratic_assignment</p>
+        <p class="prev-next-title"><code class="docutils literal notranslate"><span class="pre">qap</span></code>: quadratic assignment</p>
       </div>
       <i class="fa-solid fa-angle-right"></i>
     </a>
@@ -611,14 +579,17 @@ dense and sparse linear assignment problems. <em>Computing</em>,
   </div>
   <nav id="pst-page-toc-nav" class="page-toc" aria-labelledby="pst-page-navigation-heading-2">
     <ul class="pst-show_toc_level nav section-nav flex-column">
-<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#assignite.linear_sum_assignment"><code class="docutils literal notranslate"><span class="pre">linear_sum_assignment()</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#sparse-or-dense">Sparse or dense?</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#full-matchings">Full matchings</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#differences-from-scipy">Differences from SciPy</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#performance">Performance</a></li>
 </ul>
   </nav></div>
 
   <div class="sidebar-secondary-item">
 
   <div class="tocsection sourcelink">
-    <a href="../_sources/generated/assignite.linear_sum_assignment.rst.txt">
+    <a href="../_sources/user_guide/sparse_assignment.md.txt">
       <i class="fa-solid fa-file-lines"></i> Show Source
     </a>
   </div>

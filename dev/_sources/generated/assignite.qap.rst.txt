@@ -1,0 +1,6 @@
+﻿assignite.qap
+=============
+
+.. currentmodule:: assignite
+
+.. autofunction:: qap

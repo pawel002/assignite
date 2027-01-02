@@ -7,7 +7,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>Quadratic assignment &#8212; assignite</title>
+    <title>qap: quadratic assignment &#8212; assignite</title>
   
   
   
@@ -38,7 +38,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../_static/documentation_options.js?v=000c92bf"></script>
+    <script src="../_static/documentation_options.js?v=e259d695"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -57,7 +57,7 @@
     <link rel="index" title="Index" href="../genindex.html" />
     <link rel="search" title="Search" href="../search.html" />
     <link rel="next" title="Inside the solvers" href="../internals/index.html" />
-    <link rel="prev" title="Linear assignment" href="linear_assignment.html" />
+    <link rel="prev" title="lap_sparse: sparse linear assignment" href="sparse_assignment.html" />
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
@@ -404,8 +404,9 @@
      aria-label="Section Navigation">
   <p class="bd-links__title" role="heading" aria-level="1">Section Navigation</p>
   <div class="bd-toc-item navbar-nav"><ul class="current nav bd-sidenav">
-<li class="toctree-l1"><a class="reference internal" href="linear_assignment.html">Linear assignment</a></li>
-<li class="toctree-l1 current active"><a aria-current="page" class="current reference internal" href="#">Quadratic assignment</a></li>
+<li class="toctree-l1"><a class="reference internal" href="linear_assignment.html"><code class="docutils literal notranslate"><span class="pre">lap</span></code>: linear assignment</a></li>
+<li class="toctree-l1"><a class="reference internal" href="sparse_assignment.html"><code class="docutils literal notranslate"><span class="pre">lap_sparse</span></code>: sparse linear assignment</a></li>
+<li class="toctree-l1 current active"><a aria-current="page" class="current reference internal" href="#"><code class="docutils literal notranslate"><span class="pre">qap</span></code>: quadratic assignment</a></li>
 </ul>
 </div>
 </nav></div>
@@ -449,7 +450,7 @@
     
     <li class="breadcrumb-item"><a href="index.html" class="nav-link">User guide</a></li>
     
-    <li class="breadcrumb-item active" aria-current="page"><span class="ellipsis">Quadratic assignment</span></li>
+    <li class="breadcrumb-item active" aria-current="page"><span class="ellipsis"><code class="docutils literal notranslate"><span class="pre">qap</span></code>: quadratic assignment</span></li>
   </ul>
 </nav>
 </div>
@@ -466,10 +467,10 @@
 <div id="searchbox"></div>
                 <article class="bd-article">
                   
-  <section class="tex2jax_ignore mathjax_ignore" id="quadratic-assignment">
-<h1>Quadratic assignment<a class="headerlink" href="#quadratic-assignment" title="Link to this heading">#</a></h1>
-<p><a class="reference internal" href="../generated/assignite.quadratic_assignment.html#assignite.quadratic_assignment" title="assignite.quadratic_assignment"><code class="xref py py-func docutils literal notranslate"><span class="pre">quadratic_assignment()</span></code></a> searches for a permutation <span class="math notranslate nohighlight">\(\sigma\)</span>
-that minimizes or maximizes</p>
+  <section class="tex2jax_ignore mathjax_ignore" id="qap-quadratic-assignment">
+<h1><code class="docutils literal notranslate"><span class="pre">qap</span></code>: quadratic assignment<a class="headerlink" href="#qap-quadratic-assignment" title="Link to this heading">#</a></h1>
+<p><a class="reference internal" href="../generated/assignite.qap.html#assignite.qap" title="assignite.qap"><code class="xref py py-func docutils literal notranslate"><span class="pre">qap()</span></code></a> searches for a permutation <span class="math notranslate nohighlight">\(\sigma\)</span> that minimizes or
+maximizes</p>
 <div class="math notranslate nohighlight">
 \[f(\sigma) = \sum_{i,j} A_{ij} B_{\sigma(i),\sigma(j)}.\]</div>
 <p>For facility layout, <span class="math notranslate nohighlight">\(A\)</span> can represent flows between facilities and <span class="math notranslate nohighlight">\(B\)</span>
@@ -508,12 +509,12 @@ the overlap of two adjacency matrices.</p>
 <p>Neither heuristic guarantees a global optimum. Both exact search algorithms
 can take factorial time. Their numerical limits are described below.</p>
 <div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">assignite</span><span class="w"> </span><span class="kn">import</span> <span class="n">quadratic_assignment</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">assignite</span><span class="w"> </span><span class="kn">import</span> <span class="n">qap</span>
 
 <span class="n">rng</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">random</span><span class="o">.</span><span class="n">default_rng</span><span class="p">(</span><span class="mi">0</span><span class="p">)</span>
 <span class="n">flows</span><span class="p">,</span> <span class="n">distances</span> <span class="o">=</span> <span class="n">rng</span><span class="o">.</span><span class="n">integers</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">10</span><span class="p">,</span> <span class="n">size</span><span class="o">=</span><span class="p">(</span><span class="mi">2</span><span class="p">,</span> <span class="mi">8</span><span class="p">,</span> <span class="mi">8</span><span class="p">))</span>
-<span class="n">candidate</span> <span class="o">=</span> <span class="n">quadratic_assignment</span><span class="p">(</span><span class="n">flows</span><span class="p">,</span> <span class="n">distances</span><span class="p">)</span>
-<span class="n">search</span> <span class="o">=</span> <span class="n">quadratic_assignment</span><span class="p">(</span><span class="n">flows</span><span class="p">,</span> <span class="n">distances</span><span class="p">,</span> <span class="n">method</span><span class="o">=</span><span class="s2">"bb"</span><span class="p">)</span>
+<span class="n">candidate</span> <span class="o">=</span> <span class="n">qap</span><span class="p">(</span><span class="n">flows</span><span class="p">,</span> <span class="n">distances</span><span class="p">)</span>
+<span class="n">search</span> <span class="o">=</span> <span class="n">qap</span><span class="p">(</span><span class="n">flows</span><span class="p">,</span> <span class="n">distances</span><span class="p">,</span> <span class="n">method</span><span class="o">=</span><span class="s2">"bb"</span><span class="p">)</span>
 <span class="k">assert</span> <span class="n">search</span><span class="o">.</span><span class="n">fun</span> <span class="o">&lt;=</span> <span class="n">candidate</span><span class="o">.</span><span class="n">fun</span>
 </pre></div>
 </div>
@@ -533,8 +534,7 @@ They scale very large values for the search and compute <code class="docutils li
 original inputs. If the score overflows, rescale the matrices before solving.</p>
 <p>For integer and boolean matrices, <code class="docutils literal notranslate"><span class="pre">fun</span></code> uses integer arithmetic. Brute force
 and branch and bound also check that the search fits their supported
-integer range. See the <a class="reference internal" href="../generated/assignite.quadratic_assignment.html#assignite.quadratic_assignment" title="assignite.quadratic_assignment"><code class="xref py py-func docutils literal notranslate"><span class="pre">API</span> <span class="pre">reference</span></code></a>
-for the bound.</p>
+integer range. See the <a class="reference internal" href="../generated/assignite.qap.html#assignite.qap" title="assignite.qap"><code class="xref py py-func docutils literal notranslate"><span class="pre">API</span> <span class="pre">reference</span></code></a> for the bound.</p>
 </section>
 <section id="fixed-pairs-and-initial-permutations">
 <h2>Fixed pairs and initial permutations<a class="headerlink" href="#fixed-pairs-and-initial-permutations" title="Link to this heading">#</a></h2>
@@ -542,7 +542,7 @@ for the bound.</p>
 contain unique indices. Use integer arrays or finite, integer-valued
 floats. Fractional indices raise <code class="docutils literal notranslate"><span class="pre">ValueError</span></code>.</p>
 <div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">options</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"partial_match"</span><span class="p">:</span> <span class="p">[[</span><span class="mi">0</span><span class="p">,</span> <span class="mi">2</span><span class="p">]],</span> <span class="s2">"P0"</span><span class="p">:</span> <span class="p">[</span><span class="mi">1</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">2</span><span class="p">]}</span>
-<span class="n">res</span> <span class="o">=</span> <span class="n">quadratic_assignment</span><span class="p">(</span><span class="n">flows</span><span class="p">[:</span><span class="mi">4</span><span class="p">,</span> <span class="p">:</span><span class="mi">4</span><span class="p">],</span> <span class="n">distances</span><span class="p">[:</span><span class="mi">4</span><span class="p">,</span> <span class="p">:</span><span class="mi">4</span><span class="p">],</span> <span class="n">method</span><span class="o">=</span><span class="s2">"bb"</span><span class="p">,</span> <span class="n">options</span><span class="o">=</span><span class="n">options</span><span class="p">)</span>
+<span class="n">res</span> <span class="o">=</span> <span class="n">qap</span><span class="p">(</span><span class="n">flows</span><span class="p">[:</span><span class="mi">4</span><span class="p">,</span> <span class="p">:</span><span class="mi">4</span><span class="p">],</span> <span class="n">distances</span><span class="p">[:</span><span class="mi">4</span><span class="p">,</span> <span class="p">:</span><span class="mi">4</span><span class="p">],</span> <span class="n">method</span><span class="o">=</span><span class="s2">"bb"</span><span class="p">,</span> <span class="n">options</span><span class="o">=</span><span class="n">options</span><span class="p">)</span>
 <span class="k">assert</span> <span class="n">res</span><span class="o">.</span><span class="n">col_ind</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">==</span> <span class="mi">2</span>
 </pre></div>
 </div>
@@ -563,8 +563,7 @@ keep the highest score.</p>
 <span class="n">order</span> <span class="o">=</span> <span class="n">rng</span><span class="o">.</span><span class="n">permutation</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">A</span><span class="p">))</span>
 <span class="n">B</span> <span class="o">=</span> <span class="n">A</span><span class="p">[</span><span class="n">np</span><span class="o">.</span><span class="n">ix_</span><span class="p">(</span><span class="n">order</span><span class="p">,</span> <span class="n">order</span><span class="p">)]</span>
 <span class="n">results</span> <span class="o">=</span> <span class="p">[</span>
-    <span class="n">quadratic_assignment</span><span class="p">(</span><span class="n">A</span><span class="p">,</span> <span class="n">B</span><span class="p">,</span> <span class="n">options</span><span class="o">=</span><span class="p">{</span><span class="s2">"maximize"</span><span class="p">:</span> <span class="kc">True</span><span class="p">,</span> <span class="s2">"P0"</span><span class="p">:</span> <span class="s2">"randomized"</span><span class="p">,</span> <span class="s2">"rng"</span><span class="p">:</span> <span class="n">seed</span><span class="p">})</span>
-    <span class="k">for</span> <span class="n">seed</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="mi">10</span><span class="p">)</span>
+    <span class="n">qap</span><span class="p">(</span><span class="n">A</span><span class="p">,</span> <span class="n">B</span><span class="p">,</span> <span class="n">options</span><span class="o">=</span><span class="p">{</span><span class="s2">"maximize"</span><span class="p">:</span> <span class="kc">True</span><span class="p">,</span> <span class="s2">"P0"</span><span class="p">:</span> <span class="s2">"randomized"</span><span class="p">,</span> <span class="s2">"rng"</span><span class="p">:</span> <span class="n">seed</span><span class="p">})</span> <span class="k">for</span> <span class="n">seed</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="mi">10</span><span class="p">)</span>
 <span class="p">]</span>
 <span class="n">best</span> <span class="o">=</span> <span class="nb">max</span><span class="p">(</span><span class="n">results</span><span class="p">,</span> <span class="n">key</span><span class="o">=</span><span class="k">lambda</span> <span class="n">res</span><span class="p">:</span> <span class="n">res</span><span class="o">.</span><span class="n">fun</span><span class="p">)</span>
 <span class="n">shared_edges</span> <span class="o">=</span> <span class="n">best</span><span class="o">.</span><span class="n">fun</span> <span class="o">//</span> <span class="mi">2</span>  <span class="c1"># Each undirected edge contributes twice.</span>
@@ -573,8 +572,10 @@ keep the highest score.</p>
 </section>
 <section id="how-the-methods-work">
 <h2>How the methods work<a class="headerlink" href="#how-the-methods-work" title="Link to this heading">#</a></h2>
-<p>This is a short overview. <a class="reference internal" href="../internals/index.html"><span class="std std-doc">Inside the solvers</span></a> has the
-details, including derivations and measurements.</p>
+<p>This is a short overview. Inside the solvers has the details of the
+<a class="reference internal" href="../internals/quadratic_heuristics.html"><span class="std std-doc">heuristics</span></a> and the
+<a class="reference internal" href="../internals/exact_search.html"><span class="std std-doc">exact methods</span></a>, including derivations and the
+contribution of each technique.</p>
 <p><strong>FAQ</strong> relaxes the permutation to a doubly stochastic matrix. It updates
 the gradient incrementally. Each linear assignment problem starts from the
 column prices and the assignment of the previous one. The gradients
@@ -611,12 +612,12 @@ positive <code class="docutils literal notranslate"><span class="pre">workers</s
                   
 <div class="prev-next-area">
     <a class="left-prev"
-       href="linear_assignment.html"
+       href="sparse_assignment.html"
        title="previous page">
       <i class="fa-solid fa-angle-left"></i>
       <div class="prev-next-info">
         <p class="prev-next-subtitle">previous</p>
-        <p class="prev-next-title">Linear assignment</p>
+        <p class="prev-next-title"><code class="docutils literal notranslate"><span class="pre">lap_sparse</span></code>: sparse linear assignment</p>
       </div>
     </a>
     <a class="right-next"

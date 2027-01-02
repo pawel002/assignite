@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 776 256" width="776" height="256" role="img" aria-labelledby="t"><title id="t">An augmenting path from row 1 over column 2 and row 2 to column 1</title>
+<rect width="776" height="256" rx="8" fill="#ffffff"/>
+<text x="24" y="34" font-family="system-ui, -apple-system, Segoe UI, Helvetica, Arial, sans-serif" font-size="15" fill="#1f2933" text-anchor="start" font-weight="600">Before: row 1 is unassigned</text>
+<line x1="118" y1="128" x2="260" y2="128" stroke="#c3cbd3" stroke-width="3"/>
+<line x1="118" y1="178" x2="260" y2="178" stroke="#c3cbd3" stroke-width="3"/>
+<line x1="118" y1="78" x2="260" y2="128" stroke="#b3432f" stroke-width="3" stroke-dasharray="6 4"/>
+<line x1="118" y1="128" x2="260" y2="78" stroke="#b3432f" stroke-width="3" stroke-dasharray="6 4"/>
+<circle cx="108" cy="78" r="10" fill="#ffffff" stroke="#2f6fb0" stroke-width="2"/>
+<text x="88" y="83" font-family="system-ui, -apple-system, Segoe UI, Helvetica, Arial, sans-serif" font-size="13" fill="#52606d" text-anchor="end" font-weight="400">row 1</text>
+<circle cx="270" cy="78" r="10" fill="#ffffff" stroke="#2f6fb0" stroke-width="2"/>
+<text x="290" y="83" font-family="system-ui, -apple-system, Segoe UI, Helvetica, Arial, sans-serif" font-size="13" fill="#52606d" text-anchor="start" font-weight="400">column 1</text>
+<circle cx="108" cy="128" r="10" fill="#2f6fb0" stroke="#2f6fb0" stroke-width="2"/>
+<text x="88" y="133" font-family="system-ui, -apple-system, Segoe UI, Helvetica, Arial, sans-serif" font-size="13" fill="#52606d" text-anchor="end" font-weight="400">row 2</text>
+<circle cx="270" cy="128" r="10" fill="#2f6fb0" stroke="#2f6fb0" stroke-width="2"/>
+<text x="290" y="133" font-family="system-ui, -apple-system, Segoe UI, Helvetica, Arial, sans-serif" font-size="13" fill="#52606d" text-anchor="start" font-weight="400">column 2</text>
+<circle cx="108" cy="178" r="10" fill="#2f6fb0" stroke="#2f6fb0" stroke-width="2"/>
+<text x="88" y="183" font-family="system-ui, -apple-system, Segoe UI, Helvetica, Arial, sans-serif" font-size="13" fill="#52606d" text-anchor="end" font-weight="400">row 3</text>
+<circle cx="270" cy="178" r="10" fill="#2f6fb0" stroke="#2f6fb0" stroke-width="2"/>
+<text x="290" y="183" font-family="system-ui, -apple-system, Segoe UI, Helvetica, Arial, sans-serif" font-size="13" fill="#52606d" text-anchor="start" font-weight="400">column 3</text>
+<text x="424" y="34" font-family="system-ui, -apple-system, Segoe UI, Helvetica, Arial, sans-serif" font-size="15" fill="#1f2933" text-anchor="start" font-weight="600">After: every row has a column</text>
+<line x1="518" y1="78" x2="660" y2="128" stroke="#2f6fb0" stroke-width="3"/>
+<line x1="518" y1="128" x2="660" y2="78" stroke="#2f6fb0" stroke-width="3"/>
+<line x1="518" y1="178" x2="660" y2="178" stroke="#2f6fb0" stroke-width="3"/>
+<circle cx="508" cy="78" r="10" fill="#2f6fb0" stroke="#2f6fb0" stroke-width="2"/>
+<text x="488" y="83" font-family="system-ui, -apple-system, Segoe UI, Helvetica, Arial, sans-serif" font-size="13" fill="#52606d" text-anchor="end" font-weight="400">row 1</text>
+<circle cx="670" cy="78" r="10" fill="#2f6fb0" stroke="#2f6fb0" stroke-width="2"/>
+<text x="690" y="83" font-family="system-ui, -apple-system, Segoe UI, Helvetica, Arial, sans-serif" font-size="13" fill="#52606d" text-anchor="start" font-weight="400">column 1</text>
+<circle cx="508" cy="128" r="10" fill="#2f6fb0" stroke="#2f6fb0" stroke-width="2"/>
+<text x="488" y="133" font-family="system-ui, -apple-system, Segoe UI, Helvetica, Arial, sans-serif" font-size="13" fill="#52606d" text-anchor="end" font-weight="400">row 2</text>
+<circle cx="670" cy="128" r="10" fill="#2f6fb0" stroke="#2f6fb0" stroke-width="2"/>
+<text x="690" y="133" font-family="system-ui, -apple-system, Segoe UI, Helvetica, Arial, sans-serif" font-size="13" fill="#52606d" text-anchor="start" font-weight="400">column 2</text>
+<circle cx="508" cy="178" r="10" fill="#2f6fb0" stroke="#2f6fb0" stroke-width="2"/>
+<text x="488" y="183" font-family="system-ui, -apple-system, Segoe UI, Helvetica, Arial, sans-serif" font-size="13" fill="#52606d" text-anchor="end" font-weight="400">row 3</text>
+<circle cx="670" cy="178" r="10" fill="#2f6fb0" stroke="#2f6fb0" stroke-width="2"/>
+<text x="690" y="183" font-family="system-ui, -apple-system, Segoe UI, Helvetica, Arial, sans-serif" font-size="13" fill="#52606d" text-anchor="start" font-weight="400">column 3</text>
+<line x1="48" y1="228" x2="76" y2="228" stroke="#c3cbd3" stroke-width="3"/>
+<text x="84" y="232" font-family="system-ui, -apple-system, Segoe UI, Helvetica, Arial, sans-serif" font-size="13" fill="#1f2933" text-anchor="start" font-weight="400">assigned before</text>
+<line x1="200" y1="228" x2="228" y2="228" stroke="#b3432f" stroke-width="3" stroke-dasharray="6 4"/>
+<text x="236" y="232" font-family="system-ui, -apple-system, Segoe UI, Helvetica, Arial, sans-serif" font-size="13" fill="#1f2933" text-anchor="start" font-weight="400">new pairs on the path</text>
+<line x1="508" y1="228" x2="536" y2="228" stroke="#2f6fb0" stroke-width="3"/>
+<text x="544" y="232" font-family="system-ui, -apple-system, Segoe UI, Helvetica, Arial, sans-serif" font-size="13" fill="#1f2933" text-anchor="start" font-weight="400">assigned after</text>
+</svg>

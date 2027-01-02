@@ -38,7 +38,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../_static/documentation_options.js?v=000c92bf"></script>
+    <script src="../_static/documentation_options.js?v=e259d695"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -56,7 +56,7 @@
     <script>DOCUMENTATION_OPTIONS.search_as_you_type = false;</script>
     <link rel="index" title="Index" href="../genindex.html" />
     <link rel="search" title="Search" href="../search.html" />
-    <link rel="next" title="Quadratic heuristics" href="quadratic_heuristics.html" />
+    <link rel="next" title="Sparse linear assignment" href="sparse_assignment.html" />
     <link rel="prev" title="Inside the solvers" href="index.html" />
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
@@ -405,6 +405,7 @@
   <p class="bd-links__title" role="heading" aria-level="1">Section Navigation</p>
   <div class="bd-toc-item navbar-nav"><ul class="current nav bd-sidenav">
 <li class="toctree-l1 current active"><a aria-current="page" class="current reference internal" href="#">Linear assignment</a></li>
+<li class="toctree-l1"><a class="reference internal" href="sparse_assignment.html">Sparse linear assignment</a></li>
 <li class="toctree-l1"><a class="reference internal" href="quadratic_heuristics.html">Quadratic heuristics</a></li>
 <li class="toctree-l1"><a class="reference internal" href="exact_search.html">Exact quadratic search</a></li>
 <li class="toctree-l1"><a class="reference internal" href="vectorization.html">Vectorization and memory</a></li>
@@ -470,12 +471,86 @@
                   
   <section class="tex2jax_ignore mathjax_ignore" id="linear-assignment">
 <h1>Linear assignment<a class="headerlink" href="#linear-assignment" title="Link to this heading">#</a></h1>
-<p>The solver follows Jonker and Volgenant (1987). It assigns most rows with
-cheap reductions, then assigns each remaining row along a shortest path.
-This page starts with the theory that makes the steps correct, then walks
-through them in the order they run.</p>
-<section id="prices">
-<h2>Prices<a class="headerlink" href="#prices" title="Link to this heading">#</a></h2>
+<p><a class="reference internal" href="../generated/assignite.lap.html#assignite.lap" title="assignite.lap"><code class="xref py py-func docutils literal notranslate"><span class="pre">lap()</span></code></a> follows Jonker and Volgenant (1987). It assigns most
+rows with cheap reductions, then assigns each remaining row along a shortest
+path. This page first shows which ideas make the solver fast. It then explains
+the theory that makes the steps correct, and walks through them in the order
+they run.</p>
+<section id="where-the-speed-comes-from">
+<h2>Where the speed comes from<a class="headerlink" href="#where-the-speed-comes-from" title="Link to this heading">#</a></h2>
+<p>SciPy assigns every row with a shortest path search. The table starts with the
+same algorithm in assignite’s code and adds one technique at a time, so each row
+includes everything above it. Times are in milliseconds.</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Solver</p></th>
+<th class="head"><p>Uniform, 1024 rows</p></th>
+<th class="head"><p>Uniform, 4096 rows</p></th>
+<th class="head"><p>Distances, 1024 rows</p></th>
+<th class="head"><p>Offsets, 1024 rows</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>SciPy</p></td>
+<td><p>20</p></td>
+<td><p>720</p></td>
+<td><p>41</p></td>
+<td><p>300</p></td>
+</tr>
+<tr class="row-odd"><td><p>Shortest paths only</p></td>
+<td><p>12</p></td>
+<td><p>520</p></td>
+<td><p>20</p></td>
+<td><p>310</p></td>
+</tr>
+<tr class="row-even"><td><p>+ Column and row reduction</p></td>
+<td><p>5.2</p></td>
+<td><p>220</p></td>
+<td><p>18</p></td>
+<td><p>220</p></td>
+</tr>
+<tr class="row-odd"><td><p>+ SIMD</p></td>
+<td><p>3.0</p></td>
+<td><p>160</p></td>
+<td><p>11</p></td>
+<td><p>130</p></td>
+</tr>
+<tr class="row-even"><td><p>+ Shortlists</p></td>
+<td><p>1.1</p></td>
+<td><p>24</p></td>
+<td><p>11</p></td>
+<td><p>110</p></td>
+</tr>
+<tr class="row-odd"><td><p>+ Bidding</p></td>
+<td><p>1.1</p></td>
+<td><p>24</p></td>
+<td><p>4.6</p></td>
+<td><p>7.3</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>“Distances” are squared distances between random points in the plane. “Offsets”
+are uniform costs plus a random constant per row and per column.</p>
+<ul class="simple">
+<li><p><strong><a class="reference internal" href="#lap-column-reduction">Column</a> and <a class="reference internal" href="#lap-row-reduction">row reduction</a></strong> come
+from the original algorithm. They assign most rows without a search.</p></li>
+<li><p><strong><a class="reference internal" href="vectorization.html"><span class="std std-doc">SIMD</span></a></strong> instructions handle several columns at once.</p></li>
+<li><p><strong><a class="reference internal" href="#lap-shortlists">Shortlists</a></strong> are the largest gain on large matrices. A
+search reads only the cheapest columns of a row. A lower bound for all others
+tells when they can be ignored.</p></li>
+<li><p><strong><a class="reference internal" href="#lap-bidding">Bidding</a></strong> finds good prices when the costs have structure. The
+reductions leave many rows unassigned there, and each of them needs a long
+search.</p></li>
+<li><p><strong><a class="reference internal" href="#small-linear-problems">A compact solver</a></strong> handles problems with up to 40
+columns, where the setup of all this would take longer than the solution.</p></li>
+</ul>
+<p>Different inputs need different techniques. Shortlists do little for distances,
+where many columns are almost equally close. Bidding is not used for uniform
+costs, because the reductions already leave few rows.</p>
+</section>
+<section id="lap-prices">
+<span id="prices"></span><h2>Prices<a class="headerlink" href="#lap-prices" title="Link to this heading">#</a></h2>
 <p>Take a square cost matrix <span class="math notranslate nohighlight">\(C\)</span> with <span class="math notranslate nohighlight">\(n\)</span> rows. The solver gives every column
 <span class="math notranslate nohighlight">\(j\)</span> a price <span class="math notranslate nohighlight">\(v_j\)</span> and looks at the <em>reduced costs</em> <span class="math notranslate nohighlight">\(c_{ij} - v_j\)</span>. If every
 row <span class="math notranslate nohighlight">\(i\)</span> is assigned to a column that minimizes its reduced cost, the
@@ -529,8 +604,7 @@ preserve this as well. Tall matrices are transposed first.</p>
 </div>
 <p>Problems with up to 40 columns take a <a class="reference internal" href="#small-linear-problems">shorter route</a>.</p>
 <p>The next table shows how many of 1024 rows are still unassigned after each
-step. “Distances” are squared distances between random points in the plane.
-“Offsets” are uniform costs plus a random constant per row and per column.</p>
+step.</p>
 <div class="pst-scrollable-table-container"><table class="table">
 <thead>
 <tr class="row-odd"><th class="head"><p>Costs</p></th>
@@ -558,9 +632,54 @@ step. “Distances” are squared distances between random points in the plane.
 </tbody>
 </table>
 </div>
+<section id="an-example">
+<h3>An example<a class="headerlink" href="#an-example" title="Link to this heading">#</a></h3>
+<p>The following matrix needs only the first two steps:</p>
+<div class="math notranslate nohighlight">
+\[\begin{split}C = \begin{pmatrix} 4 &amp; 1 &amp; 3 \\ 2 &amp; 0 &amp; 5 \\ 3 &amp; 2 &amp; 2 \end{pmatrix}\end{split}\]</div>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>After</p></th>
+<th class="head"><p>Prices <span class="math notranslate nohighlight">\(v\)</span></p></th>
+<th class="head"><p>Row 1</p></th>
+<th class="head"><p>Row 2</p></th>
+<th class="head"><p>Row 3</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>Column reduction</p></td>
+<td><p><span class="math notranslate nohighlight">\((2, 0, 1)\)</span></p></td>
+<td><p>unassigned</p></td>
+<td><p>column 2</p></td>
+<td><p>column 3</p></td>
+</tr>
+<tr class="row-odd"><td><p>Row reduction</p></td>
+<td><p><span class="math notranslate nohighlight">\((1, -1, 1)\)</span></p></td>
+<td><p>column 2</p></td>
+<td><p>column 1</p></td>
+<td><p>column 3</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<ol class="arabic simple">
+<li><p><strong>Column reduction</strong> gives every column its smallest cost as a price, which is
+<span class="math notranslate nohighlight">\((2, 0, 2)\)</span>. Row 2 is the cheapest for columns 1 and 2 and keeps column 2. Row 3
+gets column 3. Any other column would cost row 3 at least 1 more, so the price
+of column 3 can fall by 1.</p></li>
+<li><p><strong>Row reduction</strong> lets row 1 choose. Its reduced costs are <span class="math notranslate nohighlight">\((2, 1, 2)\)</span>, so it
+takes column 2 from row 2. The gap to its second choice is 1, and the price of
+column 2 falls by that amount.</p></li>
+<li><p>Row 2 chooses again. Its reduced costs are now <span class="math notranslate nohighlight">\((0, 1, 4)\)</span>. It takes column 1,
+which is unassigned, and the price of this column also falls by 1.</p></li>
+</ol>
+<p>The assignment costs <span class="math notranslate nohighlight">\(1 + 2 + 2 = 5\)</span>. The prices prove that this is optimal. The
+smallest reduced costs of the rows are <span class="math notranslate nohighlight">\(u = (2, 1, 1)\)</span>, and <span class="math notranslate nohighlight">\(\sum_i u_i + \sum_j
+v_j = 4 + 1 = 5\)</span> is a lower bound for every assignment.</p>
 </section>
-<section id="column-reduction">
-<h2>Column reduction<a class="headerlink" href="#column-reduction" title="Link to this heading">#</a></h2>
+</section>
+<section id="lap-column-reduction">
+<span id="column-reduction"></span><h2>Column reduction<a class="headerlink" href="#lap-column-reduction" title="Link to this heading">#</a></h2>
 <p>Each column gets the price <span class="math notranslate nohighlight">\(v_j = \min_i c_{ij}\)</span> and is offered to the row
 that attains the minimum. All reduced costs are now non-negative, and a row
 that accepts such a column has a reduced cost of zero there, which is its
@@ -575,8 +694,8 @@ to all other rows.</p>
 <p>This step is limited to square matrices, because it gives non-zero prices to
 columns that a wide problem may leave unassigned.</p>
 </section>
-<section id="row-reduction">
-<h2>Row reduction<a class="headerlink" href="#row-reduction" title="Link to this heading">#</a></h2>
+<section id="lap-row-reduction">
+<span id="row-reduction"></span><h2>Row reduction<a class="headerlink" href="#lap-row-reduction" title="Link to this heading">#</a></h2>
 <p>An unassigned row <span class="math notranslate nohighlight">\(i\)</span> finds its smallest reduced cost <span class="math notranslate nohighlight">\(b_1\)</span> in column <span class="math notranslate nohighlight">\(j\)</span> and
 its second smallest <span class="math notranslate nohighlight">\(b_2\)</span>. It takes column <span class="math notranslate nohighlight">\(j\)</span>, evicts the previous owner,
 and lowers <span class="math notranslate nohighlight">\(v_j\)</span> by <span class="math notranslate nohighlight">\(b_2 - b_1\)</span>. The row is now indifferent between its two
@@ -604,8 +723,8 @@ is looked up afterwards, which keeps index bookkeeping out of the loop.</p>
 very long time. The step therefore has a budget: two passes, each with at
 most two row scans per unassigned row.</p>
 </section>
-<section id="bidding-for-structured-costs">
-<h2>Bidding for structured costs<a class="headerlink" href="#bidding-for-structured-costs" title="Link to this heading">#</a></h2>
+<section id="lap-bidding">
+<span id="bidding-for-structured-costs"></span><h2>Bidding for structured costs<a class="headerlink" href="#lap-bidding" title="Link to this heading">#</a></h2>
 <p>On structured costs, column reduction can fail badly. If one row is cheaper
 than all others by a constant, it is the cheapest choice for every column
 and only one row gets assigned. The constant is irrelevant to the optimum,
@@ -624,17 +743,25 @@ from eight rows. The range of the costs would be a poor scale, because a
 single forbidden or very expensive pair would dominate it.</p>
 <p><strong>Sorted problems.</strong> If <span class="math notranslate nohighlight">\(c_{ij} = x_i y_j + r_i + s_j\)</span>, sorting rows by <span class="math notranslate nohighlight">\(x\)</span>
 and columns by <span class="math notranslate nohighlight">\(y\)</span> in opposite orders gives an optimal assignment. When more
-than 80% of the rows are unassigned, the solver tests for this. Differences between two columns reveal the
-order of <span class="math notranslate nohighlight">\(x\)</span>, and differences between two rows reveal the order of <span class="math notranslate nohighlight">\(y\)</span>. It
-builds the sorted assignment, derives prices from neighboring pairs, and
-checks the optimality condition for every entry. If the check fails, nothing
-is lost but one pass over the matrix.</p>
+than 80% of the rows are unassigned, the solver tests for this. Differences
+between two columns reveal the order of <span class="math notranslate nohighlight">\(x\)</span>, and differences between two rows
+reveal the order of <span class="math notranslate nohighlight">\(y\)</span>. It builds the sorted assignment, derives prices from
+neighboring pairs, and checks the optimality condition for every entry. If the
+check fails, nothing is lost but one pass over the matrix.</p>
 </section>
 <section id="shortest-augmenting-paths">
 <h2>Shortest augmenting paths<a class="headerlink" href="#shortest-augmenting-paths" title="Link to this heading">#</a></h2>
-<p>Each remaining row <span class="math notranslate nohighlight">\(s\)</span> is assigned with Dijkstra’s algorithm. The nodes are
-columns, and a path alternates between taking a new column and moving on to
-the row that owned it. The search keeps a distance <span class="math notranslate nohighlight">\(d_j\)</span> for every column:</p>
+<p>A row that is still unassigned may only find columns that belong to other rows.
+It can take one of them if the owner moves to another column, whose owner may
+have to move as well. This chain is an <em>augmenting path</em>. It ends at an unassigned
+column, and afterwards one more row is assigned.</p>
+<p><img alt="Row 1 is unassigned. It takes column 2 from row 2, and row 2 moves to column 1,which was unassigned. Row 3 keeps column 3." src="../_images/augmenting_path.svg" /></p>
+<p>The figure shows the example from above, with a search in place of the row
+reduction. Row 1 takes column 2, and its owner moves to column 1.</p>
+<p>The cheapest path keeps the assignment optimal, and Dijkstra’s algorithm finds it.
+The nodes are columns, and a path alternates between taking a new column and
+moving on to the row that owned it. The search for row <span class="math notranslate nohighlight">\(s\)</span> keeps a distance <span class="math notranslate nohighlight">\(d_j\)</span>
+for every column:</p>
 <ul class="simple">
 <li><p>Row <span class="math notranslate nohighlight">\(s\)</span> reaches column <span class="math notranslate nohighlight">\(k\)</span> at distance <span class="math notranslate nohighlight">\(c_{sk} - v_k\)</span>.</p></li>
 <li><p>After visiting column <span class="math notranslate nohighlight">\(j\)</span> at distance <span class="math notranslate nohighlight">\(d_j\)</span>, its owner <span class="math notranslate nohighlight">\(i\)</span> reaches column
@@ -646,8 +773,8 @@ visits columns in order of distance and stops at the nearest unassigned one,
 at distance <span class="math notranslate nohighlight">\(D\)</span>. Every row on the path moves to the next column. Then
 <span class="math notranslate nohighlight">\(v_j\)</span> falls by <span class="math notranslate nohighlight">\(D - d_j \ge 0\)</span> for each visited column, which restores the
 invariant.</p>
-<section id="shortlists">
-<h3>Shortlists<a class="headerlink" href="#shortlists" title="Link to this heading">#</a></h3>
+<section id="lap-shortlists">
+<span id="shortlists"></span><h3>Shortlists<a class="headerlink" href="#lap-shortlists" title="Link to this heading">#</a></h3>
 <p>A textbook implementation updates the distance of every column at every
 visit. On a 4096 × 4096 matrix with uniform costs there are about 78,000
 visits, and each would read 32 kB of costs. Almost all of these updates are
@@ -854,69 +981,6 @@ wrong result, because all later steps start from the new <span class="math notra
 cache, so the row offsets cost little. For a 1000 × 1000 matrix whose entries
 changed slightly, a warm solve takes 0.9 ms and a cold one 1.4 ms.</p>
 </section>
-<section id="what-each-step-contributes">
-<h2>What each step contributes<a class="headerlink" href="#what-each-step-contributes" title="Link to this heading">#</a></h2>
-<p>Times in milliseconds. The last two columns replace the early steps by more
-shortest path searches.</p>
-<div class="pst-scrollable-table-container"><table class="table">
-<thead>
-<tr class="row-odd"><th class="head"><p>Costs</p></th>
-<th class="head"><p>Rows</p></th>
-<th class="head"><p>Full solver</p></th>
-<th class="head"><p>No shortlists</p></th>
-<th class="head"><p>No bidding</p></th>
-<th class="head"><p>Column reduction, then paths</p></th>
-<th class="head"><p>Paths only</p></th>
-</tr>
-</thead>
-<tbody>
-<tr class="row-even"><td><p>Uniform</p></td>
-<td><p>256</p></td>
-<td><p>0.08</p></td>
-<td><p>0.13</p></td>
-<td><p>0.08</p></td>
-<td><p>0.09</p></td>
-<td><p>0.16</p></td>
-</tr>
-<tr class="row-odd"><td><p>Uniform</p></td>
-<td><p>1024</p></td>
-<td><p>1.2</p></td>
-<td><p>3.5</p></td>
-<td><p>1.2</p></td>
-<td><p>1.4</p></td>
-<td><p>2.6</p></td>
-</tr>
-<tr class="row-even"><td><p>Uniform</p></td>
-<td><p>4096</p></td>
-<td><p>22</p></td>
-<td><p>148</p></td>
-<td><p>22</p></td>
-<td><p>25</p></td>
-<td><p>not measured</p></td>
-</tr>
-<tr class="row-odd"><td><p>Distances</p></td>
-<td><p>1024</p></td>
-<td><p>4.5</p></td>
-<td><p>5.4</p></td>
-<td><p>10</p></td>
-<td><p>10</p></td>
-<td><p>11</p></td>
-</tr>
-<tr class="row-even"><td><p>Offsets</p></td>
-<td><p>1024</p></td>
-<td><p>6.3</p></td>
-<td><p>11</p></td>
-<td><p>106</p></td>
-<td><p>108</p></td>
-<td><p>181</p></td>
-</tr>
-</tbody>
-</table>
-</div>
-<p>Shortlists matter most for large matrices, bidding for structured costs. The
-classic reductions still help, but less than they used to, because the
-searches they avoid have become cheap.</p>
-</section>
 <section id="tried-and-dropped">
 <h2>Tried and dropped<a class="headerlink" href="#tried-and-dropped" title="Link to this heading">#</a></h2>
 <p>These ideas were prototyped and measured, but did not earn their complexity.</p>
@@ -971,11 +1035,11 @@ Transactions on Aerospace and Electronic Systems</em> 52(4), 1679–1696, 2016.
       </div>
     </a>
     <a class="right-next"
-       href="quadratic_heuristics.html"
+       href="sparse_assignment.html"
        title="next page">
       <div class="prev-next-info">
         <p class="prev-next-subtitle">next</p>
-        <p class="prev-next-title">Quadratic heuristics</p>
+        <p class="prev-next-title">Sparse linear assignment</p>
       </div>
       <i class="fa-solid fa-angle-right"></i>
     </a>
@@ -998,20 +1062,23 @@ Transactions on Aerospace and Electronic Systems</em> 52(4), 1679–1696, 2016.
   </div>
   <nav id="pst-page-toc-nav" class="page-toc" aria-labelledby="pst-page-navigation-heading-2">
     <ul class="pst-show_toc_level nav section-nav flex-column">
-<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#prices">Prices</a></li>
-<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#overview-of-a-solve">Overview of a solve</a></li>
-<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#column-reduction">Column reduction</a></li>
-<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#row-reduction">Row reduction</a></li>
-<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#bidding-for-structured-costs">Bidding for structured costs</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#where-the-speed-comes-from">Where the speed comes from</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#lap-prices">Prices</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#overview-of-a-solve">Overview of a solve</a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#an-example">An example</a></li>
+</ul>
+</li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#lap-column-reduction">Column reduction</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#lap-row-reduction">Row reduction</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#lap-bidding">Bidding for structured costs</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#shortest-augmenting-paths">Shortest augmenting paths</a><ul class="nav section-nav flex-column">
-<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#shortlists">Shortlists</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#lap-shortlists">Shortlists</a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#inside-the-search">Inside the search</a></li>
 </ul>
 </li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#shapes-with-shortcuts">Shapes with shortcuts</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#small-linear-problems">Small problems</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#lap-warm-starts">Warm starts</a></li>
-<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#what-each-step-contributes">What each step contributes</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#tried-and-dropped">Tried and dropped</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#references">References</a></li>
 </ul>

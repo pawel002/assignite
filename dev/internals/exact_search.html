@@ -38,7 +38,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../_static/documentation_options.js?v=000c92bf"></script>
+    <script src="../_static/documentation_options.js?v=e259d695"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -405,6 +405,7 @@
   <p class="bd-links__title" role="heading" aria-level="1">Section Navigation</p>
   <div class="bd-toc-item navbar-nav"><ul class="current nav bd-sidenav">
 <li class="toctree-l1"><a class="reference internal" href="linear_assignment.html">Linear assignment</a></li>
+<li class="toctree-l1"><a class="reference internal" href="sparse_assignment.html">Sparse linear assignment</a></li>
 <li class="toctree-l1"><a class="reference internal" href="quadratic_heuristics.html">Quadratic heuristics</a></li>
 <li class="toctree-l1 current active"><a aria-current="page" class="current reference internal" href="#">Exact quadratic search</a></li>
 <li class="toctree-l1"><a class="reference internal" href="vectorization.html">Vectorization and memory</a></li>
@@ -470,12 +471,97 @@
                   
   <section class="tex2jax_ignore mathjax_ignore" id="exact-quadratic-search">
 <h1>Exact quadratic search<a class="headerlink" href="#exact-quadratic-search" title="Link to this heading">#</a></h1>
-<p>Brute force and branch and bound walk the same tree. Brute force visits all
-of it and makes each visit as cheap as possible. Branch and bound spends
-more time per node to visit far fewer of them. The notation is the same as
-on the <a class="reference internal" href="quadratic_heuristics.html#qap-notation"><span class="std std-ref">previous page</span></a>.</p>
-<section id="the-search-tree">
-<h2>The search tree<a class="headerlink" href="#the-search-tree" title="Link to this heading">#</a></h2>
+<p>Two methods of <a class="reference internal" href="../generated/assignite.qap.html#assignite.qap" title="assignite.qap"><code class="xref py py-func docutils literal notranslate"><span class="pre">qap()</span></code></a> find an optimal solution: brute force
+(<code class="docutils literal notranslate"><span class="pre">&quot;bf&quot;</span></code>) and branch and bound (<code class="docutils literal notranslate"><span class="pre">&quot;bb&quot;</span></code>). They walk the same tree. Brute force visits
+all of it and makes each visit as cheap as possible. Branch and bound spends more
+time per node to visit far fewer of them. The notation is the same as on the
+<a class="reference internal" href="quadratic_heuristics.html#qap-notation"><span class="std std-ref">previous page</span></a>.</p>
+<section id="where-the-speed-comes-from">
+<h2>Where the speed comes from<a class="headerlink" href="#where-the-speed-comes-from" title="Link to this heading">#</a></h2>
+<p><strong>Brute force</strong> shares work between permutations. Times are for one thread.</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Scoring</p></th>
+<th class="head"><p>Time per permutation</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>Each permutation from scratch, 10 nodes</p></td>
+<td><p>37 ns</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#bf-tree">Partial sums shared in a tree</a></p></td>
+<td><p>3.6 ns</p></td>
+</tr>
+<tr class="row-even"><td><p>+ <a class="reference internal" href="#bf-table">Table for the last four positions</a></p></td>
+<td><p>1.0 ns</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>At this rate all 479 million permutations of 12 nodes take half a second.</p>
+<p><strong>Branch and bound</strong> proves that most of the tree cannot contain a better solution.
+The table shows what happens without each technique. The search starts from an
+optimal solution, so it only has to prove optimality. It uses one thread, and times
+are in milliseconds. “Random” problems have independent uniform entries, “tai12a” is
+from QAPLIB, and “Grid” places 16 facilities with sparse flows on a 4 × 4 grid.</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Problem</p></th>
+<th class="head"><p>Nodes</p></th>
+<th class="head"><p>Full solver</p></th>
+<th class="head"><p>No inherited bounds</p></th>
+<th class="head"><p>No early stop</p></th>
+<th class="head"><p>No symmetry</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>Random, 12 nodes</p></td>
+<td><p>21,226</p></td>
+<td><p>38</p></td>
+<td><p>51</p></td>
+<td><p>45</p></td>
+<td><p>38</p></td>
+</tr>
+<tr class="row-odd"><td><p>Random, 14 nodes</p></td>
+<td><p>355,425</p></td>
+<td><p>960</p></td>
+<td><p>1296</p></td>
+<td><p>1162</p></td>
+<td><p>998</p></td>
+</tr>
+<tr class="row-even"><td><p>tai12a</p></td>
+<td><p>468</p></td>
+<td><p>1.6</p></td>
+<td><p>2.4</p></td>
+<td><p>1.7</p></td>
+<td><p>1.6</p></td>
+</tr>
+<tr class="row-odd"><td><p>Grid, 16 nodes</p></td>
+<td><p>1,158</p></td>
+<td><p>7.1</p></td>
+<td><p>12.8</p></td>
+<td><p>8.3</p></td>
+<td><p>55.8</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<ul class="simple">
+<li><p><strong><a class="reference internal" href="#bb-bound">The bound</a></strong> does most of the work. On the random problem with 12
+nodes, the search visits 21,226 nodes of a tree with 479 million leaves.</p></li>
+<li><p><strong><a class="reference internal" href="#bb-inherited">Inherited bounds</a></strong> rule out many nodes with a single addition,
+before their own bound is computed.</p></li>
+<li><p><strong><a class="reference internal" href="#bb-early-stop">The early stop</a></strong> ends the computation of a bound as soon as it is
+high enough.</p></li>
+<li><p><strong><a class="reference internal" href="#bb-symmetry">Symmetry</a></strong> skips layouts that are mirrored or rotated copies of
+others.</p></li>
+</ul>
+<p>The number of nodes shows how much depends on the problem itself. Random matrices
+have no structure that a bound could use, and two more nodes take 25 times longer.
+Real layouts are often much easier.</p>
+</section>
+<section id="bf-tree">
+<span id="the-search-tree"></span><h2>The search tree<a class="headerlink" href="#bf-tree" title="Link to this heading">#</a></h2>
 <p>The search fills the positions <span class="math notranslate nohighlight">\(0, 1, \dots, n-1\)</span> in this order. A node at
 depth <span class="math notranslate nohighlight">\(d\)</span> has fixed the values of the first <span class="math notranslate nohighlight">\(d\)</span> positions, and each of its
 children tries one of the <span class="math notranslate nohighlight">\(r = n - d\)</span> remaining values for the next one.</p>
@@ -499,8 +585,8 @@ unroll the loops.</p>
 </section>
 <section id="brute-force">
 <h2>Brute force<a class="headerlink" href="#brute-force" title="Link to this heading">#</a></h2>
-<section id="the-last-four-positions">
-<h3>The last four positions<a class="headerlink" href="#the-last-four-positions" title="Link to this heading">#</a></h3>
+<section id="bf-table">
+<span id="the-last-four-positions"></span><h3>The last four positions<a class="headerlink" href="#bf-table" title="Link to this heading">#</a></h3>
 <p>Almost all nodes of the tree lie near its leaves. The last levels therefore
 decide the speed, and the search replaces them by a table.</p>
 <p>With four positions left, 24 arrangements of four values remain. Their cost
@@ -513,9 +599,6 @@ computed once, before the search starts.</p>
 additions each: three for the entries of <span class="math notranslate nohighlight">\(W\)</span> and one for the entry of the
 table. A vectorized minimum over the 24 scores tells whether any of them is
 an improvement.</p>
-<p>On one thread this takes 1.0 ns per permutation, and 3.6 ns without the
-table. At this rate all 479 million permutations of 12 nodes take half a
-second.</p>
 <p>The table has 2 MB at 24 nodes and grows with <span class="math notranslate nohighlight">\(n^4\)</span>. Larger problems, which
 only branch and bound can handle, compute the 24 scores when needed.</p>
 </section>
@@ -535,8 +618,8 @@ decides which scores count as equal.</p>
 <p>Branch and bound computes a lower bound on the objective of all permutations
 below a node. If the bound is not smaller than the best known solution, the
 <em>incumbent</em>, the whole subtree is skipped.</p>
-<section id="the-gilmore-lawler-bound">
-<h3>The Gilmore-Lawler bound<a class="headerlink" href="#the-gilmore-lawler-bound" title="Link to this heading">#</a></h3>
+<section id="bb-bound">
+<span id="the-gilmore-lawler-bound"></span><h3>The Gilmore-Lawler bound<a class="headerlink" href="#bb-bound" title="Link to this heading">#</a></h3>
 <p>Consider a node with objective <span class="math notranslate nohighlight">\(c\)</span> so far. Suppose a completion puts value
 <span class="math notranslate nohighlight">\(v = p(i)\)</span> at the remaining position <span class="math notranslate nohighlight">\(i\)</span>. This position contributes</p>
 <div class="math notranslate nohighlight">
@@ -564,8 +647,8 @@ the value is available, so the next entry overwrites an unavailable one.</p></li
 are stored by rank, so eight entries of <span class="math notranslate nohighlight">\(C\)</span> are updated at once.</p></li>
 </ul>
 </section>
-<section id="a-small-assignment-solver-that-can-stop-early">
-<h3>A small assignment solver that can stop early<a class="headerlink" href="#a-small-assignment-solver-that-can-stop-early" title="Link to this heading">#</a></h3>
+<section id="bb-early-stop">
+<span id="a-small-assignment-solver-that-can-stop-early"></span><h3>A small assignment solver that can stop early<a class="headerlink" href="#bb-early-stop" title="Link to this heading">#</a></h3>
 <p>The assignment problems have at most <span class="math notranslate nohighlight">\(n\)</span> rows, and there can be millions of
 them. Setting up the <a class="reference internal" href="linear_assignment.html"><span class="std std-doc">general solver</span></a> would take
 longer than solving them. <code class="docutils literal notranslate"><span class="pre">SmallAssignment</span></code> is a compact replacement: row
@@ -580,8 +663,8 @@ never falls, and most steps raise it. As soon as it reaches the incumbent, the
 node is known to be useless and the solver stops. In the instances below,
 between 73% and 83% of the assignment problems stopped early.</p>
 </section>
-<section id="bounds-inherited-from-the-parent">
-<h3>Bounds inherited from the parent<a class="headerlink" href="#bounds-inherited-from-the-parent" title="Link to this heading">#</a></h3>
+<section id="bb-inherited">
+<span id="bounds-inherited-from-the-parent"></span><h3>Bounds inherited from the parent<a class="headerlink" href="#bb-inherited" title="Link to this heading">#</a></h3>
 <p>The final prices contain more information than the bound itself. The reduced
 cost <span class="math notranslate nohighlight">\(C_{ij} - u_i - v_j \ge 0\)</span> is the least amount by which the bound rises
 if row <span class="math notranslate nohighlight">\(i\)</span> must use column <span class="math notranslate nohighlight">\(j\)</span>. The first row of <span class="math notranslate nohighlight">\(C\)</span> is the position that the
@@ -596,8 +679,8 @@ the meantime, so the bound is checked again before a child is entered.</p>
 off. Children that survive the inherited bound are enumerated, using the
 table for the last four positions.</p>
 </section>
-<section id="symmetry">
-<h3>Symmetry<a class="headerlink" href="#symmetry" title="Link to this heading">#</a></h3>
+<section id="bb-symmetry">
+<span id="symmetry"></span><h3>Symmetry<a class="headerlink" href="#bb-symmetry" title="Link to this heading">#</a></h3>
 <p>Many quadratic problems are symmetric. Facilities are often placed on a grid,
 and turning or reflecting the grid does not change any distance. Each layout
 then has several equivalent copies, and a search without knowledge of this
@@ -681,58 +764,6 @@ of its entries. If that is not enough, the solver raises an error instead of
 returning a result that may be wrong. For floating-point input, permutations
 whose scores differ by less than the rounding error cannot be told apart.</p>
 </section>
-<section id="what-each-technique-contributes">
-<h2>What each technique contributes<a class="headerlink" href="#what-each-technique-contributes" title="Link to this heading">#</a></h2>
-<p>One thread, starting from an optimal solution, in milliseconds. The search
-then only has to prove optimality. “Random” problems have independent uniform
-entries, “tai12a” is from QAPLIB, and “Grid” places 16 facilities with sparse
-flows on a 4 × 4 grid.</p>
-<div class="pst-scrollable-table-container"><table class="table">
-<thead>
-<tr class="row-odd"><th class="head"><p>Problem</p></th>
-<th class="head"><p>Nodes</p></th>
-<th class="head"><p>Full solver</p></th>
-<th class="head"><p>No inherited bounds</p></th>
-<th class="head"><p>No early stop</p></th>
-<th class="head"><p>No symmetry</p></th>
-</tr>
-</thead>
-<tbody>
-<tr class="row-even"><td><p>Random, 12 nodes</p></td>
-<td><p>21,226</p></td>
-<td><p>38</p></td>
-<td><p>51</p></td>
-<td><p>45</p></td>
-<td><p>38</p></td>
-</tr>
-<tr class="row-odd"><td><p>Random, 14 nodes</p></td>
-<td><p>355,425</p></td>
-<td><p>960</p></td>
-<td><p>1296</p></td>
-<td><p>1162</p></td>
-<td><p>998</p></td>
-</tr>
-<tr class="row-even"><td><p>tai12a</p></td>
-<td><p>468</p></td>
-<td><p>1.6</p></td>
-<td><p>2.4</p></td>
-<td><p>1.7</p></td>
-<td><p>1.6</p></td>
-</tr>
-<tr class="row-odd"><td><p>Grid, 16 nodes</p></td>
-<td><p>1,158</p></td>
-<td><p>7.1</p></td>
-<td><p>12.8</p></td>
-<td><p>8.3</p></td>
-<td><p>55.8</p></td>
-</tr>
-</tbody>
-</table>
-</div>
-<p>The number of nodes shows how much depends on the problem itself. Random
-matrices have no structure that a bound could use, and two more nodes take 25
-times longer. Real layouts are often much easier.</p>
-</section>
 <section id="tried-and-dropped">
 <h2>Tried and dropped<a class="headerlink" href="#tried-and-dropped" title="Link to this heading">#</a></h2>
 <ul class="simple">
@@ -809,24 +840,24 @@ based upon a dual formulation. <em>Operations Research</em> 46(6), 912–922, 19
   </div>
   <nav id="pst-page-toc-nav" class="page-toc" aria-labelledby="pst-page-navigation-heading-2">
     <ul class="pst-show_toc_level nav section-nav flex-column">
-<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#the-search-tree">The search tree</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#where-the-speed-comes-from">Where the speed comes from</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#bf-tree">The search tree</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#brute-force">Brute force</a><ul class="nav section-nav flex-column">
-<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#the-last-four-positions">The last four positions</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#bf-table">The last four positions</a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#threads-and-ties">Threads and ties</a></li>
 </ul>
 </li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#branch-and-bound">Branch and bound</a><ul class="nav section-nav flex-column">
-<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#the-gilmore-lawler-bound">The Gilmore-Lawler bound</a></li>
-<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#a-small-assignment-solver-that-can-stop-early">A small assignment solver that can stop early</a></li>
-<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#bounds-inherited-from-the-parent">Bounds inherited from the parent</a></li>
-<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#symmetry">Symmetry</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#bb-bound">The Gilmore-Lawler bound</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#bb-early-stop">A small assignment solver that can stop early</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#bb-inherited">Bounds inherited from the parent</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#bb-symmetry">Symmetry</a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#the-order-of-the-positions">The order of the positions</a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#the-starting-solution">The starting solution</a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#threads">Threads</a></li>
 </ul>
 </li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#exact-results-for-integers">Exact results for integers</a></li>
-<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#what-each-technique-contributes">What each technique contributes</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#tried-and-dropped">Tried and dropped</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#references">References</a></li>
 </ul>

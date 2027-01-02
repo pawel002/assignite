@@ -1,10 +1,50 @@
 # Exact quadratic search
 
-Brute force and branch and bound walk the same tree. Brute force visits all
-of it and makes each visit as cheap as possible. Branch and bound spends
-more time per node to visit far fewer of them. The notation is the same as
-on the [previous page](#qap-notation).
+Two methods of {func}`~assignite.qap` find an optimal solution: brute force
+(`"bf"`) and branch and bound (`"bb"`). They walk the same tree. Brute force visits
+all of it and makes each visit as cheap as possible. Branch and bound spends more
+time per node to visit far fewer of them. The notation is the same as on the
+[previous page](#qap-notation).
 
+## Where the speed comes from
+
+**Brute force** shares work between permutations. Times are for one thread.
+
+| Scoring | Time per permutation |
+|---|---|
+| Each permutation from scratch, 10 nodes | 37 ns |
+| [Partial sums shared in a tree](#bf-tree) | 3.6 ns |
+| + [Table for the last four positions](#bf-table) | 1.0 ns |
+
+At this rate all 479 million permutations of 12 nodes take half a second.
+
+**Branch and bound** proves that most of the tree cannot contain a better solution.
+The table shows what happens without each technique. The search starts from an
+optimal solution, so it only has to prove optimality. It uses one thread, and times
+are in milliseconds. "Random" problems have independent uniform entries, "tai12a" is
+from QAPLIB, and "Grid" places 16 facilities with sparse flows on a 4 × 4 grid.
+
+| Problem | Nodes | Full solver | No inherited bounds | No early stop | No symmetry |
+|---|---|---|---|---|---|
+| Random, 12 nodes | 21,226 | 38 | 51 | 45 | 38 |
+| Random, 14 nodes | 355,425 | 960 | 1296 | 1162 | 998 |
+| tai12a | 468 | 1.6 | 2.4 | 1.7 | 1.6 |
+| Grid, 16 nodes | 1,158 | 7.1 | 12.8 | 8.3 | 55.8 |
+
+- **[The bound](#bb-bound)** does most of the work. On the random problem with 12
+  nodes, the search visits 21,226 nodes of a tree with 479 million leaves.
+- **[Inherited bounds](#bb-inherited)** rule out many nodes with a single addition,
+  before their own bound is computed.
+- **[The early stop](#bb-early-stop)** ends the computation of a bound as soon as it is
+  high enough.
+- **[Symmetry](#bb-symmetry)** skips layouts that are mirrored or rotated copies of
+  others.
+
+The number of nodes shows how much depends on the problem itself. Random matrices
+have no structure that a bound could use, and two more nodes take 25 times longer.
+Real layouts are often much easier.
+
+(bf-tree)=
 ## The search tree
 
 The search fills the positions $0, 1, \dots, n-1$ in this order. A node at
@@ -38,6 +78,7 @@ unroll the loops.
 
 ## Brute force
 
+(bf-table)=
 ### The last four positions
 
 Almost all nodes of the tree lie near its leaves. The last levels therefore
@@ -54,10 +95,6 @@ A node with four positions left then scores 24 permutations with about four
 additions each: three for the entries of $W$ and one for the entry of the
 table. A vectorized minimum over the 24 scores tells whether any of them is
 an improvement.
-
-On one thread this takes 1.0 ns per permutation, and 3.6 ns without the
-table. At this rate all 479 million permutations of 12 nodes take half a
-second.
 
 The table has 2 MB at 24 nodes and grows with $n^4$. Larger problems, which
 only branch and bound can handle, compute the 24 scores when needed.
@@ -78,6 +115,7 @@ Branch and bound computes a lower bound on the objective of all permutations
 below a node. If the bound is not smaller than the best known solution, the
 *incumbent*, the whole subtree is skipped.
 
+(bb-bound)=
 ### The Gilmore-Lawler bound
 
 Consider a node with objective $c$ so far. Suppose a completion puts value
@@ -113,6 +151,7 @@ Computing $C$ takes $O(r^3)$ steps. Three details keep them fast:
 - **The products are vectorized over the values.** The sorted rows of $B$
   are stored by rank, so eight entries of $C$ are updated at once.
 
+(bb-early-stop)=
 ### A small assignment solver that can stop early
 
 The assignment problems have at most $n$ rows, and there can be millions of
@@ -133,6 +172,7 @@ never falls, and most steps raise it. As soon as it reaches the incumbent, the
 node is known to be useless and the solver stops. In the instances below,
 between 73% and 83% of the assignment problems stopped early.
 
+(bb-inherited)=
 ### Bounds inherited from the parent
 
 The final prices contain more information than the bound itself. The reduced
@@ -151,6 +191,7 @@ At nodes with six or fewer remaining positions the bound no longer pays
 off. Children that survive the inherited bound are enumerated, using the
 table for the last four positions.
 
+(bb-symmetry)=
 ### Symmetry
 
 Many quadratic problems are symmetric. Facilities are often placed on a grid,
@@ -249,24 +290,6 @@ diagonal. Afterwards, each matrix is divided by the greatest common divisor
 of its entries. If that is not enough, the solver raises an error instead of
 returning a result that may be wrong. For floating-point input, permutations
 whose scores differ by less than the rounding error cannot be told apart.
-
-## What each technique contributes
-
-One thread, starting from an optimal solution, in milliseconds. The search
-then only has to prove optimality. "Random" problems have independent uniform
-entries, "tai12a" is from QAPLIB, and "Grid" places 16 facilities with sparse
-flows on a 4 × 4 grid.
-
-| Problem | Nodes | Full solver | No inherited bounds | No early stop | No symmetry |
-|---|---|---|---|---|---|
-| Random, 12 nodes | 21,226 | 38 | 51 | 45 | 38 |
-| Random, 14 nodes | 355,425 | 960 | 1296 | 1162 | 998 |
-| tai12a | 468 | 1.6 | 2.4 | 1.7 | 1.6 |
-| Grid, 16 nodes | 1,158 | 7.1 | 12.8 | 8.3 | 55.8 |
-
-The number of nodes shows how much depends on the problem itself. Random
-matrices have no structure that a bound could use, and two more nodes take 25
-times longer. Real layouts are often much easier.
 
 ## Tried and dropped
 

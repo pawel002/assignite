@@ -38,7 +38,7 @@
   <link rel="preload" as="script" href="_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="_static/documentation_options.js?v=000c92bf"></script>
+    <script src="_static/documentation_options.js?v=e259d695"></script>
     <script src="_static/doctools.js?v=fd6eb6e6"></script>
     <script src="_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="_static/clipboard.min.js?v=a7894cd8"></script>
@@ -54,7 +54,7 @@
     <script>DOCUMENTATION_OPTIONS.search_as_you_type = false;</script>
     <link rel="index" title="Index" href="genindex.html" />
     <link rel="search" title="Search" href="search.html" />
-    <link rel="next" title="assignite.linear_sum_assignment" href="generated/assignite.linear_sum_assignment.html" />
+    <link rel="next" title="assignite.lap" href="generated/assignite.lap.html" />
     <link rel="prev" title="Vectorization and memory" href="internals/vectorization.html" />
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
@@ -402,8 +402,9 @@
      aria-label="Section Navigation">
   <p class="bd-links__title" role="heading" aria-level="1">Section Navigation</p>
   <div class="bd-toc-item navbar-nav"><ul class="nav bd-sidenav">
-<li class="toctree-l1"><a class="reference internal" href="generated/assignite.linear_sum_assignment.html">assignite.linear_sum_assignment</a></li>
-<li class="toctree-l1"><a class="reference internal" href="generated/assignite.quadratic_assignment.html">assignite.quadratic_assignment</a></li>
+<li class="toctree-l1"><a class="reference internal" href="generated/assignite.lap.html">assignite.lap</a></li>
+<li class="toctree-l1"><a class="reference internal" href="generated/assignite.lap_sparse.html">assignite.lap_sparse</a></li>
+<li class="toctree-l1"><a class="reference internal" href="generated/assignite.qap.html">assignite.qap</a></li>
 </ul>
 </div>
 </nav></div>
@@ -465,15 +466,20 @@
 <h1>API reference<a class="headerlink" href="#api-reference" title="Link to this heading">#</a></h1>
 <div class="pst-scrollable-table-container"><table class="autosummary longtable table">
 <tbody>
-<tr class="row-odd"><td><p><a class="reference internal" href="generated/assignite.linear_sum_assignment.html#assignite.linear_sum_assignment" title="assignite.linear_sum_assignment"><code class="xref py py-obj docutils literal notranslate"><span class="pre">linear_sum_assignment</span></code></a>(cost_matrix[, maximize])</p></td>
-<td><p>Solve the linear sum assignment problem.</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="generated/assignite.lap.html#assignite.lap" title="assignite.lap"><code class="xref py py-obj docutils literal notranslate"><span class="pre">lap</span></code></a>(cost_matrix[, maximize])</p></td>
+<td><p>Solve the linear assignment problem (LAP) for a dense matrix.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="generated/assignite.quadratic_assignment.html#assignite.quadratic_assignment" title="assignite.quadratic_assignment"><code class="xref py py-obj docutils literal notranslate"><span class="pre">quadratic_assignment</span></code></a>(A, B[, method, options])</p></td>
-<td><p>Solve the quadratic assignment problem and the graph matching problem.</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="generated/assignite.lap_sparse.html#assignite.lap_sparse" title="assignite.lap_sparse"><code class="xref py py-obj docutils literal notranslate"><span class="pre">lap_sparse</span></code></a>(biadjacency[, maximize])</p></td>
+<td><p>Solve the linear assignment problem (LAP) for a sparse matrix.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="generated/assignite.qap.html#assignite.qap" title="assignite.qap"><code class="xref py py-obj docutils literal notranslate"><span class="pre">qap</span></code></a>(A, B[, method, options])</p></td>
+<td><p>Solve the quadratic assignment problem (QAP) and the graph matching problem.</p></td>
 </tr>
 </tbody>
 </table>
 </div>
+<p>Before version 0.3.0, <code class="docutils literal notranslate"><span class="pre">lap</span></code> was called <code class="docutils literal notranslate"><span class="pre">linear_sum_assignment</span></code> and <code class="docutils literal notranslate"><span class="pre">qap</span></code> was called
+<code class="docutils literal notranslate"><span class="pre">quadratic_assignment</span></code>.</p>
 </section>
 
 
@@ -496,11 +502,11 @@
       </div>
     </a>
     <a class="right-next"
-       href="generated/assignite.linear_sum_assignment.html"
+       href="generated/assignite.lap.html"
        title="next page">
       <div class="prev-next-info">
         <p class="prev-next-subtitle">next</p>
-        <p class="prev-next-title">assignite.linear_sum_assignment</p>
+        <p class="prev-next-title">assignite.lap</p>
       </div>
       <i class="fa-solid fa-angle-right"></i>
     </a>
