@@ -1,0 +1,6 @@
+﻿assignite.lap
+=============
+
+.. currentmodule:: assignite
+
+.. autofunction:: lap

@@ -7,7 +7,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>assignite.linear_sum_assignment &#8212; assignite</title>
+    <title>assignite.qap &#8212; assignite</title>
   
   
   
@@ -38,30 +38,30 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../_static/documentation_options.js?v=000c92bf"></script>
+    <script src="../_static/documentation_options.js?v=e259d695"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
     <script src="../_static/copybutton.js?v=f281be69"></script>
     <script>window.MathJax = {"options": {"processHtmlClass": "tex2jax_process|mathjax_process|math|output_area"}}</script>
     <script defer="defer" src="https://cdn.jsdelivr.net/npm/mathjax@4/tex-mml-chtml.js"></script>
-    <script>DOCUMENTATION_OPTIONS.pagename = 'generated/assignite.linear_sum_assignment';</script>
+    <script>DOCUMENTATION_OPTIONS.pagename = 'generated/assignite.qap';</script>
     <script>
         DOCUMENTATION_OPTIONS.theme_version = '0.25.0';
         DOCUMENTATION_OPTIONS.theme_switcher_json_url = 'https://pawel002.github.io/assignite/switcher.json';
-        DOCUMENTATION_OPTIONS.theme_switcher_version_match = '0.2.2';
+        DOCUMENTATION_OPTIONS.theme_switcher_version_match = '0.3.0';
         DOCUMENTATION_OPTIONS.show_version_warning_banner =
             true;
         </script>
     <script>DOCUMENTATION_OPTIONS.search_as_you_type = false;</script>
     <link rel="index" title="Index" href="../genindex.html" />
     <link rel="search" title="Search" href="../search.html" />
-    <link rel="next" title="assignite.quadratic_assignment" href="assignite.quadratic_assignment.html" />
-    <link rel="prev" title="API reference" href="../api.html" />
+    <link rel="next" title="Community benchmarks" href="../benchmarks.html" />
+    <link rel="prev" title="assignite.lap_sparse" href="assignite.lap_sparse.html" />
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.2.2" />
+  <meta name="docsearch:version" content="0.3.0" />
   
     
     <script src="../_static/searchtools.js"></script>
@@ -404,8 +404,9 @@
      aria-label="Section Navigation">
   <p class="bd-links__title" role="heading" aria-level="1">Section Navigation</p>
   <div class="bd-toc-item navbar-nav"><ul class="current nav bd-sidenav">
-<li class="toctree-l1 current active"><a aria-current="page" class="current reference internal" href="#">assignite.linear_sum_assignment</a></li>
-<li class="toctree-l1"><a class="reference internal" href="assignite.quadratic_assignment.html">assignite.quadratic_assignment</a></li>
+<li class="toctree-l1"><a class="reference internal" href="assignite.lap.html">assignite.lap</a></li>
+<li class="toctree-l1"><a class="reference internal" href="assignite.lap_sparse.html">assignite.lap_sparse</a></li>
+<li class="toctree-l1 current active"><a aria-current="page" class="current reference internal" href="#">assignite.qap</a></li>
 </ul>
 </div>
 </nav></div>
@@ -449,7 +450,7 @@
     
     <li class="breadcrumb-item"><a href="../api.html" class="nav-link">API reference</a></li>
     
-    <li class="breadcrumb-item active" aria-current="page"><span class="ellipsis">assignite.linear_sum_assignment</span></li>
+    <li class="breadcrumb-item active" aria-current="page"><span class="ellipsis">assignite.qap</span></li>
   </ul>
 </nav>
 </div>
@@ -466,98 +467,159 @@
 <div id="searchbox"></div>
                 <article class="bd-article">
                   
-  <section id="assignite-linear-sum-assignment">
-<h1>assignite.linear_sum_assignment<a class="headerlink" href="#assignite-linear-sum-assignment" title="Link to this heading">#</a></h1>
+  <section id="assignite-qap">
+<h1>assignite.qap<a class="headerlink" href="#assignite-qap" title="Link to this heading">#</a></h1>
 <dl class="py function">
-<dt class="sig sig-object py" id="assignite.linear_sum_assignment">
-<span class="sig-prename descclassname"><span class="pre">assignite.</span></span><span class="sig-name descname"><span class="pre">linear_sum_assignment</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">cost_matrix</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">maximize</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#assignite.linear_sum_assignment" title="Link to this definition">#</a></dt>
-<dd><p>Solve the linear sum assignment problem.</p>
+<dt class="sig sig-object py" id="assignite.qap">
+<span class="sig-prename descclassname"><span class="pre">assignite.</span></span><span class="sig-name descname"><span class="pre">qap</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">A</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">B</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">method</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'faq'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">options</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#assignite.qap" title="Link to this definition">#</a></dt>
+<dd><p>Solve the quadratic assignment problem (QAP) and the graph matching problem.</p>
+<p>Search for a permutation <code class="docutils literal notranslate"><span class="pre">perm</span></code> that minimizes (or maximizes)</p>
+<div class="math notranslate nohighlight">
+\[f(\text{perm}) = \sum_{i,j} A_{ij} B_{\text{perm}(i), \text{perm}(j)}
+               = \operatorname{trace}(A^T P B P^T),\]</div>
+<p>where <span class="math notranslate nohighlight">\(P\)</span> is the permutation matrix with <code class="docutils literal notranslate"><span class="pre">P[i,</span> <span class="pre">perm[i]]</span> <span class="pre">=</span> <span class="pre">1</span></code>.
+Graph matching (maximizing edge overlap of two adjacency matrices) is
+the maximization problem.</p>
 <dl class="field-list">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><dl>
-<dt><strong>cost_matrix</strong><span class="classifier"><a class="reference external" href="https://numpy.org/doc/stable/glossary.html#term-array_like" title="(in NumPy v2.5)"><span>array_like</span></a></span></dt><dd><p>The cost matrix of the bipartite graph.</p>
+<dt><strong>A, B</strong><span class="classifier"><a class="reference external" href="https://numpy.org/doc/stable/glossary.html#term-array_like" title="(in NumPy v2.5)"><span>array_like</span></a>, shape (<code class="xref py py-obj docutils literal notranslate"><span class="pre">n</span></code>, <code class="xref py py-obj docutils literal notranslate"><span class="pre">n</span></code>)</span></dt><dd><p>Square matrices of the same size with real numeric or boolean dtypes.
+Entries must be finite and within the range of <code class="docutils literal notranslate"><span class="pre">float64</span></code>. Each
+integer-only list or tuple must fit in <code class="docutils literal notranslate"><span class="pre">int64</span></code> or <code class="docutils literal notranslate"><span class="pre">uint64</span></code>.</p>
 </dd>
-<dt><strong>maximize</strong><span class="classifier"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#bltin-boolean-values" title="(in Python v3.15)"><span class="xref std std-ref">bool</span></a>, optional</span></dt><dd><p>Calculates a maximum weight matching if true. Default is False.</p>
+<dt><strong>method</strong><span class="classifier">{“faq”, “aa”, “bf”, “bb”}, optional</span></dt><dd><dl class="simple">
+<dt><code class="docutils literal notranslate"><span class="pre">&quot;faq&quot;</span></code></dt><dd><p>Fast Approximate QAP <a class="reference internal" href="#r015c3bc44eca-1" id="id1">[1]</a> (default). This heuristic can return
+a different permutation and objective from SciPy’s FAQ.</p>
+</dd>
+<dt><code class="docutils literal notranslate"><span class="pre">&quot;aa&quot;</span></code></dt><dd><p>Alternating algorithm: alternately solves the two linear
+assignment problems of the bilinear relaxation, then improves the
+result with a 2-exchange local search.</p>
+</dd>
+<dt><code class="docutils literal notranslate"><span class="pre">&quot;bf&quot;</span></code></dt><dd><p>Brute force enumerates all permutations of the unmatched nodes.
+See Notes for the numerical limits of both exact search methods.</p>
+</dd>
+<dt><code class="docutils literal notranslate"><span class="pre">&quot;bb&quot;</span></code></dt><dd><p>Branch and bound prunes with the Gilmore-Lawler bound and skips
+branches that are equivalent by symmetry of <code class="docutils literal notranslate"><span class="pre">A</span></code> or <code class="docutils literal notranslate"><span class="pre">B</span></code>. By default,
+local search starts from the identity permutation for up to ten
+unmatched nodes and the FAQ solution for larger problems.</p>
+</dd>
+</dl>
+</dd>
+<dt><strong>options</strong><span class="classifier"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><code class="docutils literal notranslate"><span class="pre">dict</span></code></a>, optional</span></dt><dd><p>Options for all methods</p>
+<dl class="simple">
+<dt>maximize<span class="classifier">bool (default: False)</span></dt><dd><p>Maximize the objective instead of minimizing it.</p>
+</dd>
+<dt>partial_match<span class="classifier">array_like of int, shape (m, 2) (default: None)</span></dt><dd><p>Fixed pairs: <code class="docutils literal notranslate"><span class="pre">A</span></code>’s node <code class="docutils literal notranslate"><span class="pre">partial_match[k,</span> <span class="pre">0]</span></code> is matched to
+<code class="docutils literal notranslate"><span class="pre">B</span></code>’s node <code class="docutils literal notranslate"><span class="pre">partial_match[k,</span> <span class="pre">1]</span></code>. Indices are zero-based and
+must be unique within each column. Fixed pairs and permutation
+starts accept integer arrays or finite, integer-valued floats.</p>
+</dd>
+</dl>
+<p>Options for <code class="docutils literal notranslate"><span class="pre">&quot;faq&quot;</span></code> and <code class="docutils literal notranslate"><span class="pre">&quot;aa&quot;</span></code></p>
+<dl>
+<dt>rng<span class="classifier">int or <cite>numpy.random.Generator</cite>, optional</span></dt><dd><p>Source of randomness for randomized initializations.</p>
+</dd>
+</dl>
+<p>Options for <code class="docutils literal notranslate"><span class="pre">&quot;faq&quot;</span></code></p>
+<dl class="simple">
+<dt>P0<span class="classifier">“barycenter”, “randomized” or array of shape (m’, m’)</span></dt><dd><p>Initial doubly stochastic matrix, where <code class="docutils literal notranslate"><span class="pre">m'</span> <span class="pre">=</span> <span class="pre">n</span> <span class="pre">-</span> <span class="pre">m</span></code>.</p>
+</dd>
+<dt>shuffle_input<span class="classifier">bool (default: False)</span></dt><dd><p>Randomly permute <code class="docutils literal notranslate"><span class="pre">B</span></code> first, which breaks ties at random.</p>
+</dd>
+<dt>maxiter<span class="classifier">int (default: 30)</span></dt><dd><p>Maximum number of Frank-Wolfe iterations.</p>
+</dd>
+<dt>tol<span class="classifier">float (default: 0.03)</span></dt><dd><p>Positive finite threshold. Stop when <code class="docutils literal notranslate"><span class="pre">||P_i</span> <span class="pre">-</span> <span class="pre">P_{i+1}||_F</span> <span class="pre">/</span> <span class="pre">sqrt(m')</span> <span class="pre">&lt;</span> <span class="pre">tol</span></code>.</p>
+</dd>
+</dl>
+<p>Options for <code class="docutils literal notranslate"><span class="pre">&quot;aa&quot;</span></code></p>
+<dl class="simple">
+<dt>P0<span class="classifier">“barycenter”, “randomized” or array of shape (m’,)</span></dt><dd><p>Initial permutation of <code class="docutils literal notranslate"><span class="pre">0,</span> <span class="pre">...,</span> <span class="pre">m'</span> <span class="pre">-</span> <span class="pre">1</span></code> in the sorted order of
+the unmatched nodes. <code class="docutils literal notranslate"><span class="pre">&quot;barycenter&quot;</span></code>
+(default) takes the first FAQ direction from the barycenter.</p>
+</dd>
+<dt>maxiter<span class="classifier">int (default: 100)</span></dt><dd><p>Maximum number of alternations.</p>
+</dd>
+<dt>local_search<span class="classifier">bool (default: True)</span></dt><dd><p>Improve the result with a 2-exchange local search.</p>
+</dd>
+</dl>
+<p>Options for <code class="docutils literal notranslate"><span class="pre">&quot;bf&quot;</span></code> and <code class="docutils literal notranslate"><span class="pre">&quot;bb&quot;</span></code></p>
+<dl class="simple">
+<dt>workers<span class="classifier">int, optional</span></dt><dd><p>Number of threads. By default, small searches use one thread
+and larger searches use up to the number of CPUs.</p>
+</dd>
+</dl>
+<p>Options for <code class="docutils literal notranslate"><span class="pre">&quot;bb&quot;</span></code></p>
+<dl class="simple">
+<dt>P0<span class="classifier">array of shape (m’,), optional</span></dt><dd><p>Initial permutation of <code class="docutils literal notranslate"><span class="pre">0,</span> <span class="pre">...,</span> <span class="pre">m'</span> <span class="pre">-</span> <span class="pre">1</span></code> in the sorted order of
+the unmatched nodes. Replaces the default local search initialization.</p>
+</dd>
+</dl>
 </dd>
 </dl>
 </dd>
 <dt class="field-even">Returns<span class="colon">:</span></dt>
 <dd class="field-even"><dl>
-<dt><strong>row_ind, col_ind</strong><span class="classifier"><a class="reference external" href="https://numpy.org/doc/stable/reference/generated/numpy.ndarray.html#numpy.ndarray" title="(in NumPy v2.5)"><code class="xref py py-obj docutils literal notranslate"><span class="pre">ndarray</span></code></a></span></dt><dd><p>An array of row indices and one of corresponding column indices giving
-the optimal assignment. The cost of the assignment can be computed
-as <code class="docutils literal notranslate"><span class="pre">cost_matrix[row_ind,</span> <span class="pre">col_ind].sum()</span></code>. The row indices will be
-sorted; in the case of a square cost matrix they will be equal to
-<code class="docutils literal notranslate"><span class="pre">numpy.arange(cost_matrix.shape[0])</span></code>.</p>
+<dt><strong>res</strong><span class="classifier"><code class="xref py py-obj docutils literal notranslate"><span class="pre">OptimizeResult</span></code></span></dt><dd><p><code class="docutils literal notranslate"><span class="pre">col_ind[i]</span></code> gives the node in B matched to node i in A.
+<code class="docutils literal notranslate"><span class="pre">fun</span></code> is the score of that permutation on the original inputs.
+<code class="docutils literal notranslate"><span class="pre">nit</span></code> counts heuristic iterations, permutations evaluated by
+<code class="docutils literal notranslate"><span class="pre">&quot;bf&quot;</span></code>, or search nodes visited by <code class="docutils literal notranslate"><span class="pre">&quot;bb&quot;</span></code>, where an enumerated
+subtree counts as one node. It is zero when all nodes are fixed.</p>
 </dd>
 </dl>
 </dd>
 <dt class="field-odd">Raises<span class="colon">:</span></dt>
 <dd class="field-odd"><dl class="simple">
-<dt><a class="reference external" href="https://docs.python.org/3/builtins/exceptions.html#ValueError" title="(in Python v3.15)"><code class="xref py py-obj docutils literal notranslate"><span class="pre">ValueError</span></code></a></dt><dd><p>If the matrix is not 2-D, contains NaN, or has no feasible matching
-covering the smaller side. For minimization, +inf forbids a pair
-and -inf is invalid. For maximization, -inf forbids a pair and
-+inf is invalid.</p>
+<dt><a class="reference external" href="https://docs.python.org/3/builtins/exceptions.html#TypeError" title="(in Python v3.15)"><code class="xref py py-obj docutils literal notranslate"><span class="pre">TypeError</span></code></a></dt><dd><p>If an input dtype or solver option is unsupported.</p>
 </dd>
-<dt><a class="reference external" href="https://docs.python.org/3/builtins/exceptions.html#TypeError" title="(in Python v3.15)"><code class="xref py py-obj docutils literal notranslate"><span class="pre">TypeError</span></code></a></dt><dd><p>If <cite>cost_matrix</cite> cannot be safely cast to float64.</p>
+<dt><a class="reference external" href="https://docs.python.org/3/builtins/exceptions.html#ValueError" title="(in Python v3.15)"><code class="xref py py-obj docutils literal notranslate"><span class="pre">ValueError</span></code></a></dt><dd><p>If the shapes, numerical values, fixed pairs or initial solution
+are invalid, or the method is unknown.</p>
+</dd>
+<dt><a class="reference external" href="https://docs.python.org/3/builtins/exceptions.html#OverflowError" title="(in Python v3.15)"><code class="xref py py-obj docutils literal notranslate"><span class="pre">OverflowError</span></code></a></dt><dd><p>If an integer sequence or objective overflows, the search cannot
+safely rescale the inputs, or an integer problem exceeds the range
+of <code class="docutils literal notranslate"><span class="pre">&quot;bf&quot;</span></code> or <code class="docutils literal notranslate"><span class="pre">&quot;bb&quot;</span></code>.</p>
 </dd>
 </dl>
 </dd>
 </dl>
 <p class="rubric">Notes</p>
-<p>The linear sum assignment problem <a class="reference internal" href="#r4ebd621f98ae-1" id="id1">[1]</a> is also known as minimum weight
-matching in bipartite graphs. A problem instance is described by a matrix
-C, where each C[i,j] is the cost of matching vertex i of the first partite
-set (a ‘worker’) and vertex j of the second set (a ‘job’). The goal is to
-find a complete assignment of workers to jobs of minimal cost.</p>
-<p>Formally, let X be a boolean matrix where <span class="math notranslate nohighlight">\(X[i,j] = 1\)</span> iff row i is
-assigned to column j. Then the optimal assignment has cost</p>
-<div class="math notranslate nohighlight">
-\[\min \sum_i \sum_j C_{i,j} X_{i,j}\]</div>
-<p>where, in the case where the matrix X is square, each row is assigned to
-exactly one column, and each column to exactly one row.</p>
-<p>This function can also solve a generalization of the classic assignment
-problem where the cost matrix is rectangular. If it has more rows than
-columns, then not every row needs to be assigned to a column, and vice
-versa.</p>
-<p>The solver follows the Jonker-Volgenant algorithm <a class="reference internal" href="#r4ebd621f98ae-2" id="id2">[2]</a>: column reduction
-(square matrices only) and augmenting row reduction assign most rows
-cheaply, and the remaining rows are assigned along shortest augmenting
-paths, as in <a class="reference internal" href="#r4ebd621f98ae-3" id="id3">[3]</a>. The search is vectorized with SIMD. For each row it
-keeps a shortlist of the cheapest columns and a lower bound on the others,
-and reads the full row only when the bound does not rule them out.</p>
-<p>The solver uses single precision for <code class="docutils literal notranslate"><span class="pre">float32</span></code> input and converts
-other supported inputs to <code class="docutils literal notranslate"><span class="pre">float64</span></code>. Rounding during the search can
-change the selected assignment, especially for costs of very different
-magnitudes. Cast to <code class="docutils literal notranslate"><span class="pre">float64</span></code> before solving to reduce this risk.
-When several assignments tie, their indices may differ from SciPy’s.</p>
+<p>All methods search in <code class="docutils literal notranslate"><span class="pre">float64</span></code>. Rounding and overflow can affect
+objective comparisons and pruning. For floating-point inputs, including
+mixed integer and floating-point inputs, the reported score uses at least
+double precision. For two integer or boolean inputs, it uses integer
+arithmetic with a Python integer fallback for large scores.</p>
+<p>For two integer or boolean inputs with at least two unmatched nodes,
+<code class="docutils literal notranslate"><span class="pre">&quot;bf&quot;</span></code> and <code class="docutils literal notranslate"><span class="pre">&quot;bb&quot;</span></code>
+require <code class="docutils literal notranslate"><span class="pre">n**2</span> <span class="pre">*</span> <span class="pre">max(abs(A))</span> <span class="pre">*</span> <span class="pre">max(abs(B))</span> <span class="pre">&lt;=</span> <span class="pre">2**49</span></code> (entrywise maxima).
+If necessary, they first subtract separate diagonal and off-diagonal
+offsets and divide each matrix by its common factor. These operations
+preserve the ordering of all permutations. The bound is conservative
+and uses the full matrix size, including fixed nodes. The reported
+objective always uses the original matrices.</p>
+<p>FAQ updates its gradient from the new permutation matrix <code class="docutils literal notranslate"><span class="pre">Q</span></code>. When
+only <code class="docutils literal notranslate"><span class="pre">k</span></code> positions change, the update costs <code class="docutils literal notranslate"><span class="pre">O(k</span> <span class="pre">n^2)</span></code>. The two
+gradients determine the step size. Each linear assignment subproblem
+starts from the column prices and the assignment of the previous one.
+Tie-breaking and rounding can change the sequence of iterations
+compared with SciPy.</p>
 <p class="rubric">References</p>
 <div role="list" class="citation-list">
-<div class="citation" id="r4ebd621f98ae-1" role="doc-biblioentry">
+<div class="citation" id="r015c3bc44eca-1" role="doc-biblioentry">
 <span class="label"><span class="fn-bracket">[</span><a role="doc-backlink" href="#id1">1</a><span class="fn-bracket">]</span></span>
-<p><a class="reference external" href="https://en.wikipedia.org/wiki/Assignment_problem">https://en.wikipedia.org/wiki/Assignment_problem</a></p>
-</div>
-<div class="citation" id="r4ebd621f98ae-2" role="doc-biblioentry">
-<span class="label"><span class="fn-bracket">[</span><a role="doc-backlink" href="#id2">2</a><span class="fn-bracket">]</span></span>
-<p>R Jonker and A Volgenant. A shortest augmenting path algorithm for
-dense and sparse linear assignment problems. <em>Computing</em>,
-38(4):325-340, 1987, <a class="extlink-doi reference external" href="https://doi.org/10.1007/BF02278710">doi:10.1007/BF02278710</a></p>
-</div>
-<div class="citation" id="r4ebd621f98ae-3" role="doc-biblioentry">
-<span class="label"><span class="fn-bracket">[</span><a role="doc-backlink" href="#id3">3</a><span class="fn-bracket">]</span></span>
-<p>DF Crouse. On implementing 2D rectangular assignment algorithms.
-<em>IEEE Transactions on Aerospace and Electronic Systems</em>,
-52(4):1679-1696, August 2016, <a class="extlink-doi reference external" href="https://doi.org/10.1109/TAES.2016.140952">doi:10.1109/TAES.2016.140952</a></p>
+<p>JT Vogelstein et al. Fast approximate quadratic programming for
+graph matching. <em>PLoS ONE</em>, 10(4):e0121002, 2015,
+<a class="extlink-doi reference external" href="https://doi.org/10.1371/journal.pone.0121002">doi:10.1371/journal.pone.0121002</a></p>
 </div>
 </div>
 <p class="rubric">Examples</p>
 <div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
-<span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">assignite</span><span class="w"> </span><span class="kn">import</span> <span class="n">linear_sum_assignment</span>
-<span class="gp">&gt;&gt;&gt; </span><span class="n">cost</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([[</span><span class="mi">4</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">3</span><span class="p">],</span> <span class="p">[</span><span class="mi">2</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">5</span><span class="p">],</span> <span class="p">[</span><span class="mi">3</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="mi">2</span><span class="p">]])</span>
-<span class="gp">&gt;&gt;&gt; </span><span class="n">row_ind</span><span class="p">,</span> <span class="n">col_ind</span> <span class="o">=</span> <span class="n">linear_sum_assignment</span><span class="p">(</span><span class="n">cost</span><span class="p">)</span>
-<span class="gp">&gt;&gt;&gt; </span><span class="n">col_ind</span>
-<span class="go">array([1, 0, 2])</span>
-<span class="gp">&gt;&gt;&gt; </span><span class="n">cost</span><span class="p">[</span><span class="n">row_ind</span><span class="p">,</span> <span class="n">col_ind</span><span class="p">]</span><span class="o">.</span><span class="n">sum</span><span class="p">()</span>
-<span class="go">np.int64(5)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">assignite</span><span class="w"> </span><span class="kn">import</span> <span class="n">qap</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">A</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([[</span><span class="mi">0</span><span class="p">,</span> <span class="mi">80</span><span class="p">,</span> <span class="mi">150</span><span class="p">,</span> <span class="mi">170</span><span class="p">],</span> <span class="p">[</span><span class="mi">80</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">130</span><span class="p">,</span> <span class="mi">100</span><span class="p">],</span>
+<span class="gp">... </span>              <span class="p">[</span><span class="mi">150</span><span class="p">,</span> <span class="mi">130</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">120</span><span class="p">],</span> <span class="p">[</span><span class="mi">170</span><span class="p">,</span> <span class="mi">100</span><span class="p">,</span> <span class="mi">120</span><span class="p">,</span> <span class="mi">0</span><span class="p">]])</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">B</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([[</span><span class="mi">0</span><span class="p">,</span> <span class="mi">5</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="mi">7</span><span class="p">],</span> <span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">3</span><span class="p">,</span> <span class="mi">8</span><span class="p">],</span>
+<span class="gp">... </span>              <span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">3</span><span class="p">],</span> <span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">]])</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">res</span> <span class="o">=</span> <span class="n">qap</span><span class="p">(</span><span class="n">A</span><span class="p">,</span> <span class="n">B</span><span class="p">,</span> <span class="n">method</span><span class="o">=</span><span class="s2">"bf"</span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">res</span><span class="o">.</span><span class="n">col_ind</span><span class="p">,</span> <span class="n">res</span><span class="o">.</span><span class="n">fun</span>
+<span class="go">(array([0, 3, 2, 1]), np.int64(3260))</span>
 </pre></div>
 </div>
 </dd></dl>
@@ -575,20 +637,20 @@ dense and sparse linear assignment problems. <em>Computing</em>,
                   
 <div class="prev-next-area">
     <a class="left-prev"
-       href="../api.html"
+       href="assignite.lap_sparse.html"
        title="previous page">
       <i class="fa-solid fa-angle-left"></i>
       <div class="prev-next-info">
         <p class="prev-next-subtitle">previous</p>
-        <p class="prev-next-title">API reference</p>
+        <p class="prev-next-title">assignite.lap_sparse</p>
       </div>
     </a>
     <a class="right-next"
-       href="assignite.quadratic_assignment.html"
+       href="../benchmarks.html"
        title="next page">
       <div class="prev-next-info">
         <p class="prev-next-subtitle">next</p>
-        <p class="prev-next-title">assignite.quadratic_assignment</p>
+        <p class="prev-next-title">Community benchmarks</p>
       </div>
       <i class="fa-solid fa-angle-right"></i>
     </a>
@@ -611,14 +673,14 @@ dense and sparse linear assignment problems. <em>Computing</em>,
   </div>
   <nav id="pst-page-toc-nav" class="page-toc" aria-labelledby="pst-page-navigation-heading-2">
     <ul class="pst-show_toc_level nav section-nav flex-column">
-<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#assignite.linear_sum_assignment"><code class="docutils literal notranslate"><span class="pre">linear_sum_assignment()</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#assignite.qap"><code class="docutils literal notranslate"><span class="pre">qap()</span></code></a></li>
 </ul>
   </nav></div>
 
   <div class="sidebar-secondary-item">
 
   <div class="tocsection sourcelink">
-    <a href="../_sources/generated/assignite.linear_sum_assignment.rst.txt">
+    <a href="../_sources/generated/assignite.qap.rst.txt">
       <i class="fa-solid fa-file-lines"></i> Show Source
     </a>
   </div>

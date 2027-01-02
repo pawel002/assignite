@@ -1,0 +1,6 @@
+﻿assignite.lap\_sparse
+=====================
+
+.. currentmodule:: assignite
+
+.. autofunction:: lap_sparse

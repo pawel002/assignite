@@ -38,7 +38,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../_static/documentation_options.js?v=000c92bf"></script>
+    <script src="../_static/documentation_options.js?v=e259d695"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -49,7 +49,7 @@
     <script>
         DOCUMENTATION_OPTIONS.theme_version = '0.25.0';
         DOCUMENTATION_OPTIONS.theme_switcher_json_url = 'https://pawel002.github.io/assignite/switcher.json';
-        DOCUMENTATION_OPTIONS.theme_switcher_version_match = '0.2.2';
+        DOCUMENTATION_OPTIONS.theme_switcher_version_match = '0.3.0';
         DOCUMENTATION_OPTIONS.show_version_warning_banner =
             true;
         </script>
@@ -57,11 +57,11 @@
     <link rel="index" title="Index" href="../genindex.html" />
     <link rel="search" title="Search" href="../search.html" />
     <link rel="next" title="Exact quadratic search" href="exact_search.html" />
-    <link rel="prev" title="Linear assignment" href="linear_assignment.html" />
+    <link rel="prev" title="Sparse linear assignment" href="sparse_assignment.html" />
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.2.2" />
+  <meta name="docsearch:version" content="0.3.0" />
   
     
     <script src="../_static/searchtools.js"></script>
@@ -405,6 +405,7 @@
   <p class="bd-links__title" role="heading" aria-level="1">Section Navigation</p>
   <div class="bd-toc-item navbar-nav"><ul class="current nav bd-sidenav">
 <li class="toctree-l1"><a class="reference internal" href="linear_assignment.html">Linear assignment</a></li>
+<li class="toctree-l1"><a class="reference internal" href="sparse_assignment.html">Sparse linear assignment</a></li>
 <li class="toctree-l1 current active"><a aria-current="page" class="current reference internal" href="#">Quadratic heuristics</a></li>
 <li class="toctree-l1"><a class="reference internal" href="exact_search.html">Exact quadratic search</a></li>
 <li class="toctree-l1"><a class="reference internal" href="vectorization.html">Vectorization and memory</a></li>
@@ -470,12 +471,96 @@
                   
   <section class="tex2jax_ignore mathjax_ignore" id="quadratic-heuristics">
 <h1>Quadratic heuristics<a class="headerlink" href="#quadratic-heuristics" title="Link to this heading">#</a></h1>
-<p>FAQ and the alternating algorithm reduce a quadratic problem to a sequence
-of linear ones. A local search over swaps then improves the result of the
-alternating algorithm, and prepares the starting solution of branch and
-bound. One matrix, the gradient, drives all three. Most of the
-optimizations on this page are about computing it less often or with less
-work.</p>
+<p>Two methods of <a class="reference internal" href="../generated/assignite.qap.html#assignite.qap" title="assignite.qap"><code class="xref py py-func docutils literal notranslate"><span class="pre">qap()</span></code></a> look for a good solution quickly: FAQ
+(<code class="docutils literal notranslate"><span class="pre">&quot;faq&quot;</span></code>) and the alternating algorithm (<code class="docutils literal notranslate"><span class="pre">&quot;aa&quot;</span></code>). Both reduce a quadratic problem to
+a sequence of linear ones. A local search over swaps then improves the result of the
+alternating algorithm, and prepares the starting solution of branch and bound. One
+matrix, the gradient, drives all three. Most of the optimizations on this page are
+about computing it less often or with less work.</p>
+<section id="where-the-speed-comes-from">
+<h2>Where the speed comes from<a class="headerlink" href="#where-the-speed-comes-from" title="Link to this heading">#</a></h2>
+<p>SciPy and assignite run the same FAQ algorithm. The table starts with SciPy and adds
+one technique at a time, so each row includes everything above it. It shows complete
+calls with 1000 nodes and 30 iterations, in milliseconds.</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>FAQ</p></th>
+<th class="head"><p>Uniform</p></th>
+<th class="head"><p>Layout</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>SciPy</p></td>
+<td><p>3,100</p></td>
+<td><p>8,300</p></td>
+</tr>
+<tr class="row-odd"><td><p>Same steps, with <code class="docutils literal notranslate"><span class="pre">lap</span></code> for the assignment problems</p></td>
+<td><p>1,030</p></td>
+<td><p>1,200</p></td>
+</tr>
+<tr class="row-even"><td><p>+ One gradient per iteration</p></td>
+<td><p>450</p></td>
+<td><p>540</p></td>
+</tr>
+<tr class="row-odd"><td><p>+ Low-rank updates</p></td>
+<td><p>320</p></td>
+<td><p>480</p></td>
+</tr>
+<tr class="row-even"><td><p>+ Warm starts</p></td>
+<td><p>200</p></td>
+<td><p>370</p></td>
+</tr>
+<tr class="row-odd"><td><p>+ First step by sorting</p></td>
+<td><p>210</p></td>
+<td><p>200</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>“Uniform” has independent uniform weights in both matrices. “Layout” has sparse
+flows in <span class="math notranslate nohighlight">\(A\)</span> and distances on a grid in <span class="math notranslate nohighlight">\(B\)</span>.</p>
+<ul class="simple">
+<li><p><strong><a class="reference internal" href="linear_assignment.html"><span class="std std-doc"><code class="docutils literal notranslate"><span class="pre">lap</span></code></span></a></strong> solves the assignment problem of each iteration.
+The gradients of a layout problem have a lot of structure, which takes SciPy’s
+solver much longer.</p></li>
+<li><p><strong><a class="reference internal" href="#faq-gradient">One gradient per iteration</a></strong> is enough, because the others follow
+from it. The textbook version computes six matrix products per iteration for the
+gradient and the step size.</p></li>
+<li><p><strong><a class="reference internal" href="#qap-gradient">Low-rank updates</a></strong> adjust a matrix product instead of computing it
+again, if only some nodes have moved.</p></li>
+<li><p><strong><a class="reference internal" href="#faq-warm-starts">Warm starts</a></strong> begin each assignment problem with the prices of
+the previous one.</p></li>
+<li><p><strong><a class="reference internal" href="#faq-first-step">Sorting</a></strong> replaces the first assignment problem. On the layout
+problem, <code class="docutils literal notranslate"><span class="pre">lap</span></code> would need 170 ms for it, and sorting takes 1 ms.</p></li>
+</ul>
+<p>The alternating algorithm uses the same techniques. Without the local search, the
+same two problems take:</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Alternating algorithm</p></th>
+<th class="head"><p>Uniform</p></th>
+<th class="head"><p>Layout</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>Full products, no warm starts</p></td>
+<td><p>590</p></td>
+<td><p>1,150</p></td>
+</tr>
+<tr class="row-odd"><td><p>+ Low-rank updates</p></td>
+<td><p>340</p></td>
+<td><p>810</p></td>
+</tr>
+<tr class="row-even"><td><p>+ Warm starts</p></td>
+<td><p>140</p></td>
+<td><p>220</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>The <a class="reference internal" href="#qap-local-search">local search</a> adds 250 and 370 ms. It gets the gains of all
+swaps from the gradient. For 1000 nodes, that takes 12 ms instead of 1.1 s.</p>
+</section>
 <section id="qap-notation">
 <span id="notation"></span><h2>Notation<a class="headerlink" href="#qap-notation" title="Link to this heading">#</a></h2>
 <p>A permutation <span class="math notranslate nohighlight">\(p\)</span> is written as a matrix <span class="math notranslate nohighlight">\(P\)</span> with <span class="math notranslate nohighlight">\(P_{i\,p(i)} = 1\)</span> and
@@ -493,8 +578,8 @@ and <span class="math notranslate nohighlight">\(L\)</span>, so the rest of the 
 <p>The entry <span class="math notranslate nohighlight">\(G_{iv}\)</span> is the first-order cost of putting value <span class="math notranslate nohighlight">\(v\)</span> at position
 <span class="math notranslate nohighlight">\(i\)</span> while everything else stays in place.</p>
 </section>
-<section id="the-gradient-at-a-permutation">
-<h2>The gradient at a permutation<a class="headerlink" href="#the-gradient-at-a-permutation" title="Link to this heading">#</a></h2>
+<section id="qap-gradient">
+<span id="the-gradient-at-a-permutation"></span><h2>The gradient at a permutation<a class="headerlink" href="#qap-gradient" title="Link to this heading">#</a></h2>
 <p>For a general <span class="math notranslate nohighlight">\(P\)</span> the gradient takes four matrix products. For a permutation
 matrix <span class="math notranslate nohighlight">\(Q\)</span> it takes two, because multiplying by <span class="math notranslate nohighlight">\(Q\)</span> only reorders rows. The
 product <span class="math notranslate nohighlight">\(A Q B^T\)</span> is <code class="docutils literal notranslate"><span class="pre">A</span> <span class="pre">&#64;</span> <span class="pre">B.T[q]</span></code>. If <span class="math notranslate nohighlight">\(A\)</span> and <span class="math notranslate nohighlight">\(B\)</span> are both symmetric, the
@@ -535,8 +620,8 @@ linear assignment problem,</p></li>
 <li><p>moves <span class="math notranslate nohighlight">\(P\)</span> there.</p></li>
 </ol>
 <p>At the end, another linear assignment problem turns <span class="math notranslate nohighlight">\(P\)</span> into a permutation.</p>
-<section id="one-gradient-per-iteration">
-<h3>One gradient per iteration<a class="headerlink" href="#one-gradient-per-iteration" title="Link to this heading">#</a></h3>
+<section id="faq-gradient">
+<span id="one-gradient-per-iteration"></span><h3>One gradient per iteration<a class="headerlink" href="#faq-gradient" title="Link to this heading">#</a></h3>
 <p><span class="math notranslate nohighlight">\(P\)</span> is dense, so computing <span class="math notranslate nohighlight">\(G(P)\)</span> directly takes four full products. From the
 second iteration on this is never necessary. The new point is <span class="math notranslate nohighlight">\(\alpha P +
 (1 - \alpha) Q\)</span>, and since <span class="math notranslate nohighlight">\(G\)</span> is linear up to a constant,</p>
@@ -557,8 +642,8 @@ upwards and this point lies in range. Otherwise it is at one of the ends.
 The kernel <code class="docutils literal notranslate"><span class="pre">faq_step</span></code> computes the inner products in one pass over the
 matrices and updates <span class="math notranslate nohighlight">\(P\)</span> and the gradient in a second one.</p>
 </section>
-<section id="the-first-step-is-a-sort">
-<h3>The first step is a sort<a class="headerlink" href="#the-first-step-is-a-sort" title="Link to this heading">#</a></h3>
+<section id="faq-first-step">
+<span id="the-first-step-is-a-sort"></span><h3>The first step is a sort<a class="headerlink" href="#faq-first-step" title="Link to this heading">#</a></h3>
 <p>By default, FAQ starts from the barycenter, where every entry of <span class="math notranslate nohighlight">\(P\)</span> is
 <span class="math notranslate nohighlight">\(1/n\)</span>. The gradient there depends only on row and column sums. If <span class="math notranslate nohighlight">\(r_A, c_A\)</span>
 are the row and column sums of <span class="math notranslate nohighlight">\(A\)</span>, and <span class="math notranslate nohighlight">\(r_B, c_B\)</span> those of <span class="math notranslate nohighlight">\(B\)</span>,</p>
@@ -573,8 +658,8 @@ the first linear assignment problem, from 64 nodes on and without fixed
 pairs. The sorted order also yields column prices, which give the second
 problem a warm start.</p>
 </section>
-<section id="warm-starts">
-<h3>Warm starts<a class="headerlink" href="#warm-starts" title="Link to this heading">#</a></h3>
+<section id="faq-warm-starts">
+<span id="warm-starts"></span><h3>Warm starts<a class="headerlink" href="#faq-warm-starts" title="Link to this heading">#</a></h3>
 <p>The gradient changes less from one iteration to the next as FAQ converges.
 Each linear assignment problem therefore starts from the prices and the
 assignment of the previous one. The page on the linear solver
@@ -587,9 +672,8 @@ permutation <span class="math notranslate nohighlight">\(Q\)</span> and the fina
 </section>
 <section id="where-the-time-goes">
 <h3>Where the time goes<a class="headerlink" href="#where-the-time-goes" title="Link to this heading">#</a></h3>
-<p>The table shows the default 30 iterations on 1000 nodes. “Uniform” has
-independent uniform weights in both matrices. “Layout” has sparse flows in
-<span class="math notranslate nohighlight">\(A\)</span> and distances on a grid in <span class="math notranslate nohighlight">\(B\)</span>.</p>
+<p>The table shows what remains to be done, for the default 30 iterations on the two
+problems from above.</p>
 <div class="pst-scrollable-table-container"><table class="table">
 <thead>
 <tr class="row-odd"><th class="head"><p>Problem</p></th>
@@ -769,12 +853,12 @@ matching. <em>PLoS ONE</em> 10(4), e0121002, 2015.
                   
 <div class="prev-next-area">
     <a class="left-prev"
-       href="linear_assignment.html"
+       href="sparse_assignment.html"
        title="previous page">
       <i class="fa-solid fa-angle-left"></i>
       <div class="prev-next-info">
         <p class="prev-next-subtitle">previous</p>
-        <p class="prev-next-title">Linear assignment</p>
+        <p class="prev-next-title">Sparse linear assignment</p>
       </div>
     </a>
     <a class="right-next"
@@ -805,12 +889,13 @@ matching. <em>PLoS ONE</em> 10(4), e0121002, 2015.
   </div>
   <nav id="pst-page-toc-nav" class="page-toc" aria-labelledby="pst-page-navigation-heading-2">
     <ul class="pst-show_toc_level nav section-nav flex-column">
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#where-the-speed-comes-from">Where the speed comes from</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#qap-notation">Notation</a></li>
-<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#the-gradient-at-a-permutation">The gradient at a permutation</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#qap-gradient">The gradient at a permutation</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#faq">FAQ</a><ul class="nav section-nav flex-column">
-<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#one-gradient-per-iteration">One gradient per iteration</a></li>
-<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#the-first-step-is-a-sort">The first step is a sort</a></li>
-<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#warm-starts">Warm starts</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#faq-gradient">One gradient per iteration</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#faq-first-step">The first step is a sort</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#faq-warm-starts">Warm starts</a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#the-last-step">The last step</a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#where-the-time-goes">Where the time goes</a></li>
 </ul>

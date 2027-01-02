@@ -1,6 +1,0 @@
-﻿assignite.linear\_sum\_assignment
-=================================
-
-.. currentmodule:: assignite
-
-.. autofunction:: linear_sum_assignment

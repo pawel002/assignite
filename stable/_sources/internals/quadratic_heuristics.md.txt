@@ -1,11 +1,54 @@
 # Quadratic heuristics
 
-FAQ and the alternating algorithm reduce a quadratic problem to a sequence
-of linear ones. A local search over swaps then improves the result of the
-alternating algorithm, and prepares the starting solution of branch and
-bound. One matrix, the gradient, drives all three. Most of the
-optimizations on this page are about computing it less often or with less
-work.
+Two methods of {func}`~assignite.qap` look for a good solution quickly: FAQ
+(`"faq"`) and the alternating algorithm (`"aa"`). Both reduce a quadratic problem to
+a sequence of linear ones. A local search over swaps then improves the result of the
+alternating algorithm, and prepares the starting solution of branch and bound. One
+matrix, the gradient, drives all three. Most of the optimizations on this page are
+about computing it less often or with less work.
+
+## Where the speed comes from
+
+SciPy and assignite run the same FAQ algorithm. The table starts with SciPy and adds
+one technique at a time, so each row includes everything above it. It shows complete
+calls with 1000 nodes and 30 iterations, in milliseconds.
+
+| FAQ | Uniform | Layout |
+|---|---|---|
+| SciPy | 3,100 | 8,300 |
+| Same steps, with `lap` for the assignment problems | 1,030 | 1,200 |
+| + One gradient per iteration | 450 | 540 |
+| + Low-rank updates | 320 | 480 |
+| + Warm starts | 200 | 370 |
+| + First step by sorting | 210 | 200 |
+
+"Uniform" has independent uniform weights in both matrices. "Layout" has sparse
+flows in $A$ and distances on a grid in $B$.
+
+- **[`lap`](linear_assignment.md)** solves the assignment problem of each iteration.
+  The gradients of a layout problem have a lot of structure, which takes SciPy's
+  solver much longer.
+- **[One gradient per iteration](#faq-gradient)** is enough, because the others follow
+  from it. The textbook version computes six matrix products per iteration for the
+  gradient and the step size.
+- **[Low-rank updates](#qap-gradient)** adjust a matrix product instead of computing it
+  again, if only some nodes have moved.
+- **[Warm starts](#faq-warm-starts)** begin each assignment problem with the prices of
+  the previous one.
+- **[Sorting](#faq-first-step)** replaces the first assignment problem. On the layout
+  problem, `lap` would need 170 ms for it, and sorting takes 1 ms.
+
+The alternating algorithm uses the same techniques. Without the local search, the
+same two problems take:
+
+| Alternating algorithm | Uniform | Layout |
+|---|---|---|
+| Full products, no warm starts | 590 | 1,150 |
+| + Low-rank updates | 340 | 810 |
+| + Warm starts | 140 | 220 |
+
+The [local search](#qap-local-search) adds 250 and 370 ms. It gets the gains of all
+swaps from the gradient. For 1000 nodes, that takes 12 ms instead of 1.1 s.
 
 (qap-notation)=
 ## Notation
@@ -32,6 +75,7 @@ $$
 The entry $G_{iv}$ is the first-order cost of putting value $v$ at position
 $i$ while everything else stays in place.
 
+(qap-gradient)=
 ## The gradient at a permutation
 
 For a general $P$ the gradient takes four matrix products. For a permutation
@@ -65,6 +109,7 @@ runs the Frank-Wolfe method. Each iteration
 
 At the end, another linear assignment problem turns $P$ into a permutation.
 
+(faq-gradient)=
 ### One gradient per iteration
 
 $P$ is dense, so computing $G(P)$ directly takes four full products. From the
@@ -94,6 +139,7 @@ upwards and this point lies in range. Otherwise it is at one of the ends.
 The kernel `faq_step` computes the inner products in one pass over the
 matrices and updates $P$ and the gradient in a second one.
 
+(faq-first-step)=
 ### The first step is a sort
 
 By default, FAQ starts from the barycenter, where every entry of $P$ is
@@ -113,6 +159,7 @@ the first linear assignment problem, from 64 nodes on and without fixed
 pairs. The sorted order also yields column prices, which give the second
 problem a warm start.
 
+(faq-warm-starts)=
 ### Warm starts
 
 The gradient changes less from one iteration to the next as FAQ converges.
@@ -127,9 +174,8 @@ permutation $Q$ and the final assignment problem is skipped.
 
 ### Where the time goes
 
-The table shows the default 30 iterations on 1000 nodes. "Uniform" has
-independent uniform weights in both matrices. "Layout" has sparse flows in
-$A$ and distances on a grid in $B$.
+The table shows what remains to be done, for the default 30 iterations on the two
+problems from above.
 
 | Problem | Total | Gradient | Assignment problems | Line search and update | Full products | Low-rank updates |
 |---|---|---|---|---|---|---|

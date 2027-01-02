@@ -38,7 +38,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../_static/documentation_options.js?v=000c92bf"></script>
+    <script src="../_static/documentation_options.js?v=e259d695"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -47,7 +47,7 @@
     <script>
         DOCUMENTATION_OPTIONS.theme_version = '0.25.0';
         DOCUMENTATION_OPTIONS.theme_switcher_json_url = 'https://pawel002.github.io/assignite/switcher.json';
-        DOCUMENTATION_OPTIONS.theme_switcher_version_match = '0.2.2';
+        DOCUMENTATION_OPTIONS.theme_switcher_version_match = '0.3.0';
         DOCUMENTATION_OPTIONS.show_version_warning_banner =
             true;
         </script>
@@ -55,11 +55,11 @@
     <link rel="index" title="Index" href="../genindex.html" />
     <link rel="search" title="Search" href="../search.html" />
     <link rel="next" title="Linear assignment" href="linear_assignment.html" />
-    <link rel="prev" title="Quadratic assignment" href="../user_guide/quadratic_assignment.html" />
+    <link rel="prev" title="qap: quadratic assignment" href="../user_guide/quadratic_assignment.html" />
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.2.2" />
+  <meta name="docsearch:version" content="0.3.0" />
   
     
     <script src="../_static/searchtools.js"></script>
@@ -403,6 +403,7 @@
   <p class="bd-links__title" role="heading" aria-level="1">Section Navigation</p>
   <div class="bd-toc-item navbar-nav"><ul class="nav bd-sidenav">
 <li class="toctree-l1"><a class="reference internal" href="linear_assignment.html">Linear assignment</a></li>
+<li class="toctree-l1"><a class="reference internal" href="sparse_assignment.html">Sparse linear assignment</a></li>
 <li class="toctree-l1"><a class="reference internal" href="quadratic_heuristics.html">Quadratic heuristics</a></li>
 <li class="toctree-l1"><a class="reference internal" href="exact_search.html">Exact quadratic search</a></li>
 <li class="toctree-l1"><a class="reference internal" href="vectorization.html">Vectorization and memory</a></li>
@@ -465,10 +466,10 @@
                   
   <section class="tex2jax_ignore mathjax_ignore" id="inside-the-solvers">
 <h1>Inside the solvers<a class="headerlink" href="#inside-the-solvers" title="Link to this heading">#</a></h1>
-<p>This section explains how the solvers work and why they are written the way
-they are. Nothing here is needed to use the package. It is meant for readers
-who want to understand the algorithms, check their correctness or change the
-code. The <a class="reference internal" href="../user_guide/index.html"><span class="std std-doc">user guide</span></a> covers everything else.</p>
+<p>This section explains how the solvers work and where their speed comes from.
+Nothing here is needed to use the package. It is meant for readers who want to
+understand the algorithms, check their correctness or change the code. The
+<a class="reference internal" href="../user_guide/index.html"><span class="std std-doc">user guide</span></a> covers everything else.</p>
 <div class="pst-scrollable-table-container"><table class="table">
 <thead>
 <tr class="row-odd"><th class="head"><p>Page</p></th>
@@ -478,18 +479,22 @@ code. The <a class="reference internal" href="../user_guide/index.html"><span cl
 </thead>
 <tbody>
 <tr class="row-even"><td><p><a class="reference internal" href="linear_assignment.html"><span class="std std-doc">Linear assignment</span></a></p></td>
-<td><p>Prices, reductions, shortest paths, shortlists, small problems, warm starts</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">lap</span></code>: prices, reductions, shortest paths, shortlists, small problems, warm starts</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">assignite/_core/lap.h</span></code>, <code class="docutils literal notranslate"><span class="pre">assignite/_core/small_lap.h</span></code></p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="quadratic_heuristics.html"><span class="std std-doc">Quadratic heuristics</span></a></p></td>
-<td><p>FAQ, the alternating algorithm, swap-based local search</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="sparse_assignment.html"><span class="std std-doc">Sparse linear assignment</span></a></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">lap_sparse</span></code>: searching with a heap, bidding, shortlists for long rows</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">assignite/_core/lap_sparse.h</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="quadratic_heuristics.html"><span class="std std-doc">Quadratic heuristics</span></a></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">qap</span></code> with <code class="docutils literal notranslate"><span class="pre">&quot;faq&quot;</span></code> and <code class="docutils literal notranslate"><span class="pre">&quot;aa&quot;</span></code>: gradients, warm starts, swap-based local search</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">assignite/_qap.py</span></code>, <code class="docutils literal notranslate"><span class="pre">assignite/_core/qap.h</span></code></p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="exact_search.html"><span class="std std-doc">Exact quadratic search</span></a></p></td>
-<td><p>Brute force, branch and bound, bounds, symmetry</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="exact_search.html"><span class="std std-doc">Exact quadratic search</span></a></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">qap</span></code> with <code class="docutils literal notranslate"><span class="pre">&quot;bf&quot;</span></code> and <code class="docutils literal notranslate"><span class="pre">&quot;bb&quot;</span></code>: brute force, branch and bound, bounds, symmetry</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">assignite/_core/qap.h</span></code></p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="vectorization.html"><span class="std std-doc">Vectorization and memory</span></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="vectorization.html"><span class="std std-doc">Vectorization and memory</span></a></p></td>
 <td><p>SIMD packs, sentinels, cache behavior, rounding, threads</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">assignite/_core/simd.h</span></code></p></td>
 </tr>
@@ -498,15 +503,60 @@ code. The <a class="reference internal" href="../user_guide/index.html"><span cl
 </div>
 <div class="toctree-wrapper compound">
 </div>
+<section id="where-the-speed-comes-from">
+<h2>Where the speed comes from<a class="headerlink" href="#where-the-speed-comes-from" title="Link to this heading">#</a></h2>
+<p>The solvers start from well-known algorithms. Most of their speed comes from
+proving that a piece of work is unnecessary and then skipping it. The rest comes
+from doing the remaining work with SIMD instructions and few cache misses.</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Function</p></th>
+<th class="head"><p>Starting point</p></th>
+<th class="head"><p>What makes it faster</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">lap</span></code></p></td>
+<td><p>Jonker-Volgenant</p></td>
+<td><p><a class="reference internal" href="linear_assignment.html#lap-shortlists"><span class="std std-ref">Shortlists</span></a> let a search read a small part of each row: up to 7× on large matrices. <a class="reference internal" href="linear_assignment.html#lap-bidding"><span class="std std-ref">Bidding</span></a> finds good prices for structured costs: 2× to 15×. <a class="reference internal" href="vectorization.html"><span class="std std-doc">SIMD</span></a> adds 1.4× to 1.8×.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">lap_sparse</span></code></p></td>
+<td><p>Jonker-Volgenant</p></td>
+<td><p><a class="reference internal" href="sparse_assignment.html#sparse-bidding"><span class="std std-ref">Bidding</span></a> saves long searches: 2× with 1,000 rows, 20× with 100,000. <a class="reference internal" href="sparse_assignment.html#sparse-shortlists"><span class="std std-ref">Shortlists</span></a> help rows with hundreds of entries: 3×.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">qap</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;faq&quot;</span></code></p></td>
+<td><p>Frank-Wolfe</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">lap</span></code> solves the assignment problems: 3× to 7×. <a class="reference internal" href="quadratic_heuristics.html#faq-gradient"><span class="std std-ref">One gradient per iteration</span></a> saves matrix products: 2×. <a class="reference internal" href="quadratic_heuristics.html#qap-gradient"><span class="std std-ref">Low-rank updates</span></a>, <a class="reference internal" href="quadratic_heuristics.html#faq-warm-starts"><span class="std std-ref">warm starts</span></a> and <a class="reference internal" href="quadratic_heuristics.html#faq-first-step"><span class="std std-ref">a sort</span></a> add another 2× to 3×.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">qap</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;aa&quot;</span></code></p></td>
+<td><p>Alternating minimization</p></td>
+<td><p>Low-rank updates and warm starts: 4× to 5×. The <a class="reference internal" href="quadratic_heuristics.html#qap-local-search"><span class="std std-ref">local search</span></a> gets the gains of all swaps from one gradient: 90× for 1,000 nodes.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">qap</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;bf&quot;</span></code></p></td>
+<td><p>Enumeration</p></td>
+<td><p><a class="reference internal" href="exact_search.html#bf-tree"><span class="std std-ref">Shared partial sums</span></a> and <a class="reference internal" href="exact_search.html#bf-table"><span class="std std-ref">a table for the last four positions</span></a>: 37×.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">qap</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;bb&quot;</span></code></p></td>
+<td><p>Gilmore-Lawler bound</p></td>
+<td><p><a class="reference internal" href="exact_search.html#bb-symmetry"><span class="std std-ref">Symmetry</span></a>: 8× on a grid. <a class="reference internal" href="exact_search.html#bb-inherited"><span class="std std-ref">Inherited bounds</span></a>: 1.3× to 1.8×. <a class="reference internal" href="exact_search.html#bb-early-stop"><span class="std std-ref">An early stop</span></a>: 1.1× to 1.2×.</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>Every solver page has a section with this title. It shows what each technique
+contributes, usually as a table that starts with the textbook algorithm and adds
+one technique at a time.</p>
+</section>
 <section id="how-the-code-is-organized">
 <h2>How the code is organized<a class="headerlink" href="#how-the-code-is-organized" title="Link to this heading">#</a></h2>
 <p>A call passes through three layers.</p>
 <ol class="arabic simple">
-<li><p><strong>Python</strong> (<code class="docutils literal notranslate"><span class="pre">_lap.py</span></code>, <code class="docutils literal notranslate"><span class="pre">_qap.py</span></code>) holds the public functions. For quadratic
-problems it validates the input, builds the result and drives FAQ and the
-alternating algorithm. Their time goes into matrix products and linear
-assignment problems, so a Python loop around those costs next to nothing,
-and NumPy’s BLAS does the products.</p></li>
+<li><p><strong>Python</strong> (<code class="docutils literal notranslate"><span class="pre">_lap.py</span></code>, <code class="docutils literal notranslate"><span class="pre">_qap.py</span></code>) holds the public functions <code class="docutils literal notranslate"><span class="pre">lap</span></code>,
+<code class="docutils literal notranslate"><span class="pre">lap_sparse</span></code> and <code class="docutils literal notranslate"><span class="pre">qap</span></code>. For quadratic problems it validates the input, builds
+the result and drives FAQ and the alternating algorithm. Their time goes into
+matrix products and linear assignment problems, so a Python loop around those
+costs next to nothing, and NumPy’s BLAS does the products. For sparse problems
+it picks the row or column format, so that the kernel always assigns every row.</p></li>
 <li><p><strong>Bindings</strong> (<code class="docutils literal notranslate"><span class="pre">_lap_cpp.cpp</span></code>, <code class="docutils literal notranslate"><span class="pre">_qap_cpp.cpp</span></code>) pass pointers to the C++
 kernels and release the GIL while they run, except for tiny linear
 problems. The linear binding also converts its input to a contiguous
@@ -514,7 +564,7 @@ problems. The linear binding also converts its input to a contiguous
 solving a tiny problem.</p></li>
 <li><p><strong>Kernels</strong> (<code class="docutils literal notranslate"><span class="pre">_core/*.h</span></code>) are header-only C++17 without dependencies.
 They hold every loop that is too fine-grained for Python: the linear
-assignment solver, the tree searches and the local search.</p></li>
+assignment solvers, the tree searches and the local search.</p></li>
 </ol>
 </section>
 <section id="recurring-ideas">
@@ -548,47 +598,57 @@ why each of these proofs holds.</p>
 </tr>
 </thead>
 <tbody>
-<tr class="row-even"><td><p>Linear, 10 × 10, uniform costs</p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">lap</span></code>, 10 × 10, uniform costs</p></td>
 <td><p>0.56 µs</p></td>
 <td><p>1.5 µs</p></td>
 <td><p>2.7</p></td>
 </tr>
-<tr class="row-odd"><td><p>Linear, 1024 × 1024, uniform costs</p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">lap</span></code>, 1024 × 1024, uniform costs</p></td>
 <td><p>1.4 ms</p></td>
 <td><p>23 ms</p></td>
 <td><p>16</p></td>
 </tr>
-<tr class="row-even"><td><p>Linear, 4096 × 4096, uniform costs</p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">lap</span></code>, 4096 × 4096, uniform costs</p></td>
 <td><p>22 ms</p></td>
 <td><p>646 ms</p></td>
 <td><p>29</p></td>
 </tr>
-<tr class="row-odd"><td><p>Linear, 1024 × 1024, squared distances in the plane</p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">lap</span></code>, 1024 × 1024, squared distances in the plane</p></td>
 <td><p>6.2 ms</p></td>
 <td><p>40 ms</p></td>
 <td><p>6</p></td>
 </tr>
-<tr class="row-even"><td><p>Linear, 1024 × 1024, uniform costs with row and column offsets</p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">lap</span></code>, 1024 × 1024, uniform costs with row and column offsets</p></td>
 <td><p>5.8 ms</p></td>
 <td><p>298 ms</p></td>
 <td><p>51</p></td>
 </tr>
-<tr class="row-odd"><td><p>Linear, 100 × 10000, uniform costs</p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">lap</span></code>, 100 × 10000, uniform costs</p></td>
 <td><p>0.20 ms</p></td>
 <td><p>1.7 ms</p></td>
 <td><p>8</p></td>
 </tr>
-<tr class="row-even"><td><p>Linear, 2000 × 1000, uniform costs</p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">lap</span></code>, 2000 × 1000, uniform costs</p></td>
 <td><p>1.5 ms</p></td>
 <td><p>8.4 ms</p></td>
 <td><p>5</p></td>
 </tr>
-<tr class="row-odd"><td><p>FAQ, 100 nodes, uniform weights</p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">lap_sparse</span></code>, 1000 × 1000, 10 random entries per row</p></td>
+<td><p>0.18 ms</p></td>
+<td><p>1.1 ms</p></td>
+<td><p>6</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">lap_sparse</span></code>, 10000 × 10000, 10 random entries per row</p></td>
+<td><p>4.0 ms</p></td>
+<td><p>83 ms</p></td>
+<td><p>21</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">qap</span></code> with FAQ, 100 nodes, uniform weights</p></td>
 <td><p>1.1 ms</p></td>
 <td><p>8.7 ms</p></td>
 <td><p>8</p></td>
 </tr>
-<tr class="row-even"><td><p>FAQ, 1000 nodes, uniform weights</p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">qap</span></code> with FAQ, 1000 nodes, uniform weights</p></td>
 <td><p>0.20 s</p></td>
 <td><p>3.2 s</p></td>
 <td><p>16</p></td>
@@ -602,9 +662,8 @@ why each of these proofs holds.</p>
 <p>Unless they name another machine, measurements in this section come from an
 Apple M4 with Clang 21 and NumPy built on Accelerate, in December 2026. Unless
 a page says otherwise, timings of single techniques measure the C++ kernel on
-one thread. To see
-what a technique contributes, it was switched off in a copy of the source
-and everything else was left in place.</p>
+one thread. To see what a technique contributes, it was switched off in a copy
+of the source and everything else was left in place.</p>
 <p>Read the numbers as proportions. Absolute times, and to some extent the
 ratios, depend on the processor, the compiler and the data. The
 <a class="reference internal" href="../benchmarks.html"><span class="std std-doc">community benchmarks</span></a> show results from other machines.</p>
@@ -627,7 +686,7 @@ ratios, depend on the processor, the compiler and the data. The
       <i class="fa-solid fa-angle-left"></i>
       <div class="prev-next-info">
         <p class="prev-next-subtitle">previous</p>
-        <p class="prev-next-title">Quadratic assignment</p>
+        <p class="prev-next-title"><code class="docutils literal notranslate"><span class="pre">qap</span></code>: quadratic assignment</p>
       </div>
     </a>
     <a class="right-next"
@@ -658,6 +717,7 @@ ratios, depend on the processor, the compiler and the data. The
   </div>
   <nav id="pst-page-toc-nav" class="page-toc" aria-labelledby="pst-page-navigation-heading-2">
     <ul class="pst-show_toc_level nav section-nav flex-column">
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#where-the-speed-comes-from">Where the speed comes from</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#how-the-code-is-organized">How the code is organized</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#recurring-ideas">Recurring ideas</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#what-it-adds-up-to">What it adds up to</a></li>

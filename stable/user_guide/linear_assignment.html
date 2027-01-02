@@ -7,7 +7,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>Linear assignment &#8212; assignite</title>
+    <title>lap: linear assignment &#8212; assignite</title>
   
   
   
@@ -38,7 +38,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../_static/documentation_options.js?v=000c92bf"></script>
+    <script src="../_static/documentation_options.js?v=e259d695"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -49,19 +49,19 @@
     <script>
         DOCUMENTATION_OPTIONS.theme_version = '0.25.0';
         DOCUMENTATION_OPTIONS.theme_switcher_json_url = 'https://pawel002.github.io/assignite/switcher.json';
-        DOCUMENTATION_OPTIONS.theme_switcher_version_match = '0.2.2';
+        DOCUMENTATION_OPTIONS.theme_switcher_version_match = '0.3.0';
         DOCUMENTATION_OPTIONS.show_version_warning_banner =
             true;
         </script>
     <script>DOCUMENTATION_OPTIONS.search_as_you_type = false;</script>
     <link rel="index" title="Index" href="../genindex.html" />
     <link rel="search" title="Search" href="../search.html" />
-    <link rel="next" title="Quadratic assignment" href="quadratic_assignment.html" />
+    <link rel="next" title="lap_sparse: sparse linear assignment" href="sparse_assignment.html" />
     <link rel="prev" title="User guide" href="index.html" />
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.2.2" />
+  <meta name="docsearch:version" content="0.3.0" />
   
     
     <script src="../_static/searchtools.js"></script>
@@ -404,8 +404,9 @@
      aria-label="Section Navigation">
   <p class="bd-links__title" role="heading" aria-level="1">Section Navigation</p>
   <div class="bd-toc-item navbar-nav"><ul class="current nav bd-sidenav">
-<li class="toctree-l1 current active"><a aria-current="page" class="current reference internal" href="#">Linear assignment</a></li>
-<li class="toctree-l1"><a class="reference internal" href="quadratic_assignment.html">Quadratic assignment</a></li>
+<li class="toctree-l1 current active"><a aria-current="page" class="current reference internal" href="#"><code class="docutils literal notranslate"><span class="pre">lap</span></code>: linear assignment</a></li>
+<li class="toctree-l1"><a class="reference internal" href="sparse_assignment.html"><code class="docutils literal notranslate"><span class="pre">lap_sparse</span></code>: sparse linear assignment</a></li>
+<li class="toctree-l1"><a class="reference internal" href="quadratic_assignment.html"><code class="docutils literal notranslate"><span class="pre">qap</span></code>: quadratic assignment</a></li>
 </ul>
 </div>
 </nav></div>
@@ -449,7 +450,7 @@
     
     <li class="breadcrumb-item"><a href="index.html" class="nav-link">User guide</a></li>
     
-    <li class="breadcrumb-item active" aria-current="page"><span class="ellipsis">Linear assignment</span></li>
+    <li class="breadcrumb-item active" aria-current="page"><span class="ellipsis"><code class="docutils literal notranslate"><span class="pre">lap</span></code>: linear assignment</span></li>
   </ul>
 </nav>
 </div>
@@ -466,18 +467,18 @@
 <div id="searchbox"></div>
                 <article class="bd-article">
                   
-  <section class="tex2jax_ignore mathjax_ignore" id="linear-assignment">
-<h1>Linear assignment<a class="headerlink" href="#linear-assignment" title="Link to this heading">#</a></h1>
-<p>Given an <span class="math notranslate nohighlight">\(m \times n\)</span> cost matrix, <a class="reference internal" href="../generated/assignite.linear_sum_assignment.html#assignite.linear_sum_assignment" title="assignite.linear_sum_assignment"><code class="xref py py-func docutils literal notranslate"><span class="pre">linear_sum_assignment()</span></code></a>
-selects <span class="math notranslate nohighlight">\(\min(m,n)\)</span> pairs with minimum total cost. Each row and column
-appears at most once. The function accepts the same arguments as
+  <section class="tex2jax_ignore mathjax_ignore" id="lap-linear-assignment">
+<h1><code class="docutils literal notranslate"><span class="pre">lap</span></code>: linear assignment<a class="headerlink" href="#lap-linear-assignment" title="Link to this heading">#</a></h1>
+<p>Given an <span class="math notranslate nohighlight">\(m \times n\)</span> cost matrix, <a class="reference internal" href="../generated/assignite.lap.html#assignite.lap" title="assignite.lap"><code class="xref py py-func docutils literal notranslate"><span class="pre">lap()</span></code></a> selects
+<span class="math notranslate nohighlight">\(\min(m,n)\)</span> pairs with minimum total cost. Each row and column appears at
+most once. The function accepts the same arguments as
 <a class="reference external" href="https://docs.scipy.org/doc/scipy/reference/generated/scipy.optimize.linear_sum_assignment.html#scipy.optimize.linear_sum_assignment" title="(in SciPy v1.18.0)"><code class="xref py py-func docutils literal notranslate"><span class="pre">scipy.optimize.linear_sum_assignment()</span></code></a>. Ties and numerical precision
 can affect which pairs the solvers choose.</p>
 <div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">assignite</span><span class="w"> </span><span class="kn">import</span> <span class="n">linear_sum_assignment</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">assignite</span><span class="w"> </span><span class="kn">import</span> <span class="n">lap</span>
 
 <span class="n">cost</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([[</span><span class="mi">4</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">3</span><span class="p">],</span> <span class="p">[</span><span class="mi">2</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">5</span><span class="p">],</span> <span class="p">[</span><span class="mi">3</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="mi">2</span><span class="p">]])</span>
-<span class="n">rows</span><span class="p">,</span> <span class="n">cols</span> <span class="o">=</span> <span class="n">linear_sum_assignment</span><span class="p">(</span><span class="n">cost</span><span class="p">)</span>
+<span class="n">rows</span><span class="p">,</span> <span class="n">cols</span> <span class="o">=</span> <span class="n">lap</span><span class="p">(</span><span class="n">cost</span><span class="p">)</span>
 <span class="k">assert</span> <span class="n">cost</span><span class="p">[</span><span class="n">rows</span><span class="p">,</span> <span class="n">cols</span><span class="p">]</span><span class="o">.</span><span class="n">sum</span><span class="p">()</span> <span class="o">==</span> <span class="mi">5</span>
 </pre></div>
 </div>
@@ -487,14 +488,14 @@ can affect which pairs the solvers choose.</p>
 The pairs always come sorted by row. An entire column can be unavailable
 in a wide matrix if the remaining columns can cover every row.</p>
 <div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">cost</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([[</span><span class="mi">10</span><span class="p">,</span> <span class="mi">3</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">inf</span><span class="p">,</span> <span class="mi">2</span><span class="p">],</span> <span class="p">[</span><span class="mi">6</span><span class="p">,</span> <span class="mi">4</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">inf</span><span class="p">,</span> <span class="mi">8</span><span class="p">]])</span>
-<span class="n">rows</span><span class="p">,</span> <span class="n">cols</span> <span class="o">=</span> <span class="n">linear_sum_assignment</span><span class="p">(</span><span class="n">cost</span><span class="p">)</span>
+<span class="n">rows</span><span class="p">,</span> <span class="n">cols</span> <span class="o">=</span> <span class="n">lap</span><span class="p">(</span><span class="n">cost</span><span class="p">)</span>
 <span class="k">assert</span> <span class="n">rows</span><span class="o">.</span><span class="n">tolist</span><span class="p">()</span> <span class="o">==</span> <span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">]</span>
 <span class="k">assert</span> <span class="n">cols</span><span class="o">.</span><span class="n">tolist</span><span class="p">()</span> <span class="o">==</span> <span class="p">[</span><span class="mi">3</span><span class="p">,</span> <span class="mi">1</span><span class="p">]</span>
 </pre></div>
 </div>
 </section>
-<section id="forbidden-pairs-and-maximization">
-<h2>Forbidden pairs and maximization<a class="headerlink" href="#forbidden-pairs-and-maximization" title="Link to this heading">#</a></h2>
+<section id="forbidden-pairs">
+<span id="forbidden-pairs-and-maximization"></span><h2>Forbidden pairs and maximization<a class="headerlink" href="#forbidden-pairs" title="Link to this heading">#</a></h2>
 <div class="pst-scrollable-table-container"><table class="table">
 <thead>
 <tr class="row-odd"><th class="head"><p>Mode</p></th>
@@ -517,8 +518,10 @@ in a wide matrix if the remaining columns can cover every row.</p>
 <p>Invalid entries raise <code class="docutils literal notranslate"><span class="pre">ValueError</span></code>. The solver also raises <code class="docutils literal notranslate"><span class="pre">ValueError</span></code> if
 no matching covers the smaller side using only allowed pairs. For example,
 two required rows might both have access to just the same one column.</p>
+<p>If most pairs are forbidden, <a class="reference internal" href="sparse_assignment.html"><span class="std std-doc"><code class="docutils literal notranslate"><span class="pre">lap_sparse</span></code></span></a> is faster and
+needs less memory.</p>
 <div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">scores</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([[</span><span class="mi">1</span><span class="p">,</span> <span class="o">-</span><span class="n">np</span><span class="o">.</span><span class="n">inf</span><span class="p">],</span> <span class="p">[</span><span class="mi">3</span><span class="p">,</span> <span class="mi">2</span><span class="p">]])</span>
-<span class="n">rows</span><span class="p">,</span> <span class="n">cols</span> <span class="o">=</span> <span class="n">linear_sum_assignment</span><span class="p">(</span><span class="n">scores</span><span class="p">,</span> <span class="n">maximize</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+<span class="n">rows</span><span class="p">,</span> <span class="n">cols</span> <span class="o">=</span> <span class="n">lap</span><span class="p">(</span><span class="n">scores</span><span class="p">,</span> <span class="n">maximize</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
 <span class="k">assert</span> <span class="n">scores</span><span class="p">[</span><span class="n">rows</span><span class="p">,</span> <span class="n">cols</span><span class="p">]</span><span class="o">.</span><span class="n">sum</span><span class="p">()</span> <span class="o">==</span> <span class="mi">3</span>
 </pre></div>
 </div>
@@ -533,7 +536,7 @@ before solving. Increasing the precision of the final sum alone cannot
 change the selected pairs.</p>
 <div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">cost</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([[</span><span class="mi">2</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">3</span><span class="p">],</span> <span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="mf">1e9</span><span class="p">,</span> <span class="mf">1e9</span><span class="p">],</span> <span class="p">[</span><span class="o">-</span><span class="mf">1e9</span><span class="p">,</span> <span class="mf">1e9</span><span class="p">,</span> <span class="mi">2</span><span class="p">]],</span> <span class="n">dtype</span><span class="o">=</span><span class="n">np</span><span class="o">.</span><span class="n">float32</span><span class="p">)</span>
 <span class="n">wide_cost</span> <span class="o">=</span> <span class="n">cost</span><span class="o">.</span><span class="n">astype</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">float64</span><span class="p">)</span>
-<span class="n">rows</span><span class="p">,</span> <span class="n">cols</span> <span class="o">=</span> <span class="n">linear_sum_assignment</span><span class="p">(</span><span class="n">wide_cost</span><span class="p">)</span>
+<span class="n">rows</span><span class="p">,</span> <span class="n">cols</span> <span class="o">=</span> <span class="n">lap</span><span class="p">(</span><span class="n">wide_cost</span><span class="p">)</span>
 <span class="k">assert</span> <span class="n">wide_cost</span><span class="p">[</span><span class="n">rows</span><span class="p">,</span> <span class="n">cols</span><span class="p">]</span><span class="o">.</span><span class="n">sum</span><span class="p">()</span> <span class="o">==</span> <span class="mi">0</span>
 </pre></div>
 </div>
@@ -552,10 +555,10 @@ the solver reads the rest whenever the bound does not rule it out. This
 helps most on large matrices. When many columns cost nearly the same, the
 search falls back to full rows. Problems with up to 40 columns use a compact
 solver with very little setup. <a class="reference internal" href="../internals/linear_assignment.html"><span class="std std-doc">Inside the solvers</span></a>
-explains each step in depth.</p>
+explains each step in depth and measures how much it contributes.</p>
 <p>Performance depends on matrix shape, dtype, cost distribution and hardware. Run the
 <a class="reference external" href="https://github.com/pawel002/assignite/blob/main/CONTRIBUTING.md#community-benchmarks">community benchmarks</a>
-to compare assignite with SciPy and share your results.</p>
+to compare assignite with SciPy and lapx and share your results.</p>
 </section>
 </section>
 
@@ -579,11 +582,11 @@ to compare assignite with SciPy and share your results.</p>
       </div>
     </a>
     <a class="right-next"
-       href="quadratic_assignment.html"
+       href="sparse_assignment.html"
        title="next page">
       <div class="prev-next-info">
         <p class="prev-next-subtitle">next</p>
-        <p class="prev-next-title">Quadratic assignment</p>
+        <p class="prev-next-title"><code class="docutils literal notranslate"><span class="pre">lap_sparse</span></code>: sparse linear assignment</p>
       </div>
       <i class="fa-solid fa-angle-right"></i>
     </a>
@@ -607,7 +610,7 @@ to compare assignite with SciPy and share your results.</p>
   <nav id="pst-page-toc-nav" class="page-toc" aria-labelledby="pst-page-navigation-heading-2">
     <ul class="pst-show_toc_level nav section-nav flex-column">
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#rectangular-matrices">Rectangular matrices</a></li>
-<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#forbidden-pairs-and-maximization">Forbidden pairs and maximization</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#forbidden-pairs">Forbidden pairs and maximization</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#precision-and-ties">Precision and ties</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#performance">Performance</a></li>
 </ul>
