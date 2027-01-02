@@ -7,7 +7,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from urllib.request import urlopen
 
-from benchmarks._datasets import CACHE, LAP, QAPLIB, read_verified, verify
+from benchmarks._datasets import CACHE, FAMILIES, LAP, ORLIB, QAPLIB, read_verified, verify
 
 
 def fetch(source, filename, checksum):
@@ -28,6 +28,10 @@ def download(problem, name, spec):
         source = LAP["sources"][spec["source"]]
         filename = spec["file"]
         path = CACHE / "lap" / filename
+    elif problem == "lap_sparse":
+        source = ORLIB
+        filename = f"{name}.txt"
+        path = CACHE / "orlib" / filename
     else:
         source = QAPLIB
         filename = f"{name}/{name}.txt"
@@ -52,7 +56,7 @@ def download(problem, name, spec):
 
 def download_all(problem=None):
     failed = set()
-    for family, group in [("lap", LAP), ("qap", QAPLIB)]:
+    for family, group in FAMILIES.items():
         if problem and family != problem:
             continue
         for name, spec in group["instances"].items():
@@ -66,5 +70,5 @@ def download_all(problem=None):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--problem", choices=["lap", "qap"])
+    parser.add_argument("--problem", choices=list(FAMILIES))
     sys.exit(bool(download_all(parser.parse_args().problem)))

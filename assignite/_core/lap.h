@@ -1,4 +1,4 @@
-// Linear sum assignment solver.
+// Linear assignment solver for dense matrices.
 //
 // The algorithm follows Jonker and Volgenant (1987): a cheap initialization assigns most rows,
 // then each remaining row is assigned along a shortest augmenting path (Dijkstra on reduced
@@ -703,8 +703,8 @@ void copy_costs(const Cost* cost, int64_t num_rows, int64_t num_cols, bool trans
 // similar problems with the same `maximize`, passing the same buffer each time saves work.
 // `col_ind` must then hold the previous assignment (any permutation the first time).
 template <typename Cost>
-LapStatus solve_linear_sum_assignment(const Cost* cost, int64_t num_rows, int64_t num_cols, bool maximize,
-                                      int64_t* row_ind, int64_t* col_ind, Cost* prices = nullptr)
+LapStatus solve_lap(const Cost* cost, int64_t num_rows, int64_t num_cols, bool maximize, int64_t* row_ind,
+                    int64_t* col_ind, Cost* prices = nullptr)
 {
     if (num_rows == 0 || num_cols == 0) return LapStatus::ok;
     // Repeated solves come from the QAP methods, which have validated their inputs.

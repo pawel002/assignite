@@ -95,3 +95,33 @@ file = "cost_eps.csv.gz"
 size = 368
 optimum = 224.8899507294651
 data_sha256 = "1b691b1995f646d0742d5a00e3036dfa01aaa8f0e02854b63356196791826610"
+
+# OR-Library by J. E. Beasley: sparse assignment problems, optima in assignopt.txt.
+# https://people.brunel.ac.uk/~mastjjb/jeb/orlib/assigninfo.html
+# The revision belongs to the second source, a copy on GitHub.
+[orlib]
+revision = "a999465e40240c6ab783ed0f2d26ae5ef2c2adaf"
+sources = [
+    "https://people.brunel.ac.uk/~mastjjb/jeb/orlib/files",
+    "https://raw.githubusercontent.com/FWsantos/assignment_problem/{revision}/src/instances/LSAP/input",
+]
+
+[orlib.instances.assignp800]
+size = 800
+optimum = 2239
+data_sha256 = "af173589f5445a4a78c9bc2d39011d1c196b8e4592d74060a70c945d8ab9765b"
+
+[orlib.instances.assignp1500]
+size = 1500
+optimum = 5839
+data_sha256 = "12d67c8659f5673bf6e2b01d25a4be3676a9aa1a4b62714b7931f16ac1c784a7"
+
+[orlib.instances.assignp3000]
+size = 3000
+optimum = 18696
+data_sha256 = "d96c203967cf7b791b25e8dddba266214f2d1e7e8093299bd41f69be6a3d5c0f"
+
+[orlib.instances.assignp5000]
+size = 5000
+optimum = 48533
+data_sha256 = "dce3749f9b36420f04ddd6b7799ee3439c8c4dccc7dd4b9835a599b09bdb9296"

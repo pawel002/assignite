@@ -1,10 +1,46 @@
 # Linear assignment
 
-The solver follows Jonker and Volgenant (1987). It assigns most rows with
-cheap reductions, then assigns each remaining row along a shortest path.
-This page starts with the theory that makes the steps correct, then walks
-through them in the order they run.
+{func}`~assignite.lap` follows Jonker and Volgenant (1987). It assigns most
+rows with cheap reductions, then assigns each remaining row along a shortest
+path. This page first shows which ideas make the solver fast. It then explains
+the theory that makes the steps correct, and walks through them in the order
+they run.
 
+## Where the speed comes from
+
+SciPy assigns every row with a shortest path search. The table starts with the
+same algorithm in assignite's code and adds one technique at a time, so each row
+includes everything above it. Times are in milliseconds.
+
+| Solver | Uniform, 1024 rows | Uniform, 4096 rows | Distances, 1024 rows | Offsets, 1024 rows |
+|---|---|---|---|---|
+| SciPy | 20 | 720 | 41 | 300 |
+| Shortest paths only | 12 | 520 | 20 | 310 |
+| + Column and row reduction | 5.2 | 220 | 18 | 220 |
+| + SIMD | 3.0 | 160 | 11 | 130 |
+| + Shortlists | 1.1 | 24 | 11 | 110 |
+| + Bidding | 1.1 | 24 | 4.6 | 7.3 |
+
+"Distances" are squared distances between random points in the plane. "Offsets"
+are uniform costs plus a random constant per row and per column.
+
+- **[Column](#lap-column-reduction) and [row reduction](#lap-row-reduction)** come
+  from the original algorithm. They assign most rows without a search.
+- **[SIMD](vectorization.md)** instructions handle several columns at once.
+- **[Shortlists](#lap-shortlists)** are the largest gain on large matrices. A
+  search reads only the cheapest columns of a row. A lower bound for all others
+  tells when they can be ignored.
+- **[Bidding](#lap-bidding)** finds good prices when the costs have structure. The
+  reductions leave many rows unassigned there, and each of them needs a long
+  search.
+- **[A compact solver](#small-linear-problems)** handles problems with up to 40
+  columns, where the setup of all this would take longer than the solution.
+
+Different inputs need different techniques. Shortlists do little for distances,
+where many columns are almost equally close. Bidding is not used for uniform
+costs, because the reductions already leave few rows.
+
+(lap-prices)=
 ## Prices
 
 Take a square cost matrix $C$ with $n$ rows. The solver gives every column
@@ -46,8 +82,7 @@ preserve this as well. Tall matrices are transposed first.
 Problems with up to 40 columns take a [shorter route](#small-linear-problems).
 
 The next table shows how many of 1024 rows are still unassigned after each
-step. "Distances" are squared distances between random points in the plane.
-"Offsets" are uniform costs plus a random constant per row and per column.
+step.
 
 | Costs | After column reduction | After row reduction | Before the shortest paths |
 |---|---|---|---|
@@ -55,6 +90,34 @@ step. "Distances" are squared distances between random points in the plane.
 | Distances | 427 | 295 | 178 |
 | Offsets | 1007 | 823 | 189 |
 
+### An example
+
+The following matrix needs only the first two steps:
+
+$$
+C = \begin{pmatrix} 4 & 1 & 3 \\ 2 & 0 & 5 \\ 3 & 2 & 2 \end{pmatrix}
+$$
+
+| After | Prices $v$ | Row 1 | Row 2 | Row 3 |
+|---|---|---|---|---|
+| Column reduction | $(2, 0, 1)$ | unassigned | column 2 | column 3 |
+| Row reduction | $(1, -1, 1)$ | column 2 | column 1 | column 3 |
+
+1. **Column reduction** gives every column its smallest cost as a price, which is
+   $(2, 0, 2)$. Row 2 is the cheapest for columns 1 and 2 and keeps column 2. Row 3
+   gets column 3. Any other column would cost row 3 at least 1 more, so the price
+   of column 3 can fall by 1.
+2. **Row reduction** lets row 1 choose. Its reduced costs are $(2, 1, 2)$, so it
+   takes column 2 from row 2. The gap to its second choice is 1, and the price of
+   column 2 falls by that amount.
+3. Row 2 chooses again. Its reduced costs are now $(0, 1, 4)$. It takes column 1,
+   which is unassigned, and the price of this column also falls by 1.
+
+The assignment costs $1 + 2 + 2 = 5$. The prices prove that this is optimal. The
+smallest reduced costs of the rows are $u = (2, 1, 1)$, and $\sum_i u_i + \sum_j
+v_j = 4 + 1 = 5$ is a lower bound for every assignment.
+
+(lap-column-reduction)=
 ## Column reduction
 
 Each column gets the price $v_j = \min_i c_{ij}$ and is offered to the row
@@ -74,6 +137,7 @@ to all other rows.
 This step is limited to square matrices, because it gives non-zero prices to
 columns that a wide problem may leave unassigned.
 
+(lap-row-reduction)=
 ## Row reduction
 
 An unassigned row $i$ finds its smallest reduced cost $b_1$ in column $j$ and
@@ -105,6 +169,7 @@ On smooth costs, rows can keep undercutting each other by tiny amounts for a
 very long time. The step therefore has a budget: two passes, each with at
 most two row scans per unassigned row.
 
+(lap-bidding)=
 ## Bidding for structured costs
 
 On structured costs, column reduction can fail badly. If one row is cheaper
@@ -128,17 +193,29 @@ single forbidden or very expensive pair would dominate it.
 
 **Sorted problems.** If $c_{ij} = x_i y_j + r_i + s_j$, sorting rows by $x$
 and columns by $y$ in opposite orders gives an optimal assignment. When more
-than 80% of the rows are unassigned, the solver tests for this. Differences between two columns reveal the
-order of $x$, and differences between two rows reveal the order of $y$. It
-builds the sorted assignment, derives prices from neighboring pairs, and
-checks the optimality condition for every entry. If the check fails, nothing
-is lost but one pass over the matrix.
+than 80% of the rows are unassigned, the solver tests for this. Differences
+between two columns reveal the order of $x$, and differences between two rows
+reveal the order of $y$. It builds the sorted assignment, derives prices from
+neighboring pairs, and checks the optimality condition for every entry. If the
+check fails, nothing is lost but one pass over the matrix.
 
 ## Shortest augmenting paths
 
-Each remaining row $s$ is assigned with Dijkstra's algorithm. The nodes are
-columns, and a path alternates between taking a new column and moving on to
-the row that owned it. The search keeps a distance $d_j$ for every column:
+A row that is still unassigned may only find columns that belong to other rows.
+It can take one of them if the owner moves to another column, whose owner may
+have to move as well. This chain is an *augmenting path*. It ends at an unassigned
+column, and afterwards one more row is assigned.
+
+![Row 1 is unassigned. It takes column 2 from row 2, and row 2 moves to column 1,
+which was unassigned. Row 3 keeps column 3.](augmenting_path.svg)
+
+The figure shows the example from above, with a search in place of the row
+reduction. Row 1 takes column 2, and its owner moves to column 1.
+
+The cheapest path keeps the assignment optimal, and Dijkstra's algorithm finds it.
+The nodes are columns, and a path alternates between taking a new column and
+moving on to the row that owned it. The search for row $s$ keeps a distance $d_j$
+for every column:
 
 - Row $s$ reaches column $k$ at distance $c_{sk} - v_k$.
 - After visiting column $j$ at distance $d_j$, its owner $i$ reaches column
@@ -151,6 +228,7 @@ at distance $D$. Every row on the path moves to the next column. Then
 $v_j$ falls by $D - d_j \ge 0$ for each visited column, which restores the
 invariant.
 
+(lap-shortlists)=
 ### Shortlists
 
 A textbook implementation updates the distance of every column at every
@@ -304,23 +382,6 @@ wrong result, because all later steps start from the new $v$.
 Both minima are computed row by row. The second pass over a row finds it in
 cache, so the row offsets cost little. For a 1000 × 1000 matrix whose entries
 changed slightly, a warm solve takes 0.9 ms and a cold one 1.4 ms.
-
-## What each step contributes
-
-Times in milliseconds. The last two columns replace the early steps by more
-shortest path searches.
-
-| Costs | Rows | Full solver | No shortlists | No bidding | Column reduction, then paths | Paths only |
-|---|---|---|---|---|---|---|
-| Uniform | 256 | 0.08 | 0.13 | 0.08 | 0.09 | 0.16 |
-| Uniform | 1024 | 1.2 | 3.5 | 1.2 | 1.4 | 2.6 |
-| Uniform | 4096 | 22 | 148 | 22 | 25 | not measured |
-| Distances | 1024 | 4.5 | 5.4 | 10 | 10 | 11 |
-| Offsets | 1024 | 6.3 | 11 | 106 | 108 | 181 |
-
-Shortlists matter most for large matrices, bidding for structured costs. The
-classic reductions still help, but less than they used to, because the
-searches they avoid have become cheap.
 
 ## Tried and dropped
 

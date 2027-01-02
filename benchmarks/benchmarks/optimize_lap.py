@@ -1,4 +1,4 @@
-"""Benchmarks for linear_sum_assignment.
+"""Benchmarks for assignite.lap.
 
 Every benchmark is parametrized by `solver`, so assignite is timed side by
 side with scipy.optimize.linear_sum_assignment as a baseline.
@@ -14,9 +14,10 @@ from .common import WORKERS, Benchmark, is_xslow, safe_import
 SOLVERS = {}
 
 with safe_import():
-    from assignite import linear_sum_assignment as assignite_lsa
+    import assignite
 
-    SOLVERS["assignite"] = assignite_lsa
+    # The name before 0.3.0, so that ASV can time older versions.
+    SOLVERS["assignite"] = getattr(assignite, "lap", None) or assignite.linear_sum_assignment
 
 with safe_import():
     from scipy.optimize import linear_sum_assignment as scipy_lsa
@@ -25,16 +26,12 @@ with safe_import():
 
 
 with safe_import():
-    from lap import lapjv, lapmod
+    from lap import lapjv  # installed by the lapx package
 
     def solve_lapjv(cost):
-        return lapjv(cost, return_cost=False)[0]
+        return np.arange(len(cost)), lapjv(cost, return_cost=False)[0]
 
-    def solve_lapmod(cost):
-        return lapmod(len(cost), *sparse_edges(cost), return_cost=False)[0]
-
-    SOLVERS["lap.lapjv"] = solve_lapjv
-    SOLVERS["lap.lapmod"] = solve_lapmod
+    SOLVERS["lapx"] = solve_lapjv
 
 
 with safe_import():
@@ -50,27 +47,6 @@ with safe_import():
         return np.fromiter(mates, dtype=np.int64, count=len(cost))
 
     SOLVERS["ortools"] = solve_ortools
-
-
-def sparse_edges(cost):
-    # All generated finite edge weights are positive. np.nonzero returns row-major order.
-    rows, cols = np.nonzero(np.isfinite(cost))
-    offsets = np.empty(len(cost) + 1, dtype=np.int32)
-    offsets[0] = 0
-    np.cumsum(np.bincount(rows, minlength=len(cost)), out=offsets[1:])
-    return cost[rows, cols], offsets, cols.astype(np.int32)
-
-
-with safe_import():
-    from scipy.sparse import csr_array
-    from scipy.sparse.csgraph import min_weight_full_bipartite_matching
-
-    def solve_scipy_sparse(cost):
-        values, offsets, cols = sparse_edges(cost)
-        graph = csr_array((values, cols, offsets), shape=cost.shape)
-        return min_weight_full_bipartite_matching(graph)[1]
-
-    SOLVERS["scipy-sparse"] = solve_scipy_sparse
 
 
 SOLVER_NAMES = ["assignite", "scipy"]
@@ -199,7 +175,7 @@ class LapInstances(_SingleSolve):
     """Fixed single-objective matrices from the dataset cache."""
 
     param_names = ["solver", "instance"]
-    params = [SOLVER_NAMES + ["lap.lapjv"], list(LAP["instances"])]
+    params = [SOLVER_NAMES + ["lapx"], list(LAP["instances"])]
 
     def setup(self, solver, instance):
         self.solve = get_solver(solver)
@@ -215,7 +191,7 @@ class LapDenseSolvers(_SingleSolve):
     """Finite square problems for dense Jonker-Volgenant implementations."""
 
     param_names = ["solver", "size", "kind"]
-    params = [SOLVER_NAMES + ["lap.lapjv"], [64, 256, 1024], ["uniform", "spatial"]]
+    params = [SOLVER_NAMES + ["lapx"], [64, 256, 1024], ["uniform", "spatial"]]
 
     def setup(self, solver, size, kind):
         self.solve = get_solver(solver)
@@ -226,26 +202,11 @@ class LapIntegerSolvers(_SingleSolve):
     """Time from a dense integer matrix through retrieval of the assignment."""
 
     param_names = ["solver", "size"]
-    params = [SOLVER_NAMES + ["lap.lapjv", "ortools"], [32, 128, 512]]
+    params = [SOLVER_NAMES + ["lapx", "ortools"], [32, 128, 512]]
 
     def setup(self, solver, size):
         self.solve = get_solver(solver)
         self.cost_matrix = np.random.default_rng(1234).integers(-1000, 1000, (size, size))
-
-
-class LapSparseSolvers(_SingleSolve):
-    """Start from dense matrices with forbidden pairs, including CSR conversion in timing."""
-
-    param_names = ["solver", "size", "density"]
-    params = [SOLVER_NAMES + ["lap.lapmod", "scipy-sparse"], [256, 1024], [0.01, 0.1]]
-
-    def setup(self, solver, size, density):
-        self.solve = get_solver(solver)
-        rng = np.random.default_rng(1234)
-        allowed = rng.random((size, size)) < density
-        allowed[np.arange(size), rng.permutation(size)] = True
-        self.cost_matrix = np.full((size, size), np.inf)
-        self.cost_matrix[allowed] = rng.integers(1, 1001, allowed.sum())
 
 
 class LapScaling(_SingleSolve):
@@ -284,7 +245,7 @@ class LapMemory(Benchmark):
     if is_xslow():
         sizes.append(4096)
     param_names = ["solver", "size", "dtype"]
-    params = [["input-only", *SOLVER_NAMES, "lap.lapjv"], sizes, ["float32", "float64"]]
+    params = [["input-only", *SOLVER_NAMES, "lapx"], sizes, ["float32", "float64"]]
 
     def setup(self, solver, size, dtype):
         self.solve = None if solver == "input-only" else get_solver(solver)

@@ -1,6 +1,10 @@
 """Assignment problem solvers."""
 
-from ._lap import linear_sum_assignment
-from ._qap import quadratic_assignment
+from ._lap import lap, lap_sparse
+from ._qap import qap
 
-__all__ = ["linear_sum_assignment", "quadratic_assignment"]
+__all__ = [
+    "lap",
+    "lap_sparse",
+    "qap",
+]

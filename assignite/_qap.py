@@ -7,13 +7,13 @@ import os
 import numpy as np
 
 from . import _lap_cpp, _qap_cpp
-from ._lap import linear_sum_assignment
+from ._lap import lap
 
-__all__ = ["quadratic_assignment", "OptimizeResult"]
+__all__ = ["qap", "OptimizeResult"]
 
 
 class OptimizeResult(dict):
-    """Result of `quadratic_assignment`: a dict whose keys are also attributes."""
+    """Result of `qap`: a dict whose keys are also attributes."""
 
     def __getattr__(self, name):
         try:
@@ -25,8 +25,8 @@ class OptimizeResult(dict):
         return "\n".join(f"{key:>8}: {value!r}" for key, value in self.items())
 
 
-def quadratic_assignment(A, B, method="faq", options=None):
-    r"""Solve the quadratic assignment problem and the graph matching problem.
+def qap(A, B, method="faq", options=None):
+    r"""Solve the quadratic assignment problem (QAP) and the graph matching problem.
 
     Search for a permutation ``perm`` that minimizes (or maximizes)
 
@@ -164,12 +164,12 @@ def quadratic_assignment(A, B, method="faq", options=None):
     Examples
     --------
     >>> import numpy as np
-    >>> from assignite import quadratic_assignment
+    >>> from assignite import qap
     >>> A = np.array([[0, 80, 150, 170], [80, 0, 130, 100],
     ...               [150, 130, 0, 120], [170, 100, 120, 0]])
     >>> B = np.array([[0, 5, 2, 7], [0, 0, 3, 8],
     ...               [0, 0, 0, 3], [0, 0, 0, 0]])
-    >>> res = quadratic_assignment(A, B, method="bf")
+    >>> res = qap(A, B, method="bf")
     >>> res.col_ind, res.fun
     (array([0, 3, 2, 1]), np.int64(3260))
     """
@@ -565,7 +565,7 @@ def _faq(
         if n_iter == 1 and first is not None:
             cols = first
         else:
-            cols = _lap_cpp.linear_sum_assignment_warm(gradient, False, prices, cols)
+            cols = _lap_cpp.lap_warm(gradient, False, prices, cols)
         gradient_at_q = vertex_gradient.update(cols)
         if L is not None:
             gradient_at_q = gradient_at_q + L
@@ -576,7 +576,7 @@ def _faq(
     if alpha == 0:
         perm = cols
     else:
-        _, perm = linear_sum_assignment(P, maximize=True)
+        _, perm = lap(P, maximize=True)
     return problem.result(perm, n_iter)
 
 
@@ -622,7 +622,7 @@ def _alternating(
         if perm is None:
             if L is not None:
                 gradient += L
-            _, perm = linear_sum_assignment(gradient)
+            _, perm = lap(gradient)
 
     # Bilinear relaxation: minimize over two permutations s, t
     #     g(s, t) = sum_ij A[i,j] B[s(i), t(j)] + (L[i, s(i)] + L[i, t(i)]) / 2,
@@ -642,11 +642,11 @@ def _alternating(
         cost_s = rows_side.update(t)
         if half_L is not None:
             cost_s = cost_s + half_L
-        s = _lap_cpp.linear_sum_assignment_warm(cost_s, False, prices_s, s)
+        s = _lap_cpp.lap_warm(cost_s, False, prices_s, s)
         cost_t = cols_side.update(s)
         if half_L is not None:
             cost_t = cost_t + half_L
-        t = _lap_cpp.linear_sum_assignment_warm(cost_t, False, prices_t, t)
+        t = _lap_cpp.lap_warm(cost_t, False, prices_t, t)
         value = cost_t[indices, t].sum()
         if half_L is not None:
             value += 0.5 * L[indices, s].sum()

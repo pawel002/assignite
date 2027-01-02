@@ -1,4 +1,4 @@
-// Python bindings for the linear assignment solver.
+// Python bindings for the linear assignment solvers.
 
 #include <algorithm>
 #include <cstdint>
@@ -10,6 +10,7 @@
 #include <pybind11/pybind11.h>
 
 #include "lap.h"
+#include "lap_sparse.h"
 
 namespace py = pybind11;
 
@@ -54,7 +55,7 @@ py::tuple solve(py::array cost, bool maximize)
     {
         std::optional<py::gil_scoped_release> release;
         if (cost.size() > release_gil_above) release.emplace();
-        status = assignite::solve_linear_sum_assignment(cost_ptr, num_rows, num_cols, maximize, row_ptr, col_ptr);
+        status = assignite::solve_lap(cost_ptr, num_rows, num_cols, maximize, row_ptr, col_ptr);
     }
 
     if (status == assignite::LapStatus::infeasible) {
@@ -68,7 +69,7 @@ py::tuple solve(py::array cost, bool maximize)
 
 // Accepts anything array-like. Costs are solved as float32 if they have that type and as float64
 // otherwise, which must be a safe cast.
-py::tuple linear_sum_assignment(const py::object& cost_matrix, bool maximize)
+py::tuple lap(const py::object& cost_matrix, bool maximize)
 {
     const py::array cost(cost_matrix);
     if (cost.ndim() != 2) {
@@ -85,7 +86,7 @@ using Indices = py::array_t<int64_t, py::array::c_style>;
 // LAP on a square float64 matrix, warm-started from the column prices and the assignment of a
 // similar one. `prices` receives the optimal prices.
 // Internal: used by the QAP solvers, which validate their inputs.
-Indices linear_sum_assignment_warm(const Matrix& cost, bool maximize, Vector prices, const Indices& previous)
+Indices lap_warm(const Matrix& cost, bool maximize, Vector prices, const Indices& previous)
 {
     const int64_t n = cost.shape(0);
     Indices row_ind(n), col_ind(n);
@@ -97,9 +98,43 @@ Indices linear_sum_assignment_warm(const Matrix& cost, bool maximize, Vector pri
     assignite::LapStatus status;
     {
         py::gil_scoped_release release;
-        status = assignite::solve_linear_sum_assignment(cost_ptr, n, n, maximize, row_ptr, col_ptr, prices_ptr);
+        status = assignite::solve_lap(cost_ptr, n, n, maximize, row_ptr, col_ptr, prices_ptr);
     }
     if (status != assignite::LapStatus::ok) throw py::value_error("cost matrix is infeasible or invalid");
+    return col_ind;
+}
+
+// Assigns every row of a CSR matrix with num_rows <= num_cols and returns the column of each row.
+// The indices are only checked for memory safety, since the matrix may have been modified.
+Indices lap_sparse(const Indices& offsets, const py::array_t<int32_t, py::array::c_style | py::array::forcecast>& cols,
+                   const Vector& costs, int32_t num_rows, int32_t num_cols)
+{
+    const int64_t* offsets_ptr = offsets.data();
+    const int32_t* cols_ptr = cols.data();
+    const double* costs_ptr = costs.data();
+    Indices col_ind(num_rows);
+    int64_t* col_ptr = col_ind.mutable_data();
+    if (offsets.size() != num_rows + int64_t{1} || offsets_ptr[0] != 0 ||
+        offsets_ptr[num_rows] > std::min(cols.size(), costs.size()) ||
+        !std::is_sorted(offsets_ptr, offsets_ptr + num_rows + 1)) {
+        throw py::value_error("matrix has invalid row offsets");
+    }
+
+    const int64_t count = offsets_ptr[num_rows];
+    bool valid_cols, valid_costs, solved = false;
+    {
+        py::gil_scoped_release release;
+        valid_cols = std::all_of(cols_ptr, cols_ptr + count, [&](int32_t col) { return col >= 0 && col < num_cols; });
+        valid_costs = !assignite::contains_invalid(costs_ptr, count, false);
+        if (valid_cols && valid_costs) {
+            assignite::LapSparseSolver solver(offsets_ptr, cols_ptr, costs_ptr, num_rows, num_cols);
+            solved = solver.solve();
+            if (solved) std::copy_n(solver.column_of_row().begin(), num_rows, col_ptr);
+        }
+    }
+    if (!valid_cols) throw py::value_error("matrix has invalid column indices");
+    if (!valid_costs) throw py::value_error("matrix contains invalid numeric entries");
+    if (!solved) throw py::value_error("no full matching exists");
     return col_ind;
 }
 
@@ -107,10 +142,13 @@ Indices linear_sum_assignment_warm(const Matrix& cost, bool maximize, Vector pri
 
 PYBIND11_MODULE(_lap_cpp, m, py::mod_gil_not_used())
 {
-    m.def("linear_sum_assignment", &linear_sum_assignment, py::arg("cost_matrix"), py::arg("maximize") = false);
+    m.def("lap", &lap, py::arg("cost_matrix"), py::arg("maximize") = false);
 
     // noconvert() makes a wrong dtype or layout an error instead of a silent copy, which would
     // lose the updated prices.
-    m.def("linear_sum_assignment_warm", &linear_sum_assignment_warm, py::arg("cost").noconvert(), py::arg("maximize"),
-          py::arg("prices").noconvert(), py::arg("previous").noconvert());
+    m.def("lap_warm", &lap_warm, py::arg("cost").noconvert(), py::arg("maximize"), py::arg("prices").noconvert(),
+          py::arg("previous").noconvert());
+
+    m.def("lap_sparse", &lap_sparse, py::arg("offsets"), py::arg("cols"), py::arg("costs"), py::arg("num_rows"),
+          py::arg("num_cols"));
 }
